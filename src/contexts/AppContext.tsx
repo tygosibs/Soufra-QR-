@@ -124,6 +124,7 @@ interface AppContextValue {
   changeStaffPassword: (staffId: string, newPassword: string) => void;
   getGoogleOAuthUrl: () => Promise<{ url?: string; error?: string }>;
   signInWithGoogle: () => Promise<{ ok: boolean; authUrl?: string; error?: string }>;
+  signInWithGoogleIdToken: (idToken: string, nonce?: string) => Promise<{ ok: boolean; email?: string; error?: string }>;
   signOutSupabase: () => Promise<void>;
 
   platformConfig: PlatformLayoutConfig;
@@ -804,6 +805,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     return { ok: true };
   }, [lang]);
+
+  const signInWithGoogleIdToken = useCallback(
+    async (idToken: string, nonce?: string) => {
+      setActiveStaffUserId(null);
+      if (!supabase) {
+        return {
+          ok: false,
+          error:
+            lang === 'en'
+              ? 'Supabase is not connected yet (missing VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY).'
+              : 'لم يتم ربط مفاتيح Supabase بعد (VITE_SUPABASE_URL و VITE_SUPABASE_ANON_KEY).',
+        };
+      }
+      const { data, error } = await supabase.auth.signInWithIdToken({
+        provider: 'google',
+        token: idToken,
+        nonce,
+      });
+      if (error) {
+        return { ok: false, error: translateAuthError(error.message, lang) };
+      }
+      const signedEmail = data.user?.email || '';
+      setAuthUserId(data.user?.id || null);
+      setAuthEmail(signedEmail);
+      setIsAuthenticated(true);
+      setAuthError('');
+      setRoleMode(isSuperAdminEmail(signedEmail) ? 'superadmin' : 'owner');
+      if (data.user?.id) {
+        void loadRestaurantsFromSupabase(data.user.id);
+      }
+      return { ok: true, email: signedEmail };
+    },
+    [lang, loadRestaurantsFromSupabase],
+  );
 
   const signOutSupabase = useCallback(async () => {
     if (supabase) await supabase.auth.signOut();
@@ -2023,6 +2058,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     changeStaffPassword,
     getGoogleOAuthUrl,
     signInWithGoogle,
+    signInWithGoogleIdToken,
     signOutSupabase,
     platformConfig,
     updatePlatformConfig,

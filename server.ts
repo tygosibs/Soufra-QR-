@@ -28,6 +28,25 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
+// Resolve public Google OAuth Client ID dynamically from Supabase Auth redirect header
+app.get('/api/auth/google-client-id', async (_req, res) => {
+  const supabaseUrl = process.env.VITE_SUPABASE_URL;
+  if (!supabaseUrl) {
+    res.json({ clientId: null });
+    return;
+  }
+  try {
+    const authRes = await fetch(`${supabaseUrl}/auth/v1/authorize?provider=google`, {
+      redirect: 'manual',
+    });
+    const location = authRes.headers.get('location') || '';
+    const clientId = location ? new URL(location).searchParams.get('client_id') : null;
+    res.json({ clientId });
+  } catch {
+    res.json({ clientId: null });
+  }
+});
+
 // Serve the Supabase PostgreSQL schema file directly for quick copy/download
 app.get('/api/schema', (req, res) => {
   const schemaPath = path.resolve(__dirname, 'supabase_schema.sql');

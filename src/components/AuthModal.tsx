@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   X,
   Mail,
@@ -15,11 +15,70 @@ import {
   ArrowLeft,
   Eye,
   EyeOff,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { MENU_THEMES } from '../data/themes';
 import { isSuperAdminEmail } from '../lib/supabaseClient';
 import { BuiltinThemeId } from '../types/soufra';
+
+interface GoogleCredentialResponse {
+  credential?: string;
+  select_by?: string;
+}
+
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        id?: {
+          initialize: (config: {
+            client_id: string;
+            callback: (response: GoogleCredentialResponse) => void;
+            ux_mode?: 'popup' | 'redirect';
+            use_fedcm_for_button?: boolean;
+            nonce?: string;
+            context?: 'signin' | 'signup' | 'use';
+          }) => void;
+          renderButton: (
+            parent: HTMLElement,
+            options: {
+              theme?: 'outline' | 'filled_blue' | 'filled_black';
+              size?: 'large' | 'medium' | 'small';
+              width?: number | string;
+              text?: 'signin_with' | 'signup_with' | 'continue_with' | 'signin';
+              shape?: 'rectangular' | 'pill' | 'circle' | 'square';
+              logo_alignment?: 'left' | 'center';
+              locale?: string;
+            },
+          ) => void;
+        };
+      };
+    };
+  }
+}
+
+async function createOAuthNonce(): Promise<{ rawNonce: string; hashedNonce: string }> {
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  const rawNonce = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const encoded = new TextEncoder().encode(rawNonce);
+    const hashBuf = await crypto.subtle.digest('SHA-256', encoded);
+    const hashedNonce = Array.from(new Uint8Array(hashBuf), (b) =>
+      b.toString(16).padStart(2, '0'),
+    ).join('');
+    return { rawNonce, hashedNonce };
+  }
+  return { rawNonce, hashedNonce: rawNonce };
+}
 
 interface AuthModalProps {
   open: boolean;
@@ -82,6 +141,7 @@ export function AuthModal({
     signUpWithSupabase,
     getGoogleOAuthUrl,
     signInWithGoogle,
+    signInWithGoogleIdToken,
     signOutSupabase,
     registerNewRestaurantOwner,
     loginStaffWithUsername,
@@ -137,13 +197,26 @@ export function AuthModal({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [googleAuthUrl, setGoogleAuthUrl] = useState('');
+  const [googleClientId, setGoogleClientId] = useState<string | null>(null);
+  const [gsiReady, setGsiReady] = useState(false);
+  const [originCopied, setOriginCopied] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
 
+  const googleBtnRef = useRef<HTMLDivElement | null>(null);
+  const accountModeRef = useRef(accountMode);
+  const wantsRestaurantRef = useRef(wantsRestaurantAfterAuth);
+  const userHasOwnedRestaurantRef = useRef(false);
+
+  accountModeRef.current = accountMode;
+  wantsRestaurantRef.current = wantsRestaurantAfterAuth;
+
   const inIframe = typeof window !== 'undefined' && window.self !== window.top;
+  const currentOrigin = typeof window !== 'undefined' ? window.location.origin : '';
   const ownerSessionActive = Boolean(isAuthenticated && authEmail && !activeStaffUser);
   const userHasOwnedRestaurant = Boolean(
     authUserId && restaurants.some((r) => r.ownerId === authUserId),
   );
+  userHasOwnedRestaurantRef.current = userHasOwnedRestaurant;
 
   useEffect(() => {
     if (!open) return;
@@ -164,34 +237,157 @@ export function AuthModal({
     }
     if (initialPortalSlug) setPortalSlug(initialPortalSlug);
     if (initialPortalUsername) setStaffUsername(initialPortalUsername);
-  }, [
-    open,
-    initialTab,
-    initialPortalSlug,
-    initialPortalUsername,
-    ownerSessionActive,
-    isSuperAdmin,
-    userHasOwnedRestaurant,
-    authError,
-  ]);
+  }, [open, initialTab, initialPortalSlug, initialPortalUsername, authError]);
 
-  // Pre-fetch direct Google OAuth URL inside iframe so 1 click opens Google immediately
+  // Fetch public Google OAuth Client ID + OAuth URL when owner sign-in view is open
   useEffect(() => {
-    if (!open || !supabaseReady || ownerSessionActive || !inIframe) return;
+    if (!open || portalTab !== 'owner' || ownerSessionActive || !supabaseReady) return;
     let cancelled = false;
     setGoogleLoading(true);
-    getGoogleOAuthUrl()
-      .then((res) => {
+
+    Promise.all([
+      fetch('/api/auth/google-client-id')
+        .then((r) => (r.ok ? r.json() : { clientId: null }))
+        .catch(() => ({ clientId: null })),
+      !inIframe ? Promise.resolve({ url: '' }) : getGoogleOAuthUrl().catch(() => ({ url: '' })),
+    ])
+      .then(([cidRes, oauthRes]) => {
         if (cancelled) return;
-        if (res.url) setGoogleAuthUrl(res.url);
+        if (cidRes?.clientId) setGoogleClientId(cidRes.clientId);
+        if (oauthRes?.url) setGoogleAuthUrl(oauthRes.url);
       })
       .finally(() => {
         if (!cancelled) setGoogleLoading(false);
       });
+
     return () => {
       cancelled = true;
     };
-  }, [open, supabaseReady, ownerSessionActive, inIframe, getGoogleOAuthUrl]);
+  }, [open, portalTab, ownerSessionActive, supabaseReady, inIframe, getGoogleOAuthUrl]);
+
+  const handleGoogleGsiCredential = useCallback(
+    async (credential: string | undefined, rawNonce: string) => {
+      if (!credential) {
+        setError(
+          isEn
+            ? 'Google sign-in did not return an ID token. Check Authorized JavaScript origins in Google Cloud Console.'
+            : 'لم يُرجع جوجل رمز التحقق. تأكد من إضافة رابط المعاينة في Authorized JavaScript origins داخل Google Cloud.',
+        );
+        return;
+      }
+      setLoading(true);
+      setError('');
+      setNotice('');
+      clearAuthError();
+      try {
+        const res = await signInWithGoogleIdToken(credential, rawNonce);
+        if (!res.ok) {
+          setError(res.error || (isEn ? 'Google sign-in failed' : 'فشل تسجيل الدخول بجوجل'));
+          return;
+        }
+        const signedEmail = res.email || '';
+        if (signedEmail && isSuperAdminEmail(signedEmail)) {
+          onSuperAdminAuthenticated?.();
+          onClose();
+          return;
+        }
+        if (
+          accountModeRef.current === 'signup' ||
+          wantsRestaurantRef.current ||
+          !userHasOwnedRestaurantRef.current
+        ) {
+          setOwnerStep('restaurant');
+        } else {
+          onOwnerRegistered?.();
+          onClose();
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [
+      isEn,
+      clearAuthError,
+      signInWithGoogleIdToken,
+      onSuperAdminAuthenticated,
+      onOwnerRegistered,
+      onClose,
+    ],
+  );
+
+  // Initialize & render in-frame Google Identity Services button (popup -> ID token -> Supabase fetch, zero redirect 403)
+  useEffect(() => {
+    if (!open || portalTab !== 'owner' || ownerSessionActive || !supabaseReady || !googleClientId) {
+      setGsiReady(false);
+      return;
+    }
+
+    let cancelled = false;
+    let pollTimer: number | undefined;
+
+    const mountGsiButton = async () => {
+      const container = googleBtnRef.current;
+      const gsi = window.google?.accounts?.id;
+      if (!container || !gsi) return false;
+
+      const { rawNonce, hashedNonce } = await createOAuthNonce();
+      if (cancelled || !googleBtnRef.current) return true;
+
+      googleBtnRef.current.innerHTML = '';
+      gsi.initialize({
+        client_id: googleClientId,
+        ux_mode: 'popup',
+        use_fedcm_for_button: false,
+        nonce: hashedNonce,
+        context: accountMode === 'signup' ? 'signup' : 'signin',
+        callback: (response) => {
+          void handleGoogleGsiCredential(response?.credential, rawNonce);
+        },
+      });
+
+      const targetWidth = Math.min(Math.max(googleBtnRef.current.clientWidth || 360, 260), 420);
+      gsi.renderButton(googleBtnRef.current, {
+        theme: 'outline',
+        size: 'large',
+        width: targetWidth,
+        shape: 'rectangular',
+        text: accountMode === 'signup' ? 'signup_with' : 'continue_with',
+        logo_alignment: 'left',
+        locale: isEn ? 'en' : 'ar',
+      });
+
+      setGsiReady(true);
+      return true;
+    };
+
+    void mountGsiButton().then((mounted) => {
+      if (mounted || cancelled) return;
+      let attempts = 0;
+      pollTimer = window.setInterval(() => {
+        attempts += 1;
+        void mountGsiButton().then((ok) => {
+          if ((ok || attempts >= 40) && pollTimer) {
+            window.clearInterval(pollTimer);
+            pollTimer = undefined;
+          }
+        });
+      }, 150);
+    });
+
+    return () => {
+      cancelled = true;
+      if (pollTimer) window.clearInterval(pollTimer);
+    };
+  }, [
+    open,
+    portalTab,
+    ownerSessionActive,
+    supabaseReady,
+    googleClientId,
+    accountMode,
+    isEn,
+    handleGoogleGsiCredential,
+  ]);
 
   if (!open) return null;
 
@@ -406,6 +602,17 @@ export function AuthModal({
     onClose();
   };
 
+  const copyCurrentOrigin = async () => {
+    if (!currentOrigin) return;
+    try {
+      await navigator.clipboard.writeText(currentOrigin);
+      setOriginCopied(true);
+      window.setTimeout(() => setOriginCopied(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
   const renderGoogleAction = () => {
     const intent =
       accountMode === 'signup' || wantsRestaurantAfterAuth ? 'register_restaurant' : 'signin';
@@ -418,47 +625,83 @@ export function AuthModal({
           ? 'Continue with Google'
           : 'تسجيل الدخول بجوجل (Google)';
 
-    if (inIframe && googleAuthUrl) {
-      return (
-        <div className="space-y-1.5">
-          <a
-            href={googleAuthUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => {
-              saveOAuthIntent(intent);
-              setNotice(
-                isEn
-                  ? 'Google Sign-In opened in a new tab using your current Chrome profile.'
-                  : 'تم فتح نافذة Google في تبويب جديد — استخدم نفس متصفح Chrome المسجل فيه حساب AI Studio لتجنب خطأ 403.',
-              );
-            }}
-            className="w-full py-2.5 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-2.5 transition-colors"
-          >
-            <GoogleLogoIcon />
-            <span>{label}</span>
-            <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-          </a>
-        </div>
-      );
-    }
-
     return (
-      <button
-        type="button"
-        disabled={loading || googleLoading}
-        onClick={handleGoogleTopLevel}
-        className="w-full py-2.5 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60"
-      >
-        <GoogleLogoIcon />
-        <span>
-          {googleLoading
-            ? isEn
-              ? 'Preparing Google Sign-In...'
-              : 'جاري تجهيز رابط جوجل...'
-            : label}
-        </span>
-      </button>
+      <div className="space-y-2">
+        {/* Google Identity Services Popup Button (direct inside iframe — no ais-dev redirect 403) */}
+        {supabaseReady && googleClientId && (
+          <div className="w-full flex flex-col items-center">
+            <div
+              ref={googleBtnRef}
+              className={`w-full flex justify-center min-h-[42px] ${loading ? 'pointer-events-none opacity-60' : ''}`}
+            />
+          </div>
+        )}
+
+        {/* Fallback button if GSI hasn't mounted or outside GSI context */}
+        {!gsiReady &&
+          (inIframe && googleAuthUrl ? (
+            <a
+              href={googleAuthUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => saveOAuthIntent(intent)}
+              className="w-full py-2.5 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-2.5 transition-colors"
+            >
+              <GoogleLogoIcon />
+              <span>{label}</span>
+              <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            </a>
+          ) : (
+            <button
+              type="button"
+              disabled={loading || googleLoading}
+              onClick={handleGoogleTopLevel}
+              className="w-full py-2.5 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60"
+            >
+              <GoogleLogoIcon />
+              <span>
+                {googleLoading
+                  ? isEn
+                    ? 'Preparing Google Sign-In...'
+                    : 'جاري تجهيز تسجيل جوجل...'
+                  : label}
+              </span>
+            </button>
+          ))}
+
+        {/* Compact Authorized JavaScript Origin helper for Google Cloud OAuth */}
+        {supabaseReady && currentOrigin && (
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 px-3 py-2 flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                {isEn
+                  ? 'Google Cloud Authorized JavaScript origin:'
+                  : 'أضف هذا الرابط في Authorized JavaScript origins بـ Google Cloud:'}
+              </div>
+              <div className="text-[10px] font-mono text-slate-700 dark:text-slate-300 truncate" dir="ltr">
+                {currentOrigin}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={copyCurrentOrigin}
+              className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-[10px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800"
+            >
+              {originCopied ? (
+                <>
+                  <Check className="w-3 h-3 text-emerald-500" />
+                  <span>{isEn ? 'Copied' : 'تم النسخ'}</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3 h-3" />
+                  <span>{isEn ? 'Copy' : 'نسخ'}</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
+      </div>
     );
   };
 
