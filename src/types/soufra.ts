@@ -1,0 +1,346 @@
+export type AppLang = 'ar' | 'en';
+
+export type BuiltinThemeId =
+  | 'theme-1'
+  | 'theme-2'
+  | 'theme-3'
+  | 'theme-4'
+  | 'theme-5'
+  | 'theme-6'
+  | 'theme-7'
+  | 'theme-8'
+  | 'theme-9'
+  | 'theme-11';
+
+export type MenuColorMode = 'auto' | 'light' | 'dark';
+export type OrderType = 'dine_in' | 'delivery' | 'pickup';
+export type OrderStatus = 'pending' | 'preparing' | 'completed' | 'cancelled';
+export type ItemPrepState = 'pending' | 'preparing' | 'ready' | 'served';
+export type PaymentMethod = 'cash' | 'visa' | 'split';
+
+export type StaffRole =
+  | 'owner'
+  | 'manager'
+  | 'hall_manager'
+  | 'cashier'
+  | 'kitchen'
+  | 'bar'
+  | 'pastry'
+  | 'captain'
+  | 'station_staff';
+
+export type StaffPermissionKey =
+  | 'canViewOrders'
+  | 'canAddEditTableOrders'
+  | 'canEditOpenOrders'
+  | 'canApplyInstantDiscount'
+  | 'canCancelOpenOrders'
+  | 'canSettleChecks'
+  | 'canEditClosedChecks'
+  | 'canUpdatePrepProgress'
+  | 'canManageServiceCalls'
+  | 'canPauseItems'
+  | 'canEditMenu'
+  | 'canManageShifts'
+  | 'canAddDrawerExpenses'
+  | 'canEditDrawerFloat'
+  | 'canViewShiftReports'
+  | 'canManageHalls'
+  | 'canManageHallAssignments'
+  | 'canManageStations'
+  | 'canManageCustomers'
+  | 'canManageStaff'
+  | 'canConfigureOperations';
+
+export type EffectivePermissions = Record<StaffPermissionKey, boolean>;
+
+export interface ThemeMeta {
+  id: BuiltinThemeId;
+  number: number;
+  nameAr: string;
+  nameEn: string;
+  descriptionAr: string;
+  descriptionEn: string;
+  recommendedColor: string;
+  bgPreview: string;
+  cardPreview: string;
+  textPreview: string;
+  isDark: boolean;
+  isFlagship?: boolean;
+}
+
+export interface PrepStation {
+  id: string;
+  restaurantId: string;
+  stationKey: string;
+  nameAr: string;
+  nameEn: string;
+  color: string;
+  screenType: 'prep' | 'captain';
+  isActive: boolean;
+  showPrices: boolean;
+  thermalPrintMode: 'auto' | 'manual' | 'off';
+  paperWidth: 58 | 80;
+  overdueAlertMinutes: number;
+  sortOrder: number;
+}
+
+export interface Hall {
+  id: string;
+  restaurantId: string;
+  nameAr: string;
+  nameEn: string;
+  hallType: 'indoor' | 'outdoor' | 'vip';
+  sortOrder: number;
+}
+
+export interface QrStyleConfig {
+  dotStyle: 'rounded' | 'dots' | 'classy-rounded' | 'square';
+  cornerStyle: 'extra-rounded' | 'dot' | 'square';
+  fgColor: string;
+  bgColor: string;
+  includeLogo: boolean;
+}
+
+export interface RestaurantTable {
+  id: string;
+  restaurantId: string;
+  hallId: string;
+  hallNameAr: string;
+  hallNameEn: string;
+  tableNumber: string;
+  seats: number;
+  status: 'empty' | 'occupied' | 'bill_requested' | 'overdue';
+  assignedCaptainName?: string;
+  qrStyle: QrStyleConfig;
+}
+
+export interface StaffMember {
+  id: string;
+  restaurantId: string;
+  name: string;
+  username: string;
+  email: string;
+  phone: string;
+  role: StaffRole;
+  jobTitleAr: string;
+  jobTitleEn: string;
+  allowedStations: string[];
+  allowedScreens: string[];
+  permissions: EffectivePermissions;
+  hallId?: string;
+  tempPassword?: string;
+  inviteCode?: string;
+  mustChangePassword?: boolean;
+  isActive: boolean;
+  suspendedType: '' | 'timed' | 'indefinite';
+  suspendedReason?: string;
+  lastLoginAt: string;
+}
+
+export interface Category {
+  id: string;
+  restaurantId: string;
+  nameAr: string;
+  nameEn: string;
+  stationKey: string;
+  sortOrder: number;
+}
+
+export interface ItemSize {
+  nameAr: string;
+  nameEn: string;
+  price: number;
+}
+
+export interface ItemAddon {
+  nameAr: string;
+  nameEn: string;
+  price: number;
+}
+
+export interface MenuItem {
+  id: string;
+  restaurantId: string;
+  categoryId: string;
+  nameAr: string;
+  nameEn: string;
+  descriptionAr: string;
+  descriptionEn: string;
+  basePrice: number;
+  imageUrl: string;
+  calories?: number;
+  isSpicy: boolean;
+  isAvailable: boolean;
+  ordersCount: number;
+  sizes: ItemSize[];
+  addons: ItemAddon[];
+  badge: 'none' | 'best_seller' | 'chef_choice' | 'new' | 'bogo';
+  stationKey: string;
+  sortOrder: number;
+}
+
+export interface OrderItem {
+  id: string;
+  orderId: string;
+  menuItemId: string;
+  nameAr: string;
+  nameEn: string;
+  sizeName?: string;
+  addonNames: string[];
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+  notes?: string;
+  stationKey: string;
+  stationNameAr: string;
+  stationNameEn: string;
+  prepState: ItemPrepState;
+  updatedByName?: string;
+}
+
+export interface Order {
+  id: string;
+  restaurantId: string;
+  orderNumber: string;
+  customerName: string;
+  customerPhone: string;
+  orderType: OrderType;
+  hallName?: string;
+  tableNumber?: string;
+  deliveryAddress?: string;
+  notes?: string;
+  items: OrderItem[];
+  subtotal: number;
+  serviceCharge: number;
+  taxAmount: number;
+  discountAmount: number;
+  total: number;
+  status: OrderStatus;
+  paymentMethod?: PaymentMethod;
+  superAdminUnlocked?: boolean;
+  createdAt: string;
+}
+
+export type WhatsAppProvider = 'evolution' | 'waha';
+export type WhatsAppMessageStatus = 'queued' | 'sent' | 'delivered' | 'read' | 'failed';
+export type WhatsAppMessageType = 'receipt' | 'order_status' | 'birthday' | 'campaign' | 'reply';
+
+export interface WhatsAppConfig {
+  provider: WhatsAppProvider;
+  instanceName: string;
+  connectionStatus: 'connected' | 'connecting' | 'disconnected';
+  autoSendReceipt: boolean;
+  autoSendReadyAlert: boolean;
+  webhookUrl: string;
+}
+
+export interface WhatsAppMessage {
+  id: string;
+  restaurantId: string;
+  orderId?: string;
+  orderNumber?: string;
+  provider: WhatsAppProvider;
+  direction: 'outbound' | 'inbound';
+  messageType: WhatsAppMessageType;
+  recipientPhone: string;
+  recipientName: string;
+  body: string;
+  status: WhatsAppMessageStatus;
+  latencyMs: number;
+  sentAt: string;
+}
+
+export interface ThermalPrintJob {
+  id: string;
+  restaurantId: string;
+  orderId: string;
+  orderNumber: string;
+  stationKey: string;
+  stationNameAr: string;
+  stationNameEn: string;
+  transport: 'bluetooth' | 'serial' | 'usb' | 'browser';
+  paperWidth: 58 | 80;
+  status: 'queued' | 'printed' | 'failed';
+  createdAt: string;
+  printedAt?: string;
+}
+
+export interface ServiceCall {
+  id: string;
+  restaurantId: string;
+  hallName: string;
+  tableNumber: string;
+  guestName: string;
+  callType: 'call_waiter' | 'request_bill_cash' | 'request_bill_card' | 'cutlery_water';
+  status: 'pending' | 'acknowledged' | 'resolved';
+  createdAt: string;
+}
+
+export interface Restaurant {
+  id: string;
+  ownerId: string;
+  ownerEmail: string;
+  slug: string;
+  nameAr: string;
+  nameEn: string;
+  taglineAr: string;
+  taglineEn: string;
+  whatsappNumber: string;
+  logoUrl: string;
+  activeTheme: BuiltinThemeId;
+  primaryColor: string;
+  colorMode: MenuColorMode;
+  menuColumns: 1 | 2 | 3;
+  taxRate: number;
+  serviceCharge: number;
+  currency: string;
+  isOpen: boolean;
+  isSuspended: boolean;
+  whatsappConfig: WhatsAppConfig;
+}
+
+export interface PlatformPromo {
+  id: string;
+  code: string;
+  discountType: 'percent' | 'fixed' | 'free_month';
+  discountValue: number;
+  descriptionAr: string;
+  descriptionEn: string;
+  isActive: boolean;
+}
+
+export interface NavButtonConfig {
+  id: 'landing' | 'admin' | 'kds' | 'menu' | 'superadmin';
+  labelAr: string;
+  labelEn: string;
+  visible: boolean;
+}
+
+export interface DashboardTabConfig {
+  id: 'analytics' | 'whatsapp' | 'printer' | 'stations' | 'menu' | 'tables_qr' | 'staff' | 'themes';
+  labelAr: string;
+  labelEn: string;
+  visible: boolean;
+}
+
+export interface LandingSectionConfig {
+  id: 'hero' | 'themes' | 'capabilities';
+  labelAr: string;
+  labelEn: string;
+  visible: boolean;
+}
+
+export interface PlatformLayoutConfig {
+  heroTitleAr: string;
+  heroTitleEn: string;
+  heroSubtitleAr: string;
+  heroSubtitleEn: string;
+  ctaPrimaryAr: string;
+  ctaPrimaryEn: string;
+  navItems: NavButtonConfig[];
+  dashboardTabs: DashboardTabConfig[];
+  landingSections: LandingSectionConfig[];
+  themeOrder: BuiltinThemeId[];
+  disabledThemes: BuiltinThemeId[];
+}

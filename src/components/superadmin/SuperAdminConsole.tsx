@@ -1,0 +1,957 @@
+import { useEffect, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Building2,
+  Check,
+  Copy,
+  Database,
+  Download,
+  Eye,
+  EyeOff,
+  GripVertical,
+  LayoutTemplate,
+  Lock,
+  LogIn,
+  Palette,
+  Plus,
+  ShieldCheck,
+  Unlock,
+  X,
+} from 'lucide-react';
+import { useApp } from '../../contexts/AppContext';
+import { MENU_THEMES } from '../../data/themes';
+import { SUPER_ADMIN_EMAIL } from '../../lib/supabaseClient';
+import { BuiltinThemeId } from '../../types/soufra';
+
+interface SuperAdminConsoleProps {
+  onOpenAuth: () => void;
+}
+
+type SuperAdminTab = 'layout_cms' | 'restaurants' | 'governance';
+
+function moveArrayItem<T>(arr: T[], from: number, to: number): T[] {
+  if (from < 0 || to < 0 || from >= arr.length || to >= arr.length || from === to) return arr;
+  const copy = [...arr];
+  const [moved] = copy.splice(from, 1);
+  copy.splice(to, 0, moved);
+  return copy;
+}
+
+export function SuperAdminConsole({ onOpenAuth }: SuperAdminConsoleProps) {
+  const {
+    lang,
+    authEmail,
+    isSuperAdmin,
+    supabaseReady,
+    platformConfig,
+    updatePlatformConfig,
+    restaurants,
+    activeRestaurantId,
+    setActiveRestaurantId,
+    updateRestaurant,
+    createRestaurant,
+    orders,
+    unlockClosedOrderAsSuperAdmin,
+    platformPromos,
+    togglePlatformPromo,
+  } = useApp();
+  const isEn = lang === 'en';
+
+  const [activeTab, setActiveTab] = useState<SuperAdminTab>('layout_cms');
+  const [sqlText, setSqlText] = useState<string>('');
+  const [copiedSql, setCopiedSql] = useState(false);
+  const [showSqlModal, setShowSqlModal] = useState(false);
+
+  // Drag & Drop indexes
+  const [dragNavIdx, setDragNavIdx] = useState<number | null>(null);
+  const [dragDashIdx, setDragDashIdx] = useState<number | null>(null);
+  const [dragSectionIdx, setDragSectionIdx] = useState<number | null>(null);
+  const [dragThemeIdx, setDragThemeIdx] = useState<number | null>(null);
+
+  const [newNameAr, setNewNameAr] = useState('');
+  const [newNameEn, setNewNameEn] = useState('');
+  const [newSlug, setNewSlug] = useState('');
+  const [newOwnerEmail, setNewOwnerEmail] = useState('');
+  const [newWhatsapp, setNewWhatsapp] = useState('201000000000');
+  const [newTheme, setNewTheme] = useState<BuiltinThemeId>('theme-5');
+  const [dishNameAr, setDishNameAr] = useState('');
+  const [dishNameEn, setDishNameEn] = useState('');
+  const [dishPrice, setDishPrice] = useState('250');
+
+  useEffect(() => {
+    fetch('/api/schema')
+      .then((r) => r.json())
+      .then((data) => {
+        if (data?.sql) setSqlText(data.sql);
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleCopySql = async () => {
+    if (!sqlText) return;
+    await navigator.clipboard.writeText(sqlText);
+    setCopiedSql(true);
+    setTimeout(() => setCopiedSql(false), 2500);
+  };
+
+  const handleDownloadSql = () => {
+    if (!sqlText) return;
+    const blob = new Blob([sqlText], { type: 'text/sql;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'soufra_qr_supabase_schema.sql';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCreateTenant = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newNameAr.trim() || !newSlug.trim()) return;
+    const created = createRestaurant({
+      nameAr: newNameAr.trim(),
+      nameEn: newNameEn.trim() || newNameAr.trim(),
+      slug: newSlug.trim(),
+      ownerEmail: newOwnerEmail.trim() || 'owner@restaurant.com',
+      whatsappNumber: newWhatsapp.trim(),
+      activeTheme: newTheme,
+      initialDishNameAr: dishNameAr.trim(),
+      initialDishNameEn: dishNameEn.trim(),
+      initialDishPrice: Number(dishPrice) || 250,
+    });
+    setActiveRestaurantId(created.id);
+    setNewNameAr('');
+    setNewNameEn('');
+    setNewSlug('');
+    setNewOwnerEmail('');
+    setDishNameAr('');
+    setDishNameEn('');
+  };
+
+  const closedOrders = orders.filter((o) => o.status === 'completed');
+
+  return (
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex items-center gap-3">
+          <div className="w-11 h-11 rounded-xl bg-slate-900 dark:bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-500">
+            <ShieldCheck className="w-6 h-6" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
+              {isEn
+                ? 'Super Admin Total System Control'
+                : 'لوحة تحكم السوبر أدمن الكاملة بالمنظومة'}
+            </h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+              {SUPER_ADMIN_EMAIL} ·{' '}
+              {supabaseReady
+                ? isEn
+                  ? 'Live Cloud Synced'
+                  : 'متصل بقاعدة البيانات'
+                : isEn
+                  ? 'Signed in as: ' + (authEmail || 'Preview')
+                  : 'الحساب الحالي: ' + (authEmail || 'معاينة')}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenAuth}
+            className="px-4 py-2 text-xs font-semibold rounded-lg border border-amber-500/50 text-amber-700 dark:text-amber-400 hover:bg-amber-500/10 flex items-center gap-1.5"
+          >
+            <LogIn className="w-3.5 h-3.5" />
+            <span>{isEn ? 'Sign In (Google / Email)' : 'تسجيل دخول (جوجل / إيميل)'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowSqlModal(true)}
+            className="px-4 py-2 text-xs font-semibold rounded-lg bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 hover:opacity-90 flex items-center gap-2"
+          >
+            <Database className="w-4 h-4" />
+            <span>{isEn ? 'Open & Copy Full SQL Schema' : 'فتح ونسخ كود SQL الكامل'}</span>
+          </button>
+        </div>
+      </div>
+
+      {!isSuperAdmin && (
+        <div className="p-4 rounded-xl border border-rose-500/40 bg-rose-500/10 text-xs text-rose-600 dark:text-rose-300 flex items-center justify-between">
+          <span>
+            {isEn
+              ? `Restricted to Super Admin (${SUPER_ADMIN_EMAIL}). Please sign in with Google or Email.`
+              : `هذه اللوحة مخصصة للسوبر أدمن (${SUPER_ADMIN_EMAIL}) فقط. يرجى تسجيل الدخول بحساب السوبر أدمن.`}
+          </span>
+          <button
+            type="button"
+            onClick={onOpenAuth}
+            className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-semibold"
+          >
+            {isEn ? 'Sign In' : 'تسجيل الدخول'}
+          </button>
+        </div>
+      )}
+
+      {/* Super Admin Sub-Navigation */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+        {[
+          {
+            id: 'layout_cms' as const,
+            ar: 'السحب والإفلات وترتيب الشاشات والزراير',
+            en: 'Drag & Drop Layout, Buttons & Themes',
+            Icon: LayoutTemplate,
+          },
+          {
+            id: 'restaurants' as const,
+            ar: `المطاعم المسجلة (${restaurants.length})`,
+            en: `Registered Restaurants (${restaurants.length})`,
+            Icon: Building2,
+          },
+          {
+            id: 'governance' as const,
+            ar: 'فك القفل والأكواد الترويجية',
+            en: 'Check Unlock & Promos',
+            Icon: Lock,
+          },
+        ].map(({ id, ar, en, Icon }) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setActiveTab(id)}
+            className={`px-4 py-2 text-xs font-semibold rounded-xl flex items-center gap-2 transition-colors ${
+              activeTab === id
+                ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950'
+                : 'border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Icon className="w-4 h-4" />
+            <span>{isEn ? en : ar}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* TAB 1: SUPER ADMIN DRAG-AND-DROP PLATFORM STUDIO */}
+      {activeTab === 'layout_cms' && (
+        <div className="space-y-6">
+          {/* Hero Headlines & CTA CMS */}
+          <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+              {isEn
+                ? 'Landing Page Headlines & Primary CTA'
+                : 'نصوص صفحة الهبوط وزر البداية الرئيسي'}
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="block text-slate-500 mb-1">
+                  {isEn ? 'Hero Title (AR)' : 'العنوان الرئيسي (عربي)'}
+                </label>
+                <input
+                  type="text"
+                  value={platformConfig.heroTitleAr}
+                  onChange={(e) => updatePlatformConfig({ heroTitleAr: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-500 mb-1">
+                  {isEn ? 'Hero Title (EN)' : 'العنوان الرئيسي (إنجليزي)'}
+                </label>
+                <input
+                  type="text"
+                  value={platformConfig.heroTitleEn}
+                  onChange={(e) => updatePlatformConfig({ heroTitleEn: e.target.value })}
+                  dir="ltr"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-500 mb-1">
+                  {isEn ? 'Primary CTA Label (AR)' : 'نص زر تسجيل المطعم (عربي)'}
+                </label>
+                <input
+                  type="text"
+                  value={platformConfig.ctaPrimaryAr}
+                  onChange={(e) => updatePlatformConfig({ ctaPrimaryAr: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-500 mb-1">
+                  {isEn ? 'Primary CTA Label (EN)' : 'نص زر تسجيل المطعم (إنجليزي)'}
+                </label>
+                <input
+                  type="text"
+                  value={platformConfig.ctaPrimaryEn}
+                  onChange={(e) => updatePlatformConfig({ ctaPrimaryEn: e.target.value })}
+                  dir="ltr"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* 1. Drag & Drop Top Navigation Buttons */}
+            <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  {isEn ? 'Top Bar Buttons Order (Drag & Drop)' : 'ترتيب أزرار الشريط العلوي (سحب وإفلات)'}
+                </h3>
+                <span className="text-[11px] text-slate-500">
+                  {isEn ? 'Live updates navbar' : 'يتحدث فوراً بالمنصة'}
+                </span>
+              </div>
+              <div className="space-y-2">
+                {platformConfig.navItems.map((nav, idx) => (
+                  <div
+                    key={nav.id}
+                    draggable
+                    onDragStart={() => setDragNavIdx(idx)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={() => {
+                      if (dragNavIdx !== null) {
+                        updatePlatformConfig({
+                          navItems: moveArrayItem(platformConfig.navItems, dragNavIdx, idx),
+                        });
+                        setDragNavIdx(null);
+                      }
+                    }}
+                    className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center gap-2 text-xs cursor-grab active:cursor-grabbing"
+                  >
+                    <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />
+                    <input
+                      type="text"
+                      value={isEn ? nav.labelEn : nav.labelAr}
+                      onChange={(e) => {
+                        const next = platformConfig.navItems.map((item, i) =>
+                          i === idx
+                            ? {
+                                ...item,
+                                ...(isEn ? { labelEn: e.target.value } : { labelAr: e.target.value }),
+                              }
+                            : item,
+                        );
+                        updatePlatformConfig({ navItems: next });
+                      }}
+                      className="flex-1 bg-transparent border-b border-transparent focus:border-amber-500 outline-none font-semibold text-slate-900 dark:text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePlatformConfig({
+                          navItems: moveArrayItem(platformConfig.navItems, idx, idx - 1),
+                        })
+                      }
+                      className="p-1 text-slate-500 hover:text-amber-500"
+                    >
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePlatformConfig({
+                          navItems: moveArrayItem(platformConfig.navItems, idx, idx + 1),
+                        })
+                      }
+                      className="p-1 text-slate-500 hover:text-amber-500"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = platformConfig.navItems.map((item, i) =>
+                          i === idx ? { ...item, visible: !item.visible } : item,
+                        );
+                        updatePlatformConfig({ navItems: next });
+                      }}
+                      className={`p-1.5 rounded ${
+                        nav.visible ? 'text-emerald-500' : 'text-slate-400'
+                      }`}
+                    >
+                      {nav.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* 2. Drag & Drop Landing Page Sections */}
+            <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  {isEn ? 'Landing Page Sections Order (Drag & Drop)' : 'ترتيب وإظهار أقسام صفحة الهبوط'}
+                </h3>
+                <span className="text-[11px] text-slate-500">
+                  {isEn ? 'Drag to reorder' : 'اسحب لتغيير الترتيب'}
+                </span>
+              </div>
+              <div className="space-y-2">
+                {platformConfig.landingSections.map((sec, idx) => (
+                  <div
+                    key={sec.id}
+                    draggable
+                    onDragStart={() => setDragSectionIdx(idx)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={() => {
+                      if (dragSectionIdx !== null) {
+                        updatePlatformConfig({
+                          landingSections: moveArrayItem(
+                            platformConfig.landingSections,
+                            dragSectionIdx,
+                            idx,
+                          ),
+                        });
+                        setDragSectionIdx(null);
+                      }
+                    }}
+                    className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center gap-2 text-xs cursor-grab"
+                  >
+                    <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span className="flex-1 font-semibold text-slate-900 dark:text-white">
+                      {isEn ? sec.labelEn : sec.labelAr}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePlatformConfig({
+                          landingSections: moveArrayItem(
+                            platformConfig.landingSections,
+                            idx,
+                            idx - 1,
+                          ),
+                        })
+                      }
+                      className="p-1 text-slate-500 hover:text-amber-500"
+                    >
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePlatformConfig({
+                          landingSections: moveArrayItem(
+                            platformConfig.landingSections,
+                            idx,
+                            idx + 1,
+                          ),
+                        })
+                      }
+                      className="p-1 text-slate-500 hover:text-amber-500"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = platformConfig.landingSections.map((item, i) =>
+                          i === idx ? { ...item, visible: !item.visible } : item,
+                        );
+                        updatePlatformConfig({ landingSections: next });
+                      }}
+                      className={`p-1.5 rounded ${
+                        sec.visible ? 'text-emerald-500' : 'text-slate-400'
+                      }`}
+                    >
+                      {sec.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* 3. Drag & Drop Restaurant Dashboard Screens */}
+            <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  {isEn ? 'Restaurant Dashboard Screens Order' : 'ترتيب وإظهار شاشات لوحة المطعم'}
+                </h3>
+                <span className="text-[11px] text-slate-500">
+                  {isEn ? 'Drag & reorder tabs' : 'تحكم كامل بالشاشات'}
+                </span>
+              </div>
+              <div className="space-y-2">
+                {platformConfig.dashboardTabs.map((tabItem, idx) => (
+                  <div
+                    key={tabItem.id}
+                    draggable
+                    onDragStart={() => setDragDashIdx(idx)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={() => {
+                      if (dragDashIdx !== null) {
+                        updatePlatformConfig({
+                          dashboardTabs: moveArrayItem(
+                            platformConfig.dashboardTabs,
+                            dragDashIdx,
+                            idx,
+                          ),
+                        });
+                        setDragDashIdx(null);
+                      }
+                    }}
+                    className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center gap-2 text-xs cursor-grab"
+                  >
+                    <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />
+                    <input
+                      type="text"
+                      value={isEn ? tabItem.labelEn : tabItem.labelAr}
+                      onChange={(e) => {
+                        const next = platformConfig.dashboardTabs.map((item, i) =>
+                          i === idx
+                            ? {
+                                ...item,
+                                ...(isEn ? { labelEn: e.target.value } : { labelAr: e.target.value }),
+                              }
+                            : item,
+                        );
+                        updatePlatformConfig({ dashboardTabs: next });
+                      }}
+                      className="flex-1 bg-transparent border-b border-transparent focus:border-amber-500 outline-none font-semibold text-slate-900 dark:text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePlatformConfig({
+                          dashboardTabs: moveArrayItem(platformConfig.dashboardTabs, idx, idx - 1),
+                        })
+                      }
+                      className="p-1 text-slate-500 hover:text-amber-500"
+                    >
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePlatformConfig({
+                          dashboardTabs: moveArrayItem(platformConfig.dashboardTabs, idx, idx + 1),
+                        })
+                      }
+                      className="p-1 text-slate-500 hover:text-amber-500"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = platformConfig.dashboardTabs.map((item, i) =>
+                          i === idx ? { ...item, visible: !item.visible } : item,
+                        );
+                        updatePlatformConfig({ dashboardTabs: next });
+                      }}
+                      className={`p-1.5 rounded ${
+                        tabItem.visible ? 'text-emerald-500' : 'text-slate-400'
+                      }`}
+                    >
+                      {tabItem.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* 4. Drag & Drop 10 Menu Themes Order & Global Enable/Disable */}
+            <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Palette className="w-4 h-4 text-amber-500" />
+                  <span>
+                    {isEn ? 'Global 10 Themes Order & Visibility' : 'ترتيب وتفعيل الثيمات الـ 10 لجميع المطاعم'}
+                  </span>
+                </h3>
+              </div>
+              <div className="space-y-2 max-h-[360px] overflow-y-auto">
+                {platformConfig.themeOrder.map((tId, idx) => {
+                  const meta = MENU_THEMES.find((m) => m.id === tId);
+                  if (!meta) return null;
+                  const disabled = platformConfig.disabledThemes.includes(tId);
+                  return (
+                    <div
+                      key={tId}
+                      draggable
+                      onDragStart={() => setDragThemeIdx(idx)}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={() => {
+                        if (dragThemeIdx !== null) {
+                          updatePlatformConfig({
+                            themeOrder: moveArrayItem(platformConfig.themeOrder, dragThemeIdx, idx),
+                          });
+                          setDragThemeIdx(null);
+                        }
+                      }}
+                      className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center gap-2 text-xs cursor-grab"
+                    >
+                      <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />
+                      <span
+                        className="w-3.5 h-3.5 rounded-full shrink-0"
+                        style={{ backgroundColor: meta.recommendedColor }}
+                      />
+                      <span className="flex-1 font-semibold text-slate-900 dark:text-white truncate">
+                        #{meta.number} · {isEn ? meta.nameEn : meta.nameAr}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updatePlatformConfig({
+                            themeOrder: moveArrayItem(platformConfig.themeOrder, idx, idx - 1),
+                          })
+                        }
+                        className="p-1 text-slate-500 hover:text-amber-500"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updatePlatformConfig({
+                            themeOrder: moveArrayItem(platformConfig.themeOrder, idx, idx + 1),
+                          })
+                        }
+                        className="p-1 text-slate-500 hover:text-amber-500"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextDisabled = disabled
+                            ? platformConfig.disabledThemes.filter((x) => x !== tId)
+                            : [...platformConfig.disabledThemes, tId];
+                          updatePlatformConfig({ disabledThemes: nextDisabled });
+                        }}
+                        className={`p-1.5 rounded ${
+                          !disabled ? 'text-emerald-500' : 'text-slate-400'
+                        }`}
+                      >
+                        {!disabled ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: RESTAURANTS MANAGEMENT */}
+      {activeTab === 'restaurants' && (
+        <div className="space-y-6">
+          <form
+            onSubmit={handleCreateTenant}
+            className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                <Plus className="w-4 h-4 text-amber-500" />
+                <span>
+                  {isEn
+                    ? 'Build New Restaurant & Initial Menu'
+                    : 'إنشاء مطعم جديد ومنيو مبدئي'}
+                </span>
+              </div>
+              <span className="text-[11px] text-slate-500">
+                {isEn
+                  ? 'Owners can also self-register directly from the Sign Up tab'
+                  : 'يمكن لأي صاحب مطعم التسجيل بنفسه مباشرة من صفحة الهبوط أو زر التسجيل'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+              <input
+                type="text"
+                value={newNameAr}
+                onChange={(e) => setNewNameAr(e.target.value)}
+                placeholder={isEn ? 'Name (AR)' : 'اسم المطعم بالعربي'}
+                className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+              />
+              <input
+                type="text"
+                value={newNameEn}
+                onChange={(e) => setNewNameEn(e.target.value)}
+                placeholder={isEn ? 'Name (EN)' : 'الاسم بالإنجليزي'}
+                className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+              />
+              <input
+                type="text"
+                value={newSlug}
+                onChange={(e) => setNewSlug(e.target.value)}
+                placeholder="horus-menu"
+                dir="ltr"
+                className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+              />
+              <input
+                type="email"
+                value={newOwnerEmail}
+                onChange={(e) => setNewOwnerEmail(e.target.value)}
+                placeholder="owner@email.com"
+                dir="ltr"
+                className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+              />
+              <input
+                type="text"
+                value={newWhatsapp}
+                onChange={(e) => setNewWhatsapp(e.target.value)}
+                placeholder="2010..."
+                dir="ltr"
+                className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+              />
+              <select
+                value={newTheme}
+                onChange={(e) => setNewTheme(e.target.value as BuiltinThemeId)}
+                className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+              >
+                {MENU_THEMES.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    #{t.number} · {isEn ? t.nameEn : t.nameAr}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <input
+                type="text"
+                value={dishNameAr}
+                onChange={(e) => setDishNameAr(e.target.value)}
+                placeholder={isEn ? 'First Dish Name (AR - optional)' : 'أول طبق بالمنيو (عربي - اختياري)'}
+                className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+              />
+              <input
+                type="text"
+                value={dishNameEn}
+                onChange={(e) => setDishNameEn(e.target.value)}
+                placeholder={isEn ? 'First Dish Name (EN)' : 'أول طبق بالمنيو (إنجليزي)'}
+                className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+              />
+              <input
+                type="number"
+                value={dishPrice}
+                onChange={(e) => setDishPrice(e.target.value)}
+                placeholder="Price"
+                className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white tabular-nums"
+              />
+              <button
+                type="submit"
+                className="px-4 py-2 text-xs font-semibold rounded-lg bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 hover:opacity-90"
+              >
+                {isEn ? 'Create Restaurant & Menu' : 'إنشاء المطعم والمنيو فوراً'}
+              </button>
+            </div>
+          </form>
+
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-start">
+                <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                  <tr>
+                    <th className="px-4 py-3 text-start font-medium">{isEn ? 'Restaurant' : 'المطعم'}</th>
+                    <th className="px-4 py-3 text-start font-medium">{isEn ? 'Owner / Slug' : 'المالك / الرابط'}</th>
+                    <th className="px-4 py-3 text-start font-medium">{isEn ? 'Theme / Gateway' : 'الثيم / واتساب'}</th>
+                    <th className="px-4 py-3 text-start font-medium">{isEn ? 'State' : 'الحالة'}</th>
+                    <th className="px-4 py-3 text-end font-medium">{isEn ? 'Controls' : 'تحكم'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {restaurants.map((rest) => {
+                    const isSelected = rest.id === activeRestaurantId;
+                    return (
+                      <tr key={rest.id} className={isSelected ? 'bg-amber-500/10' : ''}>
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-slate-900 dark:text-white">
+                            {isEn ? rest.nameEn : rest.nameAr}
+                          </div>
+                          <div className="text-[11px] text-slate-500 font-mono">{rest.id}</div>
+                        </td>
+                        <td className="px-4 py-3 font-mono text-slate-600 dark:text-slate-300">
+                          <div>{rest.ownerEmail}</div>
+                          <div className="text-slate-400">?portal={rest.slug}</div>
+                        </td>
+                        <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
+                          {rest.activeTheme} · {rest.whatsappConfig.provider.toUpperCase()}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`font-semibold ${
+                              rest.isSuspended
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-emerald-600 dark:text-emerald-400'
+                            }`}
+                          >
+                            {rest.isSuspended ? (isEn ? 'Suspended' : 'موقوف') : isEn ? 'Active' : 'نشط'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-end space-x-2 space-x-reverse">
+                          <button
+                            type="button"
+                            onClick={() => setActiveRestaurantId(rest.id)}
+                            className={`px-3 py-1.5 rounded-lg font-medium ${
+                              isSelected
+                                ? 'bg-amber-500 text-slate-950 font-semibold'
+                                : 'border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                            }`}
+                          >
+                            {isSelected ? (isEn ? 'Active' : 'نشط') : isEn ? 'Inspect' : 'معاينة'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateRestaurant(rest.id, { isSuspended: !rest.isSuspended })
+                            }
+                            className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          >
+                            {rest.isSuspended ? (isEn ? 'Activate' : 'تفعيل') : isEn ? 'Suspend' : 'إيقاف'}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: CHECK UNLOCK & PROMOS */}
+      {activeTab === 'governance' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+              <Lock className="w-4 h-4 text-amber-500" />
+              <span>
+                {isEn
+                  ? 'Closed Checks Override (Super Admin Only)'
+                  : 'فك قفل الشيكات المغلقة (صلاحية السوبر أدمن)'}
+              </span>
+            </h3>
+            {closedOrders.length === 0 ? (
+              <p className="text-xs text-slate-500">
+                {isEn ? 'No closed checks in active tenant.' : 'لا توجد شيكات مغلقة في هذا المطعم.'}
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {closedOrders.map((o) => (
+                  <div
+                    key={o.id}
+                    className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs"
+                  >
+                    <div>
+                      <span className="font-mono font-bold">#{o.orderNumber}</span> ·{' '}
+                      <span>{o.customerName}</span> ·{' '}
+                      <span className="font-mono tabular-nums">{o.total.toFixed(2)}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => unlockClosedOrderAsSuperAdmin(o.id)}
+                      className="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-semibold flex items-center gap-1"
+                    >
+                      <Unlock className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'Unlock Check' : 'فك القفل'}</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+              {isEn ? 'Platform Subscription Promos' : 'أكواد خصم المنصة'}
+            </h3>
+            <div className="space-y-2">
+              {platformPromos.map((p) => (
+                <div
+                  key={p.id}
+                  className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs"
+                >
+                  <div>
+                    <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                      {p.code}
+                    </span>
+                    <div className="text-slate-500 mt-0.5">
+                      {isEn ? p.descriptionEn : p.descriptionAr}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => togglePlatformPromo(p.id)}
+                    className={`px-3 py-1 rounded-lg border font-medium ${
+                      p.isActive
+                        ? 'border-emerald-500/40 text-emerald-600 dark:text-emerald-400'
+                        : 'border-slate-300 text-slate-500'
+                    }`}
+                  >
+                    {p.isActive ? (isEn ? 'Active' : 'مفعل') : isEn ? 'Disabled' : 'معطل'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* DEDICATED FULL-SCREEN SQL COPY DIALOG MODAL (مربع حواري لنسخ كل الـ SQL لـ Supabase) */}
+      {showSqlModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-4xl rounded-2xl border border-slate-700 bg-slate-950 text-slate-100 shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+            <div className="px-5 py-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-amber-400 font-mono">
+                  supabase_schema.sql (Complete Idempotent Script)
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  {isEn
+                    ? 'Copy the entire script below and paste it into Supabase → SQL Editor → Run.'
+                    : 'اضغط "نسخ الكود بالكامل" ثم الصقه بالكامل داخل Supabase → SQL Editor → Run.'}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopySql}
+                  className="px-4 py-2 text-xs font-bold rounded-lg bg-amber-500 text-slate-950 hover:opacity-90 flex items-center gap-1.5"
+                >
+                  {copiedSql ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                  <span>
+                    {copiedSql
+                      ? isEn
+                        ? 'Copied All SQL!'
+                        : 'تم نسخ الكود بالكامل!'
+                      : isEn
+                        ? 'Copy All SQL'
+                        : 'نسخ الكود بالكامل'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadSql}
+                  className="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-700 hover:bg-slate-900 flex items-center gap-1"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>.sql</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowSqlModal(false)}
+                  className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-900"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <textarea
+              readOnly
+              value={sqlText || 'Loading schema...'}
+              dir="ltr"
+              onClick={(e) => (e.target as HTMLTextAreaElement).select()}
+              className="flex-1 w-full p-5 text-[11px] font-mono bg-slate-950 text-emerald-300 outline-none resize-none leading-relaxed min-h-[420px]"
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

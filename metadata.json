@@ -1,0 +1,6 @@
+{
+  "name": "Soufra QR",
+  "description": "Bilingual multi-tenant QR menu, kitchen station routing, WhatsApp communications & receipts, and thermal printing platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
