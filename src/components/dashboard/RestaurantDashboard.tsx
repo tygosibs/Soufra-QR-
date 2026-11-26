@@ -114,7 +114,15 @@ export function RestaurantDashboard({ onOpenTableMenu, onOpenAuth }: RestaurantD
           </div>
 
           {/* Only Super Admin / Multi-branch Owners see tenant selector; employees are locked to their own restaurant */}
-          {!activeStaffUser ? (
+          {restaurants.length === 0 ? (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="w-full px-3 py-2.5 text-xs font-bold rounded-lg bg-amber-500 text-slate-950 hover:opacity-90"
+            >
+              {isEn ? '+ Register First Restaurant' : '+ سجل أول مطعم الآن'}
+            </button>
+          ) : !activeStaffUser ? (
             <select
               value={activeRestaurantId}
               onChange={(e) => setActiveRestaurantId(e.target.value)}

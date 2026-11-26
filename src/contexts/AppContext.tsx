@@ -115,6 +115,7 @@ interface AppContextValue {
     email: string,
     password: string,
     fullName: string,
+    phone?: string,
   ) => Promise<{ ok: boolean; needsEmailConfirm?: boolean; error?: string }>;
   registerNewRestaurantOwner: (
     input: RegisterRestaurantOwnerInput,
@@ -127,6 +128,9 @@ interface AppContextValue {
 
   platformConfig: PlatformLayoutConfig;
   updatePlatformConfig: (patch: Partial<PlatformLayoutConfig>) => void;
+
+  demoZeroed: boolean;
+  toggleZeroDemoData: (zeroOut: boolean) => void;
 
   restaurants: Restaurant[];
   activeRestaurantId: string;
@@ -234,7 +238,46 @@ function translateAuthError(message: string, lang: AppLang): string {
   return message;
 }
 
+const DEMO_RESTAURANT_IDS = new Set(INITIAL_RESTAURANTS.map((r) => r.id));
+
+const EMPTY_RESTAURANT_PLACEHOLDER: Restaurant = {
+  id: 'empty_placeholder',
+  ownerId: '',
+  ownerEmail: '',
+  slug: 'new-restaurant',
+  nameAr: 'لم يتم إضافة مطعم بعد',
+  nameEn: 'No Restaurant Yet',
+  taglineAr: 'سجّل مطعمك الأول للبدء',
+  taglineEn: 'Register your first restaurant to begin',
+  whatsappNumber: '',
+  logoUrl: '/assets/aistudio/soufra_QR_logo_3920b39d.png',
+  activeTheme: 'theme-5',
+  primaryColor: '#D4AF37',
+  colorMode: 'auto',
+  menuColumns: 2,
+  taxRate: 14,
+  serviceCharge: 12,
+  currency: 'EGP',
+  isOpen: true,
+  isSuspended: false,
+  whatsappConfig: {
+    provider: 'wa_link',
+    sharePhone: '',
+    includeOrderLink: true,
+    includeItemDetails: true,
+  },
+};
+
+function readInitialDemoZeroed(): boolean {
+  try {
+    return typeof window !== 'undefined' && localStorage.getItem('soufra_zero_demo_mode') === '1';
+  } catch {
+    return false;
+  }
+}
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
+  const initialZeroed = useMemo(() => readInitialDemoZeroed(), []);
   const [lang, setLangState] = useState<AppLang>('ar');
   const [darkMode, setDarkMode] = useState<boolean>(true);
   const [authUserId, setAuthUserId] = useState<string | null>(null);
@@ -244,19 +287,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [roleMode, setRoleMode] = useState<ActiveRoleMode>('owner');
   const [activeStaffUserId, setActiveStaffUserId] = useState<string | null>(null);
   const [platformConfig, setPlatformConfig] = useState<PlatformLayoutConfig>(INITIAL_PLATFORM_CONFIG);
+  const [demoZeroed, setDemoZeroed] = useState<boolean>(initialZeroed);
 
-  const [restaurants, setRestaurants] = useState<Restaurant[]>(INITIAL_RESTAURANTS);
-  const [activeRestaurantId, setActiveRestaurantId] = useState<string>(INITIAL_RESTAURANTS[0].id);
-  const [allStations, setAllStations] = useState<PrepStation[]>(INITIAL_STATIONS);
-  const [allHalls, setAllHalls] = useState<Hall[]>(INITIAL_HALLS);
-  const [allTables, setAllTables] = useState<RestaurantTable[]>(INITIAL_TABLES);
-  const [allStaff, setAllStaff] = useState<StaffMember[]>(INITIAL_STAFF);
-  const [allCategories, setAllCategories] = useState<Category[]>(INITIAL_CATEGORIES);
-  const [allMenuItems, setAllMenuItems] = useState<MenuItem[]>(INITIAL_MENU_ITEMS);
-  const [allOrders, setAllOrders] = useState<Order[]>(INITIAL_ORDERS);
-  const [allWhatsappMessages, setAllWhatsappMessages] = useState<WhatsAppMessage[]>(INITIAL_WHATSAPP_MESSAGES);
-  const [allPrintJobs, setAllPrintJobs] = useState<ThermalPrintJob[]>(INITIAL_PRINT_JOBS);
-  const [allServiceCalls, setAllServiceCalls] = useState<ServiceCall[]>(INITIAL_SERVICE_CALLS);
+  const [restaurants, setRestaurants] = useState<Restaurant[]>(initialZeroed ? [] : INITIAL_RESTAURANTS);
+  const [activeRestaurantId, setActiveRestaurantId] = useState<string>(
+    initialZeroed ? '' : INITIAL_RESTAURANTS[0].id,
+  );
+  const [allStations, setAllStations] = useState<PrepStation[]>(initialZeroed ? [] : INITIAL_STATIONS);
+  const [allHalls, setAllHalls] = useState<Hall[]>(initialZeroed ? [] : INITIAL_HALLS);
+  const [allTables, setAllTables] = useState<RestaurantTable[]>(initialZeroed ? [] : INITIAL_TABLES);
+  const [allStaff, setAllStaff] = useState<StaffMember[]>(initialZeroed ? [] : INITIAL_STAFF);
+  const [allCategories, setAllCategories] = useState<Category[]>(initialZeroed ? [] : INITIAL_CATEGORIES);
+  const [allMenuItems, setAllMenuItems] = useState<MenuItem[]>(initialZeroed ? [] : INITIAL_MENU_ITEMS);
+  const [allOrders, setAllOrders] = useState<Order[]>(initialZeroed ? [] : INITIAL_ORDERS);
+  const [allWhatsappMessages, setAllWhatsappMessages] = useState<WhatsAppMessage[]>(
+    initialZeroed ? [] : INITIAL_WHATSAPP_MESSAGES,
+  );
+  const [allPrintJobs, setAllPrintJobs] = useState<ThermalPrintJob[]>(initialZeroed ? [] : INITIAL_PRINT_JOBS);
+  const [allServiceCalls, setAllServiceCalls] = useState<ServiceCall[]>(initialZeroed ? [] : INITIAL_SERVICE_CALLS);
   const [platformPromos, setPlatformPromos] = useState<PlatformPromo[]>(INITIAL_PLATFORM_PROMOS);
 
   const isRtl = lang === 'ar';
@@ -322,17 +370,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       const dbIds = mappedRestaurants.map((r) => r.id);
       const dbSlugs = new Set(mappedRestaurants.map((r) => r.slug.toLowerCase()));
+      const isZeroed = readInitialDemoZeroed();
 
       setRestaurants([
         ...mappedRestaurants,
-        ...INITIAL_RESTAURANTS.filter((r) => !dbSlugs.has(r.slug.toLowerCase())),
+        ...(isZeroed ? [] : INITIAL_RESTAURANTS.filter((r) => !dbSlugs.has(r.slug.toLowerCase()))),
       ]);
 
       if (userId) {
         const owned = mappedRestaurants.find((r) => r.ownerId === userId);
         if (owned) {
           setActiveRestaurantId(owned.id);
+        } else if (mappedRestaurants.length > 0) {
+          setActiveRestaurantId(mappedRestaurants[0].id);
         }
+      } else if (mappedRestaurants.length > 0) {
+        setActiveRestaurantId((prev) => prev || mappedRestaurants[0].id);
       }
 
       const [stRes, hallRes, tblRes, catRes, itemRes, stfRes] = await Promise.all([
@@ -659,7 +712,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signUpWithSupabase = useCallback(
-    async (email: string, password: string, fullName: string) => {
+    async (email: string, password: string, fullName: string, phone?: string) => {
       const cleanEmail = email.trim();
       setActiveStaffUserId(null);
       if (!supabase) {
@@ -672,7 +725,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         email: cleanEmail,
         password,
         options: {
-          data: { display_name: fullName.trim() || cleanEmail.split('@')[0], full_name: fullName.trim() },
+          data: {
+            display_name: fullName.trim() || cleanEmail.split('@')[0],
+            full_name: fullName.trim(),
+            phone: phone?.trim() || '',
+          },
           emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
         },
       });
@@ -758,8 +815,54 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setRoleMode('owner');
   }, []);
 
+  const toggleZeroDemoData = useCallback((zeroOut: boolean) => {
+    setDemoZeroed(zeroOut);
+    try {
+      localStorage.setItem('soufra_zero_demo_mode', zeroOut ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+    if (zeroOut) {
+      setRestaurants((prev) => {
+        const realOnly = prev.filter((r) => !DEMO_RESTAURANT_IDS.has(r.id));
+        setActiveRestaurantId(realOnly[0]?.id || '');
+        return realOnly;
+      });
+      setAllStations((prev) => prev.filter((s) => !DEMO_RESTAURANT_IDS.has(s.restaurantId)));
+      setAllHalls((prev) => prev.filter((h) => !DEMO_RESTAURANT_IDS.has(h.restaurantId)));
+      setAllTables((prev) => prev.filter((t) => !DEMO_RESTAURANT_IDS.has(t.restaurantId)));
+      setAllStaff((prev) => prev.filter((s) => !DEMO_RESTAURANT_IDS.has(s.restaurantId)));
+      setAllCategories((prev) => prev.filter((c) => !DEMO_RESTAURANT_IDS.has(c.restaurantId)));
+      setAllMenuItems((prev) => prev.filter((m) => !DEMO_RESTAURANT_IDS.has(m.restaurantId)));
+      setAllOrders((prev) => prev.filter((o) => !DEMO_RESTAURANT_IDS.has(o.restaurantId)));
+      setAllWhatsappMessages((prev) => prev.filter((w) => !DEMO_RESTAURANT_IDS.has(w.restaurantId)));
+      setAllPrintJobs((prev) => prev.filter((p) => !DEMO_RESTAURANT_IDS.has(p.restaurantId)));
+      setAllServiceCalls((prev) => prev.filter((c) => !DEMO_RESTAURANT_IDS.has(c.restaurantId)));
+    } else {
+      setRestaurants((prev) => {
+        const existingSlugs = new Set(prev.map((r) => r.slug.toLowerCase()));
+        const next = [...prev, ...INITIAL_RESTAURANTS.filter((r) => !existingSlugs.has(r.slug.toLowerCase()))];
+        setActiveRestaurantId((curr) => curr || next[0]?.id || '');
+        return next;
+      });
+      setAllStations((prev) => [...prev.filter((s) => !DEMO_RESTAURANT_IDS.has(s.restaurantId)), ...INITIAL_STATIONS]);
+      setAllHalls((prev) => [...prev.filter((h) => !DEMO_RESTAURANT_IDS.has(h.restaurantId)), ...INITIAL_HALLS]);
+      setAllTables((prev) => [...prev.filter((t) => !DEMO_RESTAURANT_IDS.has(t.restaurantId)), ...INITIAL_TABLES]);
+      setAllStaff((prev) => [...prev.filter((s) => !DEMO_RESTAURANT_IDS.has(s.restaurantId)), ...INITIAL_STAFF]);
+      setAllCategories((prev) => [...prev.filter((c) => !DEMO_RESTAURANT_IDS.has(c.restaurantId)), ...INITIAL_CATEGORIES]);
+      setAllMenuItems((prev) => [...prev.filter((m) => !DEMO_RESTAURANT_IDS.has(m.restaurantId)), ...INITIAL_MENU_ITEMS]);
+      setAllOrders((prev) => [...prev.filter((o) => !DEMO_RESTAURANT_IDS.has(o.restaurantId)), ...INITIAL_ORDERS]);
+      setAllWhatsappMessages((prev) => [
+        ...prev.filter((w) => !DEMO_RESTAURANT_IDS.has(w.restaurantId)),
+        ...INITIAL_WHATSAPP_MESSAGES,
+      ]);
+      setAllPrintJobs((prev) => [...prev.filter((p) => !DEMO_RESTAURANT_IDS.has(p.restaurantId)), ...INITIAL_PRINT_JOBS]);
+      setAllServiceCalls((prev) => [...prev.filter((c) => !DEMO_RESTAURANT_IDS.has(c.restaurantId)), ...INITIAL_SERVICE_CALLS]);
+    }
+  }, []);
+
   const activeRestaurant = useMemo(
-    () => restaurants.find((r) => r.id === activeRestaurantId) || restaurants[0],
+    () => restaurants.find((r) => r.id === activeRestaurantId) || restaurants[0] || EMPTY_RESTAURANT_PLACEHOLDER,
     [restaurants, activeRestaurantId],
   );
 
@@ -1923,6 +2026,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     signOutSupabase,
     platformConfig,
     updatePlatformConfig,
+    demoZeroed,
+    toggleZeroDemoData,
     restaurants,
     activeRestaurantId,
     setActiveRestaurantId,

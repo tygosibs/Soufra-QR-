@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ShoppingBag, Bell, CheckCircle2, Send, X, ExternalLink } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
+import { INITIAL_CATEGORIES, INITIAL_MENU_ITEMS } from '../../data/seedStore';
 import { MENU_THEMES } from '../../data/themes';
 import { buildWhatsAppReceiptText, buildWhatsAppShareUrl } from '../../lib/thermalPrinter';
 import { BuiltinThemeId, MenuItem, OrderType } from '../../types/soufra';
@@ -19,13 +20,22 @@ export function PublicQrMenuView({
     lang,
     isRtl,
     activeRestaurant,
-    categories,
-    menuItems,
+    categories: tenantCategories,
+    menuItems: tenantMenuItems,
     submitOrder,
     createServiceCall,
     updateThemeSettings,
   } = useApp();
   const isEn = lang === 'en';
+
+  const categories =
+    tenantCategories.length > 0
+      ? tenantCategories
+      : INITIAL_CATEGORIES.filter((c) => c.restaurantId === 'rest_saffron');
+  const menuItems =
+    tenantMenuItems.length > 0
+      ? tenantMenuItems
+      : INITIAL_MENU_ITEMS.filter((m) => m.restaurantId === 'rest_saffron');
 
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
