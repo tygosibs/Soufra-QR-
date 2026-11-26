@@ -18,11 +18,7 @@ export function exportAnalyticsPdfReport(options: PdfReportOptions): void {
   const totalRevenue = orders
     .filter((o) => o.status !== 'cancelled')
     .reduce((sum, o) => sum + o.total, 0);
-  const deliveredCount = messages.filter(
-    (m) => m.direction === 'outbound' && (m.status === 'delivered' || m.status === 'read'),
-  ).length;
-  const outboundCount = messages.filter((m) => m.direction === 'outbound').length || 1;
-  const deliveryRate = ((deliveredCount / outboundCount) * 100).toFixed(1);
+  const completedOrders = orders.filter((o) => o.status === 'completed').length;
 
   doc.setFillColor(15, 23, 42);
   doc.rect(0, 0, 210, 34, 'F');
@@ -43,9 +39,9 @@ export function exportAnalyticsPdfReport(options: PdfReportOptions): void {
   doc.text('Executive Summary', 14, y);
   y += 7;
   doc.setFontSize(10);
-  doc.text(`Total Orders: ${orders.length}`, 14, y);
-  doc.text(`Gross Revenue: ${totalRevenue.toFixed(2)} ${restaurant.currency}`, 75, y);
-  doc.text(`WhatsApp Delivery Rate: ${deliveryRate}%`, 145, y);
+  doc.text(`Total Orders: ${orders.length} (${completedOrders} Settled)`, 14, y);
+  doc.text(`Gross Revenue: ${totalRevenue.toFixed(2)} ${restaurant.currency}`, 85, y);
+  doc.text(`WhatsApp Shares: ${messages.length}`, 155, y);
 
   y += 12;
 
@@ -76,7 +72,7 @@ export function exportAnalyticsPdfReport(options: PdfReportOptions): void {
       y = 20;
     }
     doc.setFontSize(12);
-    doc.text('WhatsApp Communications & Receipt Log', 14, y);
+    doc.text('WhatsApp Phone Shares & Receipts Log', 14, y);
     y += 6;
     doc.setFontSize(9);
     for (const msg of messages.slice(0, 12)) {
@@ -85,7 +81,7 @@ export function exportAnalyticsPdfReport(options: PdfReportOptions): void {
         y = 20;
       }
       doc.text(
-        `[${msg.provider.toUpperCase()}] ${msg.direction.toUpperCase()} (${msg.status}) -> ${msg.recipientPhone} | ${msg.latencyMs}ms`,
+        `[WA.ME] ${msg.messageType.toUpperCase()} (${msg.status.toUpperCase()}) -> ${msg.recipientPhone} | ${msg.recipientName}`,
         14,
         y,
       );

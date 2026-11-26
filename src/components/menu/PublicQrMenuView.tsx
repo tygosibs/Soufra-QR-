@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
-import { ShoppingBag, Bell, CheckCircle2, Send, X } from 'lucide-react';
+import { ShoppingBag, Bell, CheckCircle2, Send, X, ExternalLink } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { MENU_THEMES } from '../../data/themes';
+import { buildWhatsAppReceiptText, buildWhatsAppShareUrl } from '../../lib/thermalPrinter';
 import { BuiltinThemeId, MenuItem, OrderType } from '../../types/soufra';
 import { CartEntry, MenuThemeLayouts } from './MenuThemeLayouts';
 
@@ -42,6 +43,7 @@ export function PublicQrMenuView({
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [placedOrderNumber, setPlacedOrderNumber] = useState<string>('');
+  const [placedShareUrl, setPlacedShareUrl] = useState<string>('');
   const [serviceToast, setServiceToast] = useState<string>('');
 
   const activeThemeMeta =
@@ -145,6 +147,10 @@ export function PublicQrMenuView({
           notes: c.notes,
         })),
       });
+      const targetPhone =
+        activeRestaurant.whatsappConfig.sharePhone || activeRestaurant.whatsappNumber || '';
+      const receiptText = buildWhatsAppReceiptText(restSafeOrder(order), order, lang);
+      setPlacedShareUrl(buildWhatsAppShareUrl(targetPhone, receiptText));
       setPlacedOrderNumber(order.orderNumber);
       setCart([]);
       setCartOpen(false);
@@ -152,6 +158,8 @@ export function PublicQrMenuView({
       setSubmitting(false);
     }
   };
+
+  const restSafeOrder = (_order: unknown) => activeRestaurant;
 
   const triggerServiceCall = (type: 'call_waiter' | 'request_bill_card') => {
     createServiceCall({
@@ -264,22 +272,35 @@ export function PublicQrMenuView({
         )}
 
         {placedOrderNumber && (
-          <div className="p-4 rounded-xl bg-emerald-600 text-white text-xs flex flex-wrap items-center justify-between gap-2">
+          <div className="p-4 rounded-xl bg-emerald-600 text-white text-xs flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 font-semibold">
-              <CheckCircle2 className="w-4 h-4" />
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>
                 {isEn
-                  ? `Order #${placedOrderNumber} confirmed! Routed to Kitchen Stations & WhatsApp Receipt dispatched.`
-                  : `تم تأكيد الطلب #${placedOrderNumber}! تم توزيع الأصناف على أقسام المطبخ وإرسال الفاتورة على واتساب.`}
+                  ? `Order #${placedOrderNumber} confirmed & routed to Kitchen Stations!`
+                  : `تم تأكيد الطلب #${placedOrderNumber} وإرساله مباشرة لأقسام المطبخ!`}
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => setPlacedOrderNumber('')}
-              className="underline opacity-90"
-            >
-              {isEn ? 'Dismiss' : 'إخفاء'}
-            </button>
+            <div className="flex items-center gap-2">
+              {placedShareUrl && (
+                <a
+                  href={placedShareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-lg bg-white text-emerald-700 font-bold inline-flex items-center gap-1.5 hover:opacity-90"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Send Order via WhatsApp' : 'مشاركة الطلب عبر واتساب'}</span>
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => setPlacedOrderNumber('')}
+                className="underline opacity-90"
+              >
+                {isEn ? 'Dismiss' : 'إخفاء'}
+              </button>
+            </div>
           </div>
         )}
 
@@ -532,8 +553,8 @@ export function PublicQrMenuView({
                         ? 'Sending...'
                         : 'جارٍ الإرسال...'
                       : isEn
-                        ? 'Confirm & Send WhatsApp Receipt'
-                        : 'تأكيد الطلب وإرسال فاتورة واتساب'}
+                        ? 'Confirm Order & Prepare WhatsApp Share'
+                        : 'تأكيد الطلب وتجهيز مشاركة واتساب'}
                   </span>
                 </button>
               </form>

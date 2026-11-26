@@ -31,8 +31,8 @@ export function TopNav({ currentRoute, onNavigate, lang }: TopNavProps) {
       }
       return true;
     }
-    if (item.id === 'superadmin' && !isSuperAdmin) {
-      return true; // Allow navigating to superadmin route which prompts Super Admin auth
+    if (item.id === 'superadmin') {
+      return isSuperAdmin;
     }
     return true;
   });

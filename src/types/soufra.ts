@@ -222,17 +222,15 @@ export interface Order {
   createdAt: string;
 }
 
-export type WhatsAppProvider = 'evolution' | 'waha';
-export type WhatsAppMessageStatus = 'queued' | 'sent' | 'delivered' | 'read' | 'failed';
-export type WhatsAppMessageType = 'receipt' | 'order_status' | 'birthday' | 'campaign' | 'reply';
+export type WhatsAppProvider = 'wa_link';
+export type WhatsAppMessageStatus = 'prepared' | 'opened' | 'copied';
+export type WhatsAppMessageType = 'receipt' | 'order_share' | 'menu_link' | 'staff_invite';
 
 export interface WhatsAppConfig {
   provider: WhatsAppProvider;
-  instanceName: string;
-  connectionStatus: 'connected' | 'connecting' | 'disconnected';
-  autoSendReceipt: boolean;
-  autoSendReadyAlert: boolean;
-  webhookUrl: string;
+  sharePhone: string;
+  includeOrderLink: boolean;
+  includeItemDetails: boolean;
 }
 
 export interface WhatsAppMessage {
@@ -241,13 +239,13 @@ export interface WhatsAppMessage {
   orderId?: string;
   orderNumber?: string;
   provider: WhatsAppProvider;
-  direction: 'outbound' | 'inbound';
+  direction: 'outbound';
   messageType: WhatsAppMessageType;
   recipientPhone: string;
   recipientName: string;
   body: string;
+  shareUrl: string;
   status: WhatsAppMessageStatus;
-  latencyMs: number;
   sentAt: string;
 }
 

@@ -28,22 +28,16 @@ export function AnalyticsOverviewTab() {
       .filter((o) => o.status !== 'cancelled')
       .reduce((acc, o) => acc + o.total, 0);
 
-    const outbound = whatsappMessages.filter((m) => m.direction === 'outbound');
-    const delivered = outbound.filter((m) => m.status === 'delivered' || m.status === 'read').length;
-    const readCount = outbound.filter((m) => m.status === 'read').length;
-    const deliveryRate = outbound.length > 0 ? Math.round((delivered / outbound.length) * 100) : 100;
-    const avgLatency =
-      outbound.length > 0
-        ? Math.round(outbound.reduce((s, m) => s + m.latencyMs, 0) / outbound.length)
-        : 0;
+    const completedCount = orders.filter((o) => o.status === 'completed').length;
+    const completionRate = orders.length > 0 ? Math.round((completedCount / orders.length) * 100) : 100;
     const printedCount = printJobs.filter((p) => p.status === 'printed').length;
 
     return {
       grossRevenue,
       ordersCount: orders.length,
-      deliveryRate,
-      readCount,
-      avgLatency,
+      completedCount,
+      completionRate,
+      sharedCount: whatsappMessages.length,
       printedCount,
       totalPrintJobs: printJobs.length,
     };
@@ -67,10 +61,8 @@ export function AnalyticsOverviewTab() {
     () =>
       WEEKLY_ANALYTICS_SERIES.map((d) => ({
         day: isEn ? d.dayEn : d.dayAr,
-        sent: d.sent,
-        delivered: d.delivered,
-        read: d.read,
-        replies: d.replies,
+        orders: d.orders,
+        revenueK: Math.round(d.revenue / 1000),
       })),
     [isEn],
   );
@@ -95,12 +87,12 @@ export function AnalyticsOverviewTab() {
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
         <div>
           <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-            {isEn ? 'Operations & WhatsApp Analytics' : 'التحليلات وتقارير الأداء والواتساب'}
+            {isEn ? 'Operations & Sales Analytics' : 'التحليلات وتقارير الأداء والمبيعات'}
           </h2>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             {isEn
-              ? 'Real-time overview of revenue, kitchen station distribution, and WhatsApp receipt delivery.'
-              : 'متابعة لحظية للإيرادات وتوزيع الطلبات على الأقسام وأداء رسائل وإيصالات واتساب.'}
+              ? 'Real-time overview of revenue, kitchen station distribution, and free WhatsApp shares.'
+              : 'متابعة لحظية للإيرادات وتوزيع الطلبات على الأقسام ومشاركات واتساب المباشرة.'}
           </p>
         </div>
 
@@ -169,7 +161,7 @@ export function AnalyticsOverviewTab() {
             onChange={(e) => setIncludeWhatsapp(e.target.checked)}
             className="rounded border-slate-300 text-amber-500 focus:ring-amber-500"
           />
-          <span>{isEn ? 'WhatsApp Message Telemetry' : 'سجل رسائل وإيصالات واتساب'}</span>
+          <span>{isEn ? 'WhatsApp Phone Shares Log' : 'سجل مشاركات وإيصالات واتساب'}</span>
         </label>
       </div>
 
@@ -189,25 +181,25 @@ export function AnalyticsOverviewTab() {
 
         <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
           <div className="text-xs text-slate-500 dark:text-slate-400">
-            {isEn ? 'WhatsApp Delivery Rate' : 'نسبة تسليم رسائل واتساب'}
+            {isEn ? 'Order Settlement Rate' : 'نسبة إغلاق الطلبات'}
           </div>
           <div className="mt-2 text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
-            {kpis.deliveryRate}%
+            {kpis.completionRate}%
           </div>
           <div className="mt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-            {kpis.readCount} {isEn ? 'read by guests' : 'رسالة مقروءة من العملاء'}
+            {kpis.completedCount} {isEn ? 'completed checks' : 'شيك مكتمل'}
           </div>
         </div>
 
         <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
           <div className="text-xs text-slate-500 dark:text-slate-400">
-            {isEn ? 'Gateway Avg Latency' : 'متوسط سرعة إرسال واتساب'}
+            {isEn ? 'WhatsApp Phone Shares' : 'مشاركات واتساب برقم الهاتف'}
           </div>
           <div className="mt-2 text-2xl font-bold text-slate-900 dark:text-white tabular-nums font-mono">
-            {kpis.avgLatency} ms
+            {kpis.sharedCount}
           </div>
-          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {activeRestaurant.whatsappConfig.provider === 'evolution' ? 'Evolution API' : 'WAHA Gateway'}
+          <div className="mt-1 text-xs text-emerald-600 dark:text-emerald-400">
+            {isEn ? 'Direct wa.me links (Free)' : 'روابط wa.me مجانية بالكامل'}
           </div>
         </div>
 
@@ -230,11 +222,11 @@ export function AnalyticsOverviewTab() {
           <div className="mb-4">
             <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
               {isEn
-                ? 'WhatsApp Message Funnel (Sent vs Delivered vs Read)'
-                : 'أداء رسائل واتساب (المرسل / المستلم / المقروء)'}
+                ? 'Weekly Orders & Revenue Trend'
+                : 'مؤشر الطلبات والإيرادات الأسبوعي'}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {isEn ? '7-day receipt and customer reply telemetry' : 'إحصائيات الإيصالات والردود خلال 7 أيام'}
+              {isEn ? '7-day order volume and gross revenue (K)' : 'عدد الطلبات والإيرادات بالآلاف خلال 7 أيام'}
             </p>
           </div>
           <div className="h-72 w-full" dir="ltr">
@@ -254,8 +246,8 @@ export function AnalyticsOverviewTab() {
                 />
                 <Area
                   type="monotone"
-                  dataKey="sent"
-                  name={isEn ? 'Sent' : 'المرسل'}
+                  dataKey="orders"
+                  name={isEn ? 'Orders' : 'الطلبات'}
                   stroke="#D4AF37"
                   fill="#D4AF37"
                   fillOpacity={0.18}
@@ -263,20 +255,11 @@ export function AnalyticsOverviewTab() {
                 />
                 <Area
                   type="monotone"
-                  dataKey="read"
-                  name={isEn ? 'Read' : 'المقروء'}
+                  dataKey="revenueK"
+                  name={isEn ? 'Revenue (K)' : 'الإيرادات (ألف)'}
                   stroke="#10B981"
                   fill="#10B981"
                   fillOpacity={0.18}
-                  strokeWidth={2}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="replies"
-                  name={isEn ? 'Replies' : 'الردود'}
-                  stroke="#3B82F6"
-                  fill="#3B82F6"
-                  fillOpacity={0.15}
                   strokeWidth={2}
                 />
               </AreaChart>

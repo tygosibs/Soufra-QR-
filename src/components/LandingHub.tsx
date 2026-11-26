@@ -7,10 +7,12 @@ import {
   ChevronRight,
   Languages,
   LogIn,
+  LogOut,
   Moon,
   Sun,
   Eye,
   Store,
+  LayoutDashboard,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { MENU_THEMES } from '../data/themes';
@@ -25,8 +27,20 @@ interface LandingHubProps {
 }
 
 export function LandingHub({ onNavigate, onPreviewTheme, onOpenAuth }: LandingHubProps) {
-  const { lang, isRtl, toggleLang, darkMode, toggleDarkMode, activeRestaurant, platformConfig } =
-    useApp();
+  const {
+    lang,
+    isRtl,
+    toggleLang,
+    darkMode,
+    toggleDarkMode,
+    activeRestaurant,
+    platformConfig,
+    isAuthenticated,
+    authEmail,
+    activeStaffUser,
+    isSuperAdmin,
+    signOutSupabase,
+  } = useApp();
   const isEn = lang === 'en';
   const ArrowIcon = isRtl ? ArrowLeft : ArrowRight;
 
@@ -42,14 +56,16 @@ export function LandingHub({ onNavigate, onPreviewTheme, onOpenAuth }: LandingHu
     setFeaturedIndex((i) => (i - 1 + displayThemes.length) % displayThemes.length);
   const nextTheme = () => setFeaturedIndex((i) => (i + 1) % displayThemes.length);
 
+  const ownerSignedIn = Boolean(isAuthenticated && authEmail && !activeStaffUser);
+
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-8 space-y-20">
       {/* Clean Commercial Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
         <div className="text-xs text-slate-600 dark:text-slate-300">
           {isEn
-            ? 'Smart QR Menus · Kitchen Screens · WhatsApp Digital Receipts'
-            : 'منيو QR ذكي · شاشات مطبخ تفاعلية · فواتير واتساب فورية'}
+            ? 'Smart QR Menus · Kitchen Screens · Free WhatsApp Phone Sharing'
+            : 'منيو QR ذكي · شاشات مطبخ تفاعلية · مشاركة واتساب مجانية برقم الهاتف'}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -79,18 +95,41 @@ export function LandingHub({ onNavigate, onPreviewTheme, onOpenAuth }: LandingHu
             {isEn ? 'Staff Portal' : 'دخول الموظفين'}
           </button>
 
-          <button
-            type="button"
-            onClick={() => onOpenAuth('signin')}
-            className="px-3.5 py-1.5 text-xs font-semibold rounded-lg border border-amber-500/60 text-amber-700 dark:text-amber-400 hover:bg-amber-500/10 flex items-center gap-1.5"
-          >
-            <LogIn className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Sign In' : 'تسجيل الدخول'}</span>
-          </button>
+          {ownerSignedIn ? (
+            <>
+              <button
+                type="button"
+                onClick={() => onNavigate(isSuperAdmin ? 'superadmin' : 'admin')}
+                className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 flex items-center gap-1.5"
+              >
+                <LayoutDashboard className="w-3.5 h-3.5" />
+                <span className="max-w-[160px] truncate" dir="ltr">
+                  {authEmail}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => signOutSupabase()}
+                title={isEn ? 'Sign Out' : 'تسجيل الخروج'}
+                className="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-rose-500 hover:bg-rose-500/10 flex items-center gap-1"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onOpenAuth('signin')}
+              className="px-3.5 py-1.5 text-xs font-semibold rounded-lg border border-amber-500/60 text-amber-700 dark:text-amber-400 hover:bg-amber-500/10 flex items-center gap-1.5"
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              <span>{isEn ? 'Sign In' : 'تسجيل الدخول'}</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Render Sections Dynamically in Super Admin's Configured Order */}
+      {/* Render Configured Landing Page Sections */}
       {platformConfig.landingSections
         .filter((s) => s.visible)
         .map((section) => {
@@ -361,12 +400,12 @@ export function LandingHub({ onNavigate, onPreviewTheme, onOpenAuth }: LandingHu
               >
                 <div className="text-xs text-slate-500 dark:text-slate-400">01</div>
                 <div className="mt-1 text-base font-bold text-slate-900 dark:text-white">
-                  {isEn ? 'WhatsApp Ordering & Receipts' : 'إيصالات وطلبات واتساب'}
+                  {isEn ? 'Free WhatsApp Phone Sharing' : 'مشاركة الطلبات عبر واتساب مجاناً'}
                 </div>
                 <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                   {isEn
-                    ? 'Send instant digital receipts, ready notifications, and measure delivery performance.'
-                    : 'إرسال الفواتير الرقمية وتنبيهات الجاهزية تلقائياً على واتساب العميل.'}
+                    ? 'Share orders, digital receipts, and menu links directly via phone numbers (wa.me) with zero fees.'
+                    : 'مشاركة الطلبات والفواتير ورابط المنيو مباشرة عبر أرقام التليفونات مجاناً بدون اشتراكات.'}
                 </p>
               </button>
 

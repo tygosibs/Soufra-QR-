@@ -1,7 +1,12 @@
 import { useMemo, useState } from 'react';
-import { MessageSquare, Send, RefreshCw, Search, CheckCircle2 } from 'lucide-react';
+import { MessageSquare, ExternalLink, Search, Copy, Check, Phone, Share2 } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
-import { WhatsAppMessageStatus, WhatsAppProvider } from '../../types/soufra';
+import {
+  buildMenuWhatsAppShareText,
+  buildWhatsAppReceiptText,
+  buildWhatsAppShareUrl,
+} from '../../lib/thermalPrinter';
+import { WhatsAppMessageStatus } from '../../types/soufra';
 
 export function WhatsAppHubTab() {
   const {
@@ -9,6 +14,7 @@ export function WhatsAppHubTab() {
     activeRestaurant,
     whatsappMessages,
     orders,
+    updateRestaurant,
     updateWhatsappConfig,
     sendWhatsAppMessage,
   } = useApp();
@@ -16,15 +22,21 @@ export function WhatsAppHubTab() {
 
   const [filterStatus, setFilterStatus] = useState<'all' | WhatsAppMessageStatus>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [phoneInput, setPhoneInput] = useState('201012345678');
+  const [phoneInput, setPhoneInput] = useState(
+    activeRestaurant.whatsappConfig.sharePhone || activeRestaurant.whatsappNumber || '201012345678',
+  );
   const [recipientName, setRecipientName] = useState(isEn ? 'Guest' : 'عميل');
   const [messageText, setMessageText] = useState(
     isEn
-      ? 'Thank you for dining with us! Your receipt is attached.'
-      : 'شكراً لزيارتكم! تم إصدار فاتورتكم الإلكترونية بنجاح.',
+      ? `Thank you for ordering from ${activeRestaurant.nameEn}!`
+      : `شكراً لطلبكم من ${activeRestaurant.nameAr}!`,
   );
-  const [sending, setSending] = useState(false);
-  const [feedback, setFeedback] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  const shareUrl = useMemo(
+    () => buildWhatsAppShareUrl(phoneInput, messageText),
+    [phoneInput, messageText],
+  );
 
   const filteredMessages = useMemo(() => {
     return whatsappMessages.filter((m) => {
@@ -42,40 +54,42 @@ export function WhatsAppHubTab() {
     });
   }, [filterStatus, searchQuery, whatsappMessages]);
 
-  const handleSendTest = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!phoneInput.trim() || !messageText.trim()) return;
-    setSending(true);
-    setFeedback('');
-    try {
-      const msg = await sendWhatsAppMessage({
-        phone: phoneInput,
-        recipientName,
-        messageType: 'receipt',
-        body: messageText,
-      });
-      setFeedback(
-        isEn
-          ? `Dispatched via ${msg.provider.toUpperCase()} (${msg.latencyMs}ms)`
-          : `تم الإرسال عبر ${msg.provider.toUpperCase()} خلال ${msg.latencyMs}ms`,
-      );
-    } finally {
-      setSending(false);
-    }
+  const handleLogWhatsAppOpen = async () => {
+    if (!messageText.trim()) return;
+    await sendWhatsAppMessage({
+      phone: phoneInput,
+      recipientName,
+      messageType: 'receipt',
+      body: messageText,
+      status: 'opened',
+    });
   };
 
-  const handleResendOrderReceipt = async (orderId: string) => {
+  const handleCopyText = async () => {
+    if (!messageText.trim()) return;
+    await navigator.clipboard.writeText(messageText);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+    await sendWhatsAppMessage({
+      phone: phoneInput,
+      recipientName,
+      messageType: 'receipt',
+      body: messageText,
+      status: 'copied',
+    });
+  };
+
+  const loadOrderIntoComposer = (orderId: string) => {
     const order = orders.find((o) => o.id === orderId);
     if (!order) return;
-    await sendWhatsAppMessage({
-      order,
-      phone: order.customerPhone || activeRestaurant.whatsappNumber,
-      recipientName: order.customerName,
-      messageType: 'receipt',
-      body: isEn
-        ? `Receipt #${order.orderNumber} from ${activeRestaurant.nameEn}: Total ${order.total.toFixed(2)} ${activeRestaurant.currency}`
-        : `فاتورة #${order.orderNumber} من ${activeRestaurant.nameAr}: الإجمالي ${order.total.toFixed(2)} ${activeRestaurant.currency}`,
-    });
+    setPhoneInput(order.customerPhone || activeRestaurant.whatsappNumber);
+    setRecipientName(order.customerName);
+    setMessageText(buildWhatsAppReceiptText(activeRestaurant, order, lang));
+  };
+
+  const loadMenuLinkIntoComposer = () => {
+    const menuUrl = `${window.location.origin}/?menu=${encodeURIComponent(activeRestaurant.slug)}`;
+    setMessageText(buildMenuWhatsAppShareText(activeRestaurant, menuUrl, lang));
   };
 
   return (
@@ -84,104 +98,88 @@ export function WhatsAppHubTab() {
         <div>
           <h2 className="text-xl font-bold text-slate-900 dark:text-white">
             {isEn
-              ? 'WhatsApp Communications & Digital Receipts'
-              : 'مركز اتصالات وإيصالات واتساب'}
+              ? 'Free WhatsApp Phone Sharing (wa.me)'
+              : 'المشاركة المباشرة عبر واتساب برقم التليفون (مجاناً)'}
           </h2>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             {isEn
-              ? 'Manage Evolution API & WAHA sessions, automated order receipts, and customer replies.'
-              : 'إدارة ربط Evolution API و WAHA وإرسال الفواتير التلقائية ومتابعة ردود العملاء.'}
+              ? 'Share orders, digital receipts, and your QR menu link directly via phone numbers with zero paid bots or external subscriptions.'
+              : 'مشاركة الطلبات والفواتير ورابط المنيو مباشرة عبر أرقام التليفونات (wa.me) مجاناً بدون أي اشتراكات أو بوابات مدفوعة.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          {(['evolution', 'waha'] as WhatsAppProvider[]).map((prov) => (
-            <button
-              key={prov}
-              type="button"
-              onClick={() => updateWhatsappConfig({ provider: prov })}
-              className={`px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
-                activeRestaurant.whatsappConfig.provider === prov
-                  ? 'border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              {prov === 'evolution' ? 'Evolution API' : 'WAHA HTTP API'}
-            </button>
-          ))}
-        </div>
+        <button
+          type="button"
+          onClick={loadMenuLinkIntoComposer}
+          className="px-4 py-2 text-xs font-semibold rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 flex items-center gap-2 whitespace-nowrap"
+        >
+          <Share2 className="w-3.5 h-3.5" />
+          <span>{isEn ? 'Load QR Menu Share Link' : 'تجهيز رابط مشاركة المنيو'}</span>
+        </button>
       </div>
 
-      {/* Gateway Settings & Quick Receipt Composer */}
+      {/* Restaurant WhatsApp Phone Config & Direct Share Composer */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-            {isEn ? 'Gateway Session & Automation' : 'إعدادات الجلسة والأتمتة'}
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+            <Phone className="w-4 h-4 text-emerald-500" />
+            <span>{isEn ? 'Restaurant WhatsApp Number' : 'رقم واتساب المطعم للاستلام'}</span>
           </h3>
 
           <div className="space-y-3 text-xs">
             <div>
               <label className="block text-slate-500 dark:text-slate-400 mb-1">
-                {isEn ? 'Instance / Session Name' : 'اسم الجلسة (Instance)'}
+                {isEn ? 'Receiving Phone (with country code)' : 'رقم استقبال الطلبات (بكود الدولة)'}
               </label>
               <input
                 type="text"
-                value={activeRestaurant.whatsappConfig.instanceName}
-                onChange={(e) => updateWhatsappConfig({ instanceName: e.target.value })}
+                value={activeRestaurant.whatsappNumber}
+                onChange={(e) => {
+                  updateRestaurant(activeRestaurant.id, { whatsappNumber: e.target.value });
+                  updateWhatsappConfig({ sharePhone: e.target.value });
+                }}
+                dir="ltr"
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
               />
             </div>
 
             <div className="flex items-center justify-between py-2 border-t border-slate-100 dark:border-slate-800">
               <span className="text-slate-700 dark:text-slate-300">
-                {isEn ? 'Auto-send receipt on checkout' : 'إرسال الفاتورة تلقائياً عند الطلب'}
+                {isEn ? 'Include order & menu link' : 'إرفاق رابط الطلب والمنيو'}
               </span>
               <input
                 type="checkbox"
-                checked={activeRestaurant.whatsappConfig.autoSendReceipt}
-                onChange={(e) => updateWhatsappConfig({ autoSendReceipt: e.target.checked })}
+                checked={activeRestaurant.whatsappConfig.includeOrderLink}
+                onChange={(e) => updateWhatsappConfig({ includeOrderLink: e.target.checked })}
                 className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
               />
             </div>
 
             <div className="flex items-center justify-between py-2 border-t border-slate-100 dark:border-slate-800">
               <span className="text-slate-700 dark:text-slate-300">
-                {isEn ? 'Send KDS "Order Ready" alert' : 'تنبيه جاهزية الطلب من المطبخ'}
+                {isEn ? 'Include full item breakdown' : 'تضمين تفاصيل الأصناف والأسعار'}
               </span>
               <input
                 type="checkbox"
-                checked={activeRestaurant.whatsappConfig.autoSendReadyAlert}
-                onChange={(e) => updateWhatsappConfig({ autoSendReadyAlert: e.target.checked })}
+                checked={activeRestaurant.whatsappConfig.includeItemDetails}
+                onChange={(e) => updateWhatsappConfig({ includeItemDetails: e.target.checked })}
                 className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
               />
-            </div>
-
-            <div className="pt-2 text-[11px] text-slate-500 dark:text-slate-400 font-mono break-all">
-              Webhook: {activeRestaurant.whatsappConfig.webhookUrl}
             </div>
           </div>
         </div>
 
-        <form
-          onSubmit={handleSendTest}
-          className="lg:col-span-2 p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4"
-        >
+        <div className="lg:col-span-2 p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-              {isEn ? 'Dispatch WhatsApp Receipt / Message' : 'إرسال إيصال أو رسالة واتساب فورية'}
+              {isEn ? 'Compose & Share via Phone Number' : 'تجهيز ومشاركة فاتورة أو منيو عبر واتساب'}
             </h3>
-            {feedback && (
-              <span className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                {feedback}
-              </span>
-            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">
-                {isEn ? 'Customer WhatsApp (with country code)' : 'رقم واتساب العميل (بكود الدولة)'}
+                {isEn ? 'Target Phone (with country code)' : 'رقم الهاتف المستهدف (بكود الدولة)'}
               </label>
               <input
                 type="text"
@@ -193,7 +191,7 @@ export function WhatsAppHubTab() {
             </div>
             <div>
               <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">
-                {isEn ? 'Guest Name' : 'اسم العميل'}
+                {isEn ? 'Recipient Name' : 'اسم المستلم'}
               </label>
               <input
                 type="text"
@@ -206,10 +204,10 @@ export function WhatsAppHubTab() {
 
           <div>
             <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">
-              {isEn ? 'Message / Receipt Body' : 'نص الرسالة أو الفاتورة'}
+              {isEn ? 'Message / Receipt Content' : 'نص الرسالة أو الفاتورة'}
             </label>
             <textarea
-              rows={3}
+              rows={4}
               value={messageText}
               onChange={(e) => setMessageText(e.target.value)}
               className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
@@ -218,39 +216,49 @@ export function WhatsAppHubTab() {
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              {orders.slice(0, 2).map((o) => (
+              {orders.slice(0, 3).map((o) => (
                 <button
                   key={o.id}
                   type="button"
-                  onClick={() => handleResendOrderReceipt(o.id)}
-                  className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5"
+                  onClick={() => loadOrderIntoComposer(o.id)}
+                  className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                 >
-                  <RefreshCw className="w-3 h-3" />
-                  <span>
-                    {isEn ? `Send #${o.orderNumber}` : `إرسال فاتورة #${o.orderNumber}`}
-                  </span>
+                  {isEn ? `Load #${o.orderNumber}` : `تجهيز فاتورة #${o.orderNumber}`}
                 </button>
               ))}
             </div>
 
-            <button
-              type="submit"
-              disabled={sending}
-              className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors flex items-center gap-2 whitespace-nowrap"
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>{sending ? (isEn ? 'Sending...' : 'جارٍ الإرسال...') : isEn ? 'Send via Gateway' : 'إرسال عبر واتساب'}</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCopyText}
+                className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
+              >
+                {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copied ? (isEn ? 'Copied' : 'تم النسخ') : isEn ? 'Copy Text' : 'نسخ النص'}</span>
+              </button>
+
+              <a
+                href={shareUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={handleLogWhatsAppOpen}
+                className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors inline-flex items-center gap-2 whitespace-nowrap"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>{isEn ? 'Open & Share on WhatsApp' : 'فتح ومشاركة عبر واتساب'}</span>
+              </a>
+            </div>
           </div>
-        </form>
+        </div>
       </div>
 
-      {/* Message Log Table */}
+      {/* Direct Share History Table */}
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
         <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
             <MessageSquare className="w-4 h-4 text-emerald-500" />
-            <span>{isEn ? 'Communications Audit Log' : 'سجل الرسائل والإيصالات المباشر'}</span>
+            <span>{isEn ? 'Prepared & Shared Receipts Log' : 'سجل مشاركات الفواتير والمنيو'}</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -265,7 +273,7 @@ export function WhatsAppHubTab() {
               />
             </div>
             <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-950 rounded-lg">
-              {(['all', 'read', 'delivered', 'failed'] as const).map((st) => (
+              {(['all', 'opened', 'prepared', 'copied'] as const).map((st) => (
                 <button
                   key={st}
                   type="button"
@@ -287,11 +295,10 @@ export function WhatsAppHubTab() {
           <table className="w-full text-xs text-start">
             <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
               <tr>
-                <th className="px-4 py-3 text-start font-medium">{isEn ? 'Guest' : 'العميل'}</th>
-                <th className="px-4 py-3 text-start font-medium">{isEn ? 'Type / Gateway' : 'النوع / البوابة'}</th>
+                <th className="px-4 py-3 text-start font-medium">{isEn ? 'Phone / Guest' : 'الرقم / المستلم'}</th>
+                <th className="px-4 py-3 text-start font-medium">{isEn ? 'Share Type' : 'نوع المشاركة'}</th>
                 <th className="px-4 py-3 text-start font-medium">{isEn ? 'Content' : 'المحتوى'}</th>
-                <th className="px-4 py-3 text-start font-medium">{isEn ? 'Status' : 'الحالة'}</th>
-                <th className="px-4 py-3 text-end font-medium">{isEn ? 'Latency' : 'الاستجابة'}</th>
+                <th className="px-4 py-3 text-end font-medium">{isEn ? 'Open Link' : 'فتح واتساب'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -302,28 +309,21 @@ export function WhatsAppHubTab() {
                     <div className="text-slate-500 font-mono">{msg.recipientPhone}</div>
                   </td>
                   <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
-                    {msg.direction} · {msg.messageType} · {msg.provider.toUpperCase()}
+                    {msg.messageType} · {msg.status}
                   </td>
                   <td className="px-4 py-3 max-w-md text-slate-700 dark:text-slate-300">
                     <p className="line-clamp-2">{msg.body}</p>
                   </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`font-semibold ${
-                        msg.status === 'read'
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : msg.status === 'delivered'
-                            ? 'text-blue-600 dark:text-blue-400'
-                            : msg.status === 'failed'
-                              ? 'text-rose-600 dark:text-rose-400'
-                              : 'text-amber-600'
-                      }`}
+                  <td className="px-4 py-3 text-end">
+                    <a
+                      href={msg.shareUrl || buildWhatsAppShareUrl(msg.recipientPhone, msg.body)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1 rounded-lg border border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 inline-flex items-center gap-1 font-semibold"
                     >
-                      {msg.status.toUpperCase()}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-end font-mono tabular-nums text-slate-500">
-                    {msg.latencyMs} ms
+                      <ExternalLink className="w-3 h-3" />
+                      <span>{isEn ? 'Share' : 'مشاركة'}</span>
+                    </a>
                   </td>
                 </tr>
               ))}

@@ -30,12 +30,42 @@ $$;
 CREATE OR REPLACE FUNCTION public.handle_updated_at()
 RETURNS trigger
 LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
 AS $$
 BEGIN
   NEW.updated_at = now();
   RETURN NEW;
 END;
 $$;
+
+-- Auto-create / sync profile whenever a user registers (Email or Google OAuth)
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  INSERT INTO public.profiles (id, email, display_name, avatar_url)
+  VALUES (
+    NEW.id,
+    coalesce(NEW.email, ''),
+    coalesce(NEW.raw_user_meta_data ->> 'full_name', NEW.raw_user_meta_data ->> 'name', split_part(coalesce(NEW.email, ''), '@', 1)),
+    coalesce(NEW.raw_user_meta_data ->> 'avatar_url', NEW.raw_user_meta_data ->> 'picture', '')
+  )
+  ON CONFLICT (id) DO UPDATE
+  SET email = EXCLUDED.email,
+      display_name = CASE WHEN public.profiles.display_name = '' THEN EXCLUDED.display_name ELSE public.profiles.display_name END,
+      avatar_url = CASE WHEN public.profiles.avatar_url = '' THEN EXCLUDED.avatar_url ELSE public.profiles.avatar_url END;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
 -- ============================================================================
 -- 2. PROFILES & SUPER ADMIN PLATFORM CMS / LAYOUT CONTROL
@@ -233,7 +263,11 @@ CREATE TABLE IF NOT EXISTS public.staff_members (
   UNIQUE (restaurant_id, username)
 );
 
+ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS username text NOT NULL DEFAULT '';
+ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS job_title_name text DEFAULT '';
+ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS allowed_screens text[] NOT NULL DEFAULT ARRAY[]::text[];
 ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS invite_code text DEFAULT '';
+ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS must_change_password boolean NOT NULL DEFAULT true;
 
 CREATE INDEX IF NOT EXISTS idx_staff_rest_user ON public.staff_members(restaurant_id, user_id);
 CREATE INDEX IF NOT EXISTS idx_staff_rest_username ON public.staff_members(restaurant_id, username);
@@ -249,6 +283,8 @@ CREATE TABLE IF NOT EXISTS public.staff_invites (
   used_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.staff_invites ADD COLUMN IF NOT EXISTS username text NOT NULL DEFAULT '';
 
 -- ============================================================================
 -- 6. HALLS, TABLES & CUSTOM QR CODES
@@ -704,6 +740,31 @@ BEGIN
 END;
 $$;
 
+-- Safe SECURITY DEFINER check so anonymous QR guests can insert order_items for their open order without exposing orders SELECT
+CREATE OR REPLACE FUNCTION public.can_guest_insert_order_item(p_order_id uuid, p_rest_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.orders o
+    JOIN public.restaurants r ON r.id = o.restaurant_id
+    WHERE o.id = p_order_id
+      AND o.restaurant_id = p_rest_id
+      AND (
+        (r.is_open = true AND r.is_suspended = false)
+        OR public.has_restaurant_access(p_rest_id)
+      )
+  );
+$$;
+
+GRANT EXECUTE ON FUNCTION public.get_staff_portal_info(text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_staff_invite(text, text, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.can_guest_insert_order_item(uuid, uuid) TO anon, authenticated;
+
 -- ============================================================================
 -- 12. UPDATED_AT TRIGGERS
 -- ============================================================================
@@ -928,12 +989,7 @@ DROP POLICY IF EXISTS "order_items_tenant_read" ON public.order_items;
 CREATE POLICY "order_items_tenant_read" ON public.order_items FOR SELECT USING (public.has_restaurant_access(restaurant_id));
 DROP POLICY IF EXISTS "order_items_insert" ON public.order_items;
 CREATE POLICY "order_items_insert" ON public.order_items
-  FOR INSERT WITH CHECK (
-    EXISTS (
-      SELECT 1 FROM public.orders o
-      WHERE o.id = order_id AND o.restaurant_id = restaurant_id
-    )
-  );
+  FOR INSERT WITH CHECK (public.can_guest_insert_order_item(order_id, restaurant_id));
 DROP POLICY IF EXISTS "order_items_station_update" ON public.order_items;
 CREATE POLICY "order_items_station_update" ON public.order_items
   FOR UPDATE USING (public.has_restaurant_access(restaurant_id))
@@ -970,18 +1026,26 @@ VALUES ('global', 'Soufra QR', 'سفرة QR')
 ON CONFLICT (id) DO NOTHING;
 
 DO $$
+DECLARE
+  rt text;
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
-    ALTER PUBLICATION supabase_realtime ADD TABLE
-      public.orders,
-      public.order_items,
-      public.service_calls,
-      public.whatsapp_messages,
-      public.thermal_print_jobs,
-      public.table_sessions,
-      public.platform_settings;
+    FOREACH rt IN ARRAY ARRAY[
+      'orders',
+      'order_items',
+      'service_calls',
+      'whatsapp_messages',
+      'thermal_print_jobs',
+      'table_sessions',
+      'platform_settings'
+    ]
+    LOOP
+      BEGIN
+        EXECUTE format('ALTER PUBLICATION supabase_realtime ADD TABLE public.%I;', rt);
+      EXCEPTION WHEN duplicate_object THEN
+        NULL;
+      END;
+    END LOOP;
   END IF;
-EXCEPTION WHEN duplicate_object THEN
-  NULL;
 END;
 $$;

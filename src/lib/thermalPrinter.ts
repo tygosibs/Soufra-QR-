@@ -223,14 +223,51 @@ export function buildWhatsAppReceiptText(restaurant: Restaurant, order: Order, l
   const isEn = lang === 'en';
   const name = isEn ? restaurant.nameEn : restaurant.nameAr;
   const lines = [
-    `*${name}* — ${isEn ? 'Digital Receipt' : 'فاتورة إلكترونية'} #${order.orderNumber}`,
+    `*${name}* — ${isEn ? 'Order / Receipt' : 'طلب / فاتورة'} #${order.orderNumber}`,
     order.tableNumber ? `${isEn ? 'Table' : 'طاولة'}: ${order.tableNumber}` : `${isEn ? 'Type' : 'النوع'}: ${order.orderType}`,
+    order.customerName ? `${isEn ? 'Guest' : 'العميل'}: ${order.customerName}` : '',
     '---',
     ...order.items.map(
-      (i) => `• ${i.quantity}x ${isEn ? i.nameEn : i.nameAr} — ${i.lineTotal.toFixed(2)} ${restaurant.currency}`,
+      (i) => `• ${i.quantity}x ${isEn ? i.nameEn : i.nameAr}${i.sizeName ? ` (${i.sizeName})` : ''} — ${i.lineTotal.toFixed(2)} ${restaurant.currency}`,
     ),
     '---',
     `*${isEn ? 'Total' : 'الإجمالي'}: ${order.total.toFixed(2)} ${restaurant.currency}*`,
-  ];
+  ].filter(Boolean);
   return lines.join('\n');
+}
+
+export function buildWhatsAppShareUrl(phone: string, text: string): string {
+  const digits = phone.replace(/[^\d]/g, '');
+  const encoded = encodeURIComponent(text);
+  if (digits.length >= 8) {
+    return `https://wa.me/${digits}?text=${encoded}`;
+  }
+  return `https://wa.me/?text=${encoded}`;
+}
+
+export function buildMenuWhatsAppShareText(
+  restaurant: Restaurant,
+  menuUrl: string,
+  lang: AppLang,
+): string {
+  const isEn = lang === 'en';
+  const name = isEn ? restaurant.nameEn : restaurant.nameAr;
+  return isEn
+    ? `Explore *${name}* digital QR menu and place your order directly:\n${menuUrl}`
+    : `تصفح منيو *${name}* الرقمي واطلب مباشرة من هنا:\n${menuUrl}`;
+}
+
+export function buildStaffInviteWhatsAppText(
+  restaurant: Restaurant,
+  memberName: string,
+  username: string,
+  tempPassword: string,
+  portalUrl: string,
+  lang: AppLang,
+): string {
+  const isEn = lang === 'en';
+  const name = isEn ? restaurant.nameEn : restaurant.nameAr;
+  return isEn
+    ? `Hello ${memberName}, your staff portal for *${name}* is ready:\nLink: ${portalUrl}\nUsername: ${username}\nTemp Password: ${tempPassword}`
+    : `مرحباً ${memberName}، رابط بوابة موظفي مطعم *${name}* جاهز:\nالرابط: ${portalUrl}\nاسم المستخدم: ${username}\nكلمة المرور المؤقتة: ${tempPassword}`;
 }

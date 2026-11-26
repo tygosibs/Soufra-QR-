@@ -4,6 +4,7 @@ import { useApp } from '../../contexts/AppContext';
 import {
   buildCustomerReceiptTicket,
   buildStationKitchenTicket,
+  buildWhatsAppShareUrl,
   FormattedTicket,
 } from '../../lib/thermalPrinter';
 import { ItemPrepState } from '../../types/soufra';
@@ -98,6 +99,11 @@ export function KitchenDepartmentsView() {
     }
   };
 
+  const buildReadyBody = (order: typeof orders[number]) =>
+    isEn
+      ? `Great news ${order.customerName}! Your order #${order.orderNumber} from ${activeRestaurant.nameEn} is ready.`
+      : `أهلاً ${order.customerName}! طلبك رقم #${order.orderNumber} من ${activeRestaurant.nameAr} أصبح جاهزاً الآن.`;
+
   const handleNotifyReadyWhatsapp = async (orderId: string) => {
     const order = orders.find((o) => o.id === orderId);
     if (!order) return;
@@ -105,12 +111,11 @@ export function KitchenDepartmentsView() {
       order,
       phone: order.customerPhone || activeRestaurant.whatsappNumber,
       recipientName: order.customerName,
-      messageType: 'order_status',
-      body: isEn
-        ? `Great news ${order.customerName}! Your order #${order.orderNumber} from ${activeRestaurant.nameEn} is ready.`
-        : `أهلاً ${order.customerName}! طلبك رقم #${order.orderNumber} من ${activeRestaurant.nameAr} أصبح جاهزاً الآن.`,
+      messageType: 'order_share',
+      body: buildReadyBody(order),
+      status: 'opened',
     });
-    setToast(isEn ? `WhatsApp alert sent for #${order.orderNumber}` : `تم إرسال إشعار جاهزية الطلب #${order.orderNumber}`);
+    setToast(isEn ? `Prepared WhatsApp share for #${order.orderNumber}` : `تم فتح مشاركة واتساب للطلب #${order.orderNumber}`);
     setTimeout(() => setToast(''), 3000);
   };
 
@@ -307,14 +312,19 @@ export function KitchenDepartmentsView() {
                   <Printer className="w-3.5 h-3.5" />
                   <span>{isEn ? 'Print' : 'طباعة'}</span>
                 </button>
-                <button
-                  type="button"
+                <a
+                  href={buildWhatsAppShareUrl(
+                    order.customerPhone || activeRestaurant.whatsappNumber,
+                    buildReadyBody(order),
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   onClick={() => handleNotifyReadyWhatsapp(order.id)}
                   className="px-2.5 py-1.5 text-xs rounded-lg border border-emerald-600/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10 flex items-center gap-1"
                 >
                   <MessageSquare className="w-3.5 h-3.5" />
                   <span>{isEn ? 'WhatsApp' : 'واتساب'}</span>
-                </button>
+                </a>
               </div>
 
               {order.status !== 'completed' ? (

@@ -15,8 +15,12 @@ import {
   INITIAL_TABLES,
   INITIAL_WHATSAPP_MESSAGES,
 } from '../data/seedStore';
-import { isSupabaseConfigured, isSuperAdminEmail, supabase, SUPER_ADMIN_EMAIL } from '../lib/supabaseClient';
-import { buildWhatsAppReceiptText, PrinterTransport } from '../lib/thermalPrinter';
+import { isSupabaseConfigured, isSuperAdminEmail, supabase } from '../lib/supabaseClient';
+import {
+  buildWhatsAppReceiptText,
+  buildWhatsAppShareUrl,
+  PrinterTransport,
+} from '../lib/thermalPrinter';
 import {
   AppLang,
   BuiltinThemeId,
@@ -85,6 +89,8 @@ interface RegisterRestaurantOwnerInput {
   slug: string;
   whatsappNumber: string;
   activeTheme: BuiltinThemeId;
+  useExistingSession?: boolean;
+  authMode?: 'signup' | 'signin';
 }
 
 interface AppContextValue {
@@ -95,18 +101,28 @@ interface AppContextValue {
   darkMode: boolean;
   toggleDarkMode: () => void;
   supabaseReady: boolean;
+  authUserId: string | null;
   authEmail: string;
+  authError: string;
+  clearAuthError: () => void;
   isAuthenticated: boolean;
   isSuperAdmin: boolean;
   roleMode: ActiveRoleMode;
   setRoleMode: (mode: ActiveRoleMode) => void;
   activeStaffUser: StaffMember | null;
   signInWithSupabase: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
-  signUpWithSupabase: (email: string, password: string, fullName: string) => Promise<{ ok: boolean; error?: string }>;
-  registerNewRestaurantOwner: (input: RegisterRestaurantOwnerInput) => Promise<{ ok: boolean; restaurant?: Restaurant; error?: string }>;
+  signUpWithSupabase: (
+    email: string,
+    password: string,
+    fullName: string,
+  ) => Promise<{ ok: boolean; needsEmailConfirm?: boolean; error?: string }>;
+  registerNewRestaurantOwner: (
+    input: RegisterRestaurantOwnerInput,
+  ) => Promise<{ ok: boolean; needsEmailConfirm?: boolean; restaurant?: Restaurant; error?: string }>;
   loginStaffWithUsername: (restaurantSlug: string, username: string, password: string) => { ok: boolean; staff?: StaffMember; mustChangePassword?: boolean; error?: string };
   changeStaffPassword: (staffId: string, newPassword: string) => void;
-  signInWithGoogle: () => Promise<{ ok: boolean; error?: string }>;
+  getGoogleOAuthUrl: () => Promise<{ url?: string; error?: string }>;
+  signInWithGoogle: () => Promise<{ ok: boolean; authUrl?: string; error?: string }>;
   signOutSupabase: () => Promise<void>;
 
   platformConfig: PlatformLayoutConfig;
@@ -168,6 +184,7 @@ interface AppContextValue {
     recipientName: string;
     messageType: WhatsAppMessageType;
     body: string;
+    status?: WhatsAppMessage['status'];
   }) => Promise<WhatsAppMessage>;
   enqueueThermalPrintJob: (order: Order, stationKey: string, transport?: PrinterTransport, paperWidth?: 58 | 80) => ThermalPrintJob;
   markPrintJobPrinted: (jobId: string) => void;
@@ -178,12 +195,53 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isUuid = (val: string) => UUID_REGEX.test(val);
+
+function generateUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+function translateAuthError(message: string, lang: AppLang): string {
+  const lower = message.toLowerCase();
+  if (lower.includes('invalid login credentials')) {
+    return lang === 'en'
+      ? 'Incorrect email or password, or account not created yet.'
+      : 'البريد الإلكتروني أو كلمة المرور غير صحيحة، أو لم يتم إنشاء الحساب بعد.';
+  }
+  if (lower.includes('email not confirmed')) {
+    return lang === 'en'
+      ? 'Please confirm your email via the link sent to your inbox before signing in (or disable Confirm Email in Supabase Auth).'
+      : 'يرجى تأكيد بريدك الإلكتروني عبر الرابط المرسل إلى بريدك قبل تسجيل الدخول (أو إيقاف خيار Confirm Email في لوحة Supabase).';
+  }
+  if (lower.includes('already registered') || lower.includes('already exists')) {
+    return lang === 'en'
+      ? 'This email is already registered. Please sign in instead.'
+      : 'هذا البريد الإلكتروني مسجل بالفعل. يرجى تسجيل الدخول بدلاً من ذلك.';
+  }
+  if (lower.includes('provider is not enabled')) {
+    return lang === 'en'
+      ? 'Google login is not enabled in Supabase Providers yet. Enable Google and save Client ID + Client Secret.'
+      : 'تسجيل الدخول بجوجل غير مفعّل في إعدادات Providers بلوحة Supabase. فعّل Google وأضف Client ID و Client Secret.';
+  }
+  return message;
+}
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<AppLang>('ar');
   const [darkMode, setDarkMode] = useState<boolean>(true);
-  const [authEmail, setAuthEmail] = useState<string>(SUPER_ADMIN_EMAIL);
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(true);
-  const [roleMode, setRoleMode] = useState<ActiveRoleMode>('superadmin');
+  const [authUserId, setAuthUserId] = useState<string | null>(null);
+  const [authEmail, setAuthEmail] = useState<string>('');
+  const [authError, setAuthError] = useState<string>('');
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [roleMode, setRoleMode] = useState<ActiveRoleMode>('owner');
   const [activeStaffUserId, setActiveStaffUserId] = useState<string | null>(null);
   const [platformConfig, setPlatformConfig] = useState<PlatformLayoutConfig>(INITIAL_PLATFORM_CONFIG);
 
@@ -209,6 +267,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [activeStaffUserId, allStaff],
   );
 
+  const clearAuthError = useCallback(() => setAuthError(''), []);
+
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
@@ -222,16 +282,256 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [darkMode]);
 
-  useEffect(() => {
+  const loadRestaurantsFromSupabase = useCallback(async (userId?: string | null) => {
     if (!supabase) return;
-    supabase.auth.getSession().then(({ data }) => {
-      const email = data.session?.user?.email;
-      if (email) {
-        setAuthEmail(email);
-        setIsAuthenticated(true);
-        setRoleMode(isSuperAdminEmail(email) ? 'superadmin' : 'owner');
+    try {
+      const { data: restRows, error: restErr } = await supabase
+        .from('restaurants')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (restErr || !restRows || restRows.length === 0) return;
+
+      const mappedRestaurants: Restaurant[] = restRows.map((r: Record<string, any>) => ({
+        id: r.id,
+        ownerId: r.owner_id,
+        ownerEmail: r.owner_email || '',
+        slug: r.slug,
+        nameAr: r.name,
+        nameEn: r.name_en || r.name,
+        taglineAr: r.tagline || 'تجربة طعام رقمية متكاملة',
+        taglineEn: r.tagline_en || 'Signature Digital Dining Experience',
+        whatsappNumber: r.whatsapp_number || '',
+        logoUrl: r.logo_url || '/assets/aistudio/soufra_QR_logo_3920b39d.png',
+        activeTheme: (r.active_theme as BuiltinThemeId) || 'theme-5',
+        primaryColor: r.primary_color || '#D4AF37',
+        colorMode: (r.color_mode as MenuColorMode) || 'auto',
+        menuColumns: ([1, 2, 3].includes(Number(r.menu_columns)) ? Number(r.menu_columns) : 2) as 1 | 2 | 3,
+        taxRate: Number(r.tax_rate ?? 14),
+        serviceCharge: Number(r.service_charge ?? 12),
+        currency: r.currency || 'EGP',
+        isOpen: r.is_open ?? true,
+        isSuspended: r.is_suspended ?? false,
+        whatsappConfig: {
+          provider: 'wa_link',
+          sharePhone: r.whatsapp_config?.sharePhone || r.whatsapp_number || '',
+          includeOrderLink: r.whatsapp_config?.includeOrderLink ?? true,
+          includeItemDetails: r.whatsapp_config?.includeItemDetails ?? true,
+        },
+      }));
+
+      const dbIds = mappedRestaurants.map((r) => r.id);
+      const dbSlugs = new Set(mappedRestaurants.map((r) => r.slug.toLowerCase()));
+
+      setRestaurants([
+        ...mappedRestaurants,
+        ...INITIAL_RESTAURANTS.filter((r) => !dbSlugs.has(r.slug.toLowerCase())),
+      ]);
+
+      if (userId) {
+        const owned = mappedRestaurants.find((r) => r.ownerId === userId);
+        if (owned) {
+          setActiveRestaurantId(owned.id);
+        }
       }
-    });
+
+      const [stRes, hallRes, tblRes, catRes, itemRes, stfRes] = await Promise.all([
+        supabase.from('prep_stations').select('*').in('restaurant_id', dbIds),
+        supabase.from('halls').select('*').in('restaurant_id', dbIds),
+        supabase.from('restaurant_tables').select('*').in('restaurant_id', dbIds),
+        supabase.from('menu_categories').select('*').in('restaurant_id', dbIds),
+        supabase.from('menu_items').select('*').in('restaurant_id', dbIds),
+        userId
+          ? supabase.from('staff_members').select('*').in('restaurant_id', dbIds)
+          : Promise.resolve({ data: null }),
+      ]);
+
+      const stationIdToKey = new Map<string, string>();
+      const mappedStations: PrepStation[] = (stRes.data || []).map((s: Record<string, any>) => {
+        stationIdToKey.set(s.id, s.station_key);
+        return {
+          id: s.id,
+          restaurantId: s.restaurant_id,
+          stationKey: s.station_key,
+          nameAr: s.name,
+          nameEn: s.name_en || s.name,
+          color: s.color || '#0F766E',
+          screenType: s.screen_type === 'captain' ? 'captain' : 'prep',
+          isActive: s.is_active ?? true,
+          showPrices: Boolean(s.show_prices),
+          thermalPrintMode: s.thermal_print_mode || 'auto',
+          paperWidth: s.printer_profile?.paperWidth === 58 ? 58 : 80,
+          overdueAlertMinutes: Number(s.overdue_alert_minutes ?? 15),
+          sortOrder: Number(s.sort_order ?? 0),
+        };
+      });
+
+      if (mappedStations.length > 0) {
+        setAllStations([
+          ...mappedStations,
+          ...INITIAL_STATIONS.filter((s) => !dbIds.includes(s.restaurantId)),
+        ]);
+      }
+
+      const hallMap = new Map<string, { nameAr: string; nameEn: string }>();
+      const mappedHalls: Hall[] = (hallRes.data || []).map((h: Record<string, any>) => {
+        hallMap.set(h.id, { nameAr: h.name, nameEn: h.name_en || h.name });
+        return {
+          id: h.id,
+          restaurantId: h.restaurant_id,
+          nameAr: h.name,
+          nameEn: h.name_en || h.name,
+          hallType: h.hall_type || 'indoor',
+          sortOrder: Number(h.sort_order ?? 0),
+        };
+      });
+      if (mappedHalls.length > 0) {
+        setAllHalls([
+          ...mappedHalls,
+          ...INITIAL_HALLS.filter((h) => !dbIds.includes(h.restaurantId)),
+        ]);
+      }
+
+      const mappedTables: RestaurantTable[] = (tblRes.data || []).map((t: Record<string, any>) => {
+        const hInfo = hallMap.get(t.hall_id || '');
+        return {
+          id: t.id,
+          restaurantId: t.restaurant_id,
+          hallId: t.hall_id || '',
+          hallNameAr: hInfo?.nameAr || 'الصالة الرئيسية',
+          hallNameEn: hInfo?.nameEn || 'Main Dining',
+          tableNumber: t.table_number,
+          seats: Number(t.seats ?? 4),
+          status: t.status || 'empty',
+          qrStyle: t.qr_style_config || {
+            dotStyle: 'rounded',
+            cornerStyle: 'extra-rounded',
+            fgColor: '#0F172A',
+            bgColor: '#FFFFFF',
+            includeLogo: true,
+          },
+        };
+      });
+      if (mappedTables.length > 0) {
+        setAllTables([
+          ...mappedTables,
+          ...INITIAL_TABLES.filter((t) => !dbIds.includes(t.restaurantId)),
+        ]);
+      }
+
+      const mappedCategories: Category[] = (catRes.data || []).map((c: Record<string, any>) => ({
+        id: c.id,
+        restaurantId: c.restaurant_id,
+        nameAr: c.name,
+        nameEn: c.name_en || c.name,
+        stationKey: stationIdToKey.get(c.station_id || '') || 'kitchen',
+        sortOrder: Number(c.sort_order ?? 0),
+      }));
+      if (mappedCategories.length > 0) {
+        setAllCategories([
+          ...mappedCategories,
+          ...INITIAL_CATEGORIES.filter((c) => !dbIds.includes(c.restaurantId)),
+        ]);
+      }
+
+      const mappedItems: MenuItem[] = (itemRes.data || []).map((m: Record<string, any>) => ({
+        id: m.id,
+        restaurantId: m.restaurant_id,
+        categoryId: m.category_id,
+        nameAr: m.name,
+        nameEn: m.name_en || m.name,
+        descriptionAr: m.description || '',
+        descriptionEn: m.description_en || '',
+        basePrice: Number(m.base_price ?? 0),
+        imageUrl: m.image_url || '/src/assets/images/dish_wagyu_steak_1795708400681.jpg',
+        calories: m.calories ?? undefined,
+        isSpicy: Boolean(m.is_spicy),
+        isAvailable: m.is_available ?? true,
+        ordersCount: Number(m.orders_count ?? 0),
+        sizes: Array.isArray(m.sizes) ? m.sizes : [],
+        addons: Array.isArray(m.addons) ? m.addons : [],
+        badge: m.badge === 'trending_week' ? 'best_seller' : m.badge || 'none',
+        stationKey: stationIdToKey.get(m.station_id || '') || 'kitchen',
+        sortOrder: Number(m.sort_order ?? 0),
+      }));
+      if (mappedItems.length > 0) {
+        setAllMenuItems([
+          ...mappedItems,
+          ...INITIAL_MENU_ITEMS.filter((m) => !dbIds.includes(m.restaurantId)),
+        ]);
+      }
+
+      const mappedStaff: StaffMember[] = (stfRes.data || []).map((s: Record<string, any>) => ({
+        id: s.id,
+        restaurantId: s.restaurant_id,
+        name: s.name,
+        username: s.username || s.email?.split('@')[0] || 'staff',
+        email: s.email || '',
+        phone: s.phone || '',
+        role: s.role === 'custom' ? 'station_staff' : s.role || 'station_staff',
+        jobTitleAr: s.job_title_name || 'موظف',
+        jobTitleEn: s.job_title_name || 'Staff',
+        allowedStations: Array.isArray(s.allowed_stations) ? s.allowed_stations : [],
+        allowedScreens: Array.isArray(s.allowed_screens) ? s.allowed_screens : [],
+        permissions: { ...FULL_PERMISSIONS, ...(s.effective_permissions || {}) },
+        hallId: s.hall_id || undefined,
+        inviteCode: s.invite_code || undefined,
+        mustChangePassword: Boolean(s.must_change_password),
+        isActive: s.is_active ?? true,
+        suspendedType: s.suspended_type || '',
+        suspendedReason: s.suspended_reason || undefined,
+        lastLoginAt: s.last_login_at || new Date().toISOString(),
+      }));
+      if (mappedStaff.length > 0) {
+        setAllStaff([
+          ...mappedStaff,
+          ...INITIAL_STAFF.filter((s) => !dbIds.includes(s.restaurantId)),
+        ]);
+      }
+    } catch {
+      // Keep local seed fallback smoothly if tables are empty or network hiccups
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const searchParams = new URLSearchParams(window.location.search);
+      const hashStr = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
+      const hashParams = new URLSearchParams(hashStr);
+      const errDesc =
+        searchParams.get('error_description') ||
+        hashParams.get('error_description') ||
+        searchParams.get('error') ||
+        hashParams.get('error');
+      if (errDesc) {
+        setAuthError(errDesc);
+        searchParams.delete('error');
+        searchParams.delete('error_description');
+        searchParams.delete('error_code');
+        const cleanQuery = searchParams.toString();
+        const cleanUrl = `${window.location.pathname}${cleanQuery ? `?${cleanQuery}` : ''}`;
+        window.history.replaceState({}, '', cleanUrl);
+      }
+    }
+
+    if (!supabase) return;
+
+    const syncSession = async () => {
+      const { data } = await supabase!.auth.getSession();
+      const user = data.session?.user;
+      if (user?.email) {
+        setAuthUserId(user.id);
+        setAuthEmail(user.email);
+        setIsAuthenticated(true);
+        setRoleMode(isSuperAdminEmail(user.email) ? 'superadmin' : 'owner');
+        void loadRestaurantsFromSupabase(user.id);
+      } else {
+        void loadRestaurantsFromSupabase(null);
+      }
+    };
+
+    void syncSession();
+
     // Load global platform layout settings from Supabase if available
     supabase
       .from('platform_settings')
@@ -263,18 +563,47 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
 
     const { data: listener } = supabase.auth.onAuthStateChange((_evt, session) => {
-      const email = session?.user?.email;
-      if (email) {
-        setAuthEmail(email);
+      const user = session?.user;
+      if (user?.email) {
+        setAuthUserId(user.id);
+        setAuthEmail(user.email);
         setIsAuthenticated(true);
-        setRoleMode(isSuperAdminEmail(email) ? 'superadmin' : 'owner');
+        setAuthError('');
+        setRoleMode(isSuperAdminEmail(user.email) ? 'superadmin' : 'owner');
+        void loadRestaurantsFromSupabase(user.id);
       } else {
+        setAuthUserId(null);
         setIsAuthenticated(false);
         setAuthEmail('');
       }
     });
-    return () => listener.subscription.unsubscribe();
-  }, []);
+
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void supabase?.auth.getSession().then(({ data }) => {
+          const user = data.session?.user;
+          if (user?.email) {
+            setAuthUserId(user.id);
+            setAuthEmail(user.email);
+            setIsAuthenticated(true);
+            setRoleMode(isSuperAdminEmail(user.email) ? 'superadmin' : 'owner');
+            void loadRestaurantsFromSupabase(user.id);
+          }
+        });
+      }
+    };
+
+    window.addEventListener('focus', onVisibilityOrFocus);
+    document.addEventListener('visibilitychange', onVisibilityOrFocus);
+    window.addEventListener('storage', onVisibilityOrFocus);
+
+    return () => {
+      listener.subscription.unsubscribe();
+      window.removeEventListener('focus', onVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', onVisibilityOrFocus);
+      window.removeEventListener('storage', onVisibilityOrFocus);
+    };
+  }, [loadRestaurantsFromSupabase]);
 
   const setLang = useCallback((next: AppLang) => setLangState(next), []);
   const toggleLang = useCallback(() => setLangState((prev) => (prev === 'ar' ? 'en' : 'ar')), []);
@@ -303,23 +632,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const signInWithSupabase = useCallback(async (email: string, password: string) => {
-    const cleanEmail = email.trim();
-    setActiveStaffUserId(null);
-    if (!supabase) {
-      setAuthEmail(cleanEmail);
+  const signInWithSupabase = useCallback(
+    async (email: string, password: string) => {
+      const cleanEmail = email.trim();
+      setActiveStaffUserId(null);
+      if (!supabase) {
+        setAuthEmail(cleanEmail);
+        setIsAuthenticated(true);
+        setRoleMode(isSuperAdminEmail(cleanEmail) ? 'superadmin' : 'owner');
+        return { ok: true };
+      }
+      const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
+      if (error) return { ok: false, error: translateAuthError(error.message, lang) };
+      const signedEmail = data.user?.email || cleanEmail;
+      setAuthUserId(data.user?.id || null);
+      setAuthEmail(signedEmail);
       setIsAuthenticated(true);
-      setRoleMode(isSuperAdminEmail(cleanEmail) ? 'superadmin' : 'owner');
+      setAuthError('');
+      setRoleMode(isSuperAdminEmail(signedEmail) ? 'superadmin' : 'owner');
+      if (data.user?.id) {
+        void loadRestaurantsFromSupabase(data.user.id);
+      }
       return { ok: true };
-    }
-    const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
-    if (error) return { ok: false, error: error.message };
-    const signedEmail = data.user?.email || cleanEmail;
-    setAuthEmail(signedEmail);
-    setIsAuthenticated(true);
-    setRoleMode(isSuperAdminEmail(signedEmail) ? 'superadmin' : 'owner');
-    return { ok: true };
-  }, []);
+    },
+    [lang, loadRestaurantsFromSupabase],
+  );
 
   const signUpWithSupabase = useCallback(
     async (email: string, password: string, fullName: string) => {
@@ -334,39 +671,90 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const { data, error } = await supabase.auth.signUp({
         email: cleanEmail,
         password,
-        options: { data: { display_name: fullName } },
+        options: {
+          data: { display_name: fullName.trim() || cleanEmail.split('@')[0], full_name: fullName.trim() },
+          emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+        },
       });
-      if (error) return { ok: false, error: error.message };
+      if (error) return { ok: false, error: translateAuthError(error.message, lang) };
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        return {
+          ok: false,
+          error:
+            lang === 'en'
+              ? 'This email is already registered. Please switch to Sign In.'
+              : 'هذا البريد الإلكتروني مسجل بالفعل. يرجى التبديل إلى تسجيل الدخول.',
+        };
+      }
+      if (!data.session) {
+        return { ok: true, needsEmailConfirm: true };
+      }
       const signedEmail = data.user?.email || cleanEmail;
+      setAuthUserId(data.user?.id || null);
       setAuthEmail(signedEmail);
       setIsAuthenticated(true);
+      setAuthError('');
       setRoleMode(isSuperAdminEmail(signedEmail) ? 'superadmin' : 'owner');
       return { ok: true };
     },
-    [],
+    [lang],
   );
+
+  const getGoogleOAuthUrl = useCallback(async () => {
+    if (!supabase) {
+      return {
+        error:
+          lang === 'en'
+            ? 'Supabase is not connected yet (missing VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY).'
+            : 'لم يتم ربط مفاتيح Supabase بعد.',
+      };
+    }
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: window.location.origin,
+        skipBrowserRedirect: true,
+        queryParams: { prompt: 'select_account' },
+      },
+    });
+    if (error) return { error: translateAuthError(error.message, lang) };
+    return { url: data?.url };
+  }, [lang]);
 
   const signInWithGoogle = useCallback(async () => {
     setActiveStaffUserId(null);
     if (!supabase) {
-      setAuthEmail(SUPER_ADMIN_EMAIL);
-      setIsAuthenticated(true);
-      setRoleMode('superadmin');
-      return { ok: true };
+      return {
+        ok: false,
+        error:
+          lang === 'en'
+            ? 'Supabase is not connected yet (missing VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY).'
+            : 'لم يتم ربط مفاتيح Supabase بعد (VITE_SUPABASE_URL و VITE_SUPABASE_ANON_KEY).',
+      };
     }
-    const { error } = await supabase.auth.signInWithOAuth({
+    const inIframe = typeof window !== 'undefined' && window.self !== window.top;
+    const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: window.location.origin },
+      options: {
+        redirectTo: window.location.origin,
+        skipBrowserRedirect: inIframe,
+        queryParams: { prompt: 'select_account' },
+      },
     });
-    if (error) return { ok: false, error: error.message };
+    if (error) return { ok: false, error: translateAuthError(error.message, lang) };
+    if (inIframe && data?.url) {
+      return { ok: true, authUrl: data.url };
+    }
     return { ok: true };
-  }, []);
+  }, [lang]);
 
   const signOutSupabase = useCallback(async () => {
     if (supabase) await supabase.auth.signOut();
     setActiveStaffUserId(null);
+    setAuthUserId(null);
     setAuthEmail('');
     setIsAuthenticated(false);
+    setAuthError('');
     setRoleMode('owner');
   }, []);
 
@@ -427,87 +815,254 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateRestaurant = useCallback((id: string, patch: Partial<Restaurant>) => {
     setRestaurants((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+    if (supabase && isUuid(id)) {
+      const dbPatch: Record<string, any> = {};
+      if (patch.nameAr !== undefined) dbPatch.name = patch.nameAr;
+      if (patch.nameEn !== undefined) dbPatch.name_en = patch.nameEn;
+      if (patch.taglineAr !== undefined) dbPatch.tagline = patch.taglineAr;
+      if (patch.taglineEn !== undefined) dbPatch.tagline_en = patch.taglineEn;
+      if (patch.whatsappNumber !== undefined) dbPatch.whatsapp_number = patch.whatsappNumber;
+      if (patch.activeTheme !== undefined) dbPatch.active_theme = patch.activeTheme;
+      if (patch.primaryColor !== undefined) dbPatch.primary_color = patch.primaryColor;
+      if (patch.colorMode !== undefined) dbPatch.color_mode = patch.colorMode;
+      if (patch.menuColumns !== undefined) dbPatch.menu_columns = patch.menuColumns;
+      if (patch.taxRate !== undefined) dbPatch.tax_rate = patch.taxRate;
+      if (patch.serviceCharge !== undefined) dbPatch.service_charge = patch.serviceCharge;
+      if (patch.isOpen !== undefined) dbPatch.is_open = patch.isOpen;
+      if (patch.isSuspended !== undefined) dbPatch.is_suspended = patch.isSuspended;
+      if (patch.whatsappConfig !== undefined) dbPatch.whatsapp_config = patch.whatsappConfig;
+      if (Object.keys(dbPatch).length > 0) {
+        supabase.from('restaurants').update(dbPatch).eq('id', id).then(() => {});
+      }
+    }
   }, []);
 
-  const createRestaurant = useCallback((input: CreateRestaurantInput) => {
-    const restId = `rest_${Date.now()}`;
-    const cleanSlug = input.slug.toLowerCase().replace(/[^a-z0-9-]/g, '-');
-    const created: Restaurant = {
-      id: restId,
-      ownerId: `owner_${Date.now()}`,
-      ownerEmail: input.ownerEmail,
-      slug: cleanSlug,
-      nameAr: input.nameAr,
-      nameEn: input.nameEn,
-      taglineAr: 'تجربة طعام رقمية متكاملة',
-      taglineEn: 'Signature Digital Dining Experience',
-      whatsappNumber: input.whatsappNumber,
-      logoUrl: '/assets/aistudio/soufra_QR_logo_3920b39d.png',
-      activeTheme: input.activeTheme,
-      primaryColor: '#D4AF37',
-      colorMode: 'auto',
-      menuColumns: 2,
-      taxRate: 14,
-      serviceCharge: 12,
-      currency: 'EGP',
-      isOpen: true,
-      isSuspended: false,
-      whatsappConfig: {
-        provider: 'evolution',
-        instanceName: `${cleanSlug}-wa`,
-        connectionStatus: 'connected',
-        autoSendReceipt: true,
-        autoSendReadyAlert: true,
-        webhookUrl: '/api/whatsapp/webhook',
-      },
-    };
-    setRestaurants((prev) => [created, ...prev]);
+  const persistRestaurantBootstrap = useCallback(
+    async (
+      ownerUid: string,
+      created: Restaurant,
+      stationsToSave: PrepStation[],
+      hallToSave: Hall,
+      tableToSave: RestaurantTable,
+      ownerStaffToSave: StaffMember,
+      categoryToSave: Category,
+      itemToSave: MenuItem | null,
+    ): Promise<{ ok: boolean; error?: string }> => {
+      if (!supabase) return { ok: true };
 
-    // Bootstrap default Kitchen & Bar stations, Hall, Table T-01, Owner Account (FULL permissions), and Initial Category/Item
-    setAllStations((prev) => [
-      ...prev,
-      {
-        id: `st_${restId}_kitchen`,
+      const { error: restErr } = await supabase.from('restaurants').insert({
+        id: created.id,
+        owner_id: ownerUid,
+        owner_email: created.ownerEmail,
+        slug: created.slug,
+        name: created.nameAr,
+        name_en: created.nameEn,
+        tagline: created.taglineAr,
+        tagline_en: created.taglineEn,
+        whatsapp_number: created.whatsappNumber,
+        logo_url: created.logoUrl,
+        active_theme: created.activeTheme,
+        primary_color: created.primaryColor,
+        color_mode: created.colorMode,
+        menu_columns: created.menuColumns,
+        tax_rate: created.taxRate,
+        service_charge: created.serviceCharge,
+        currency: created.currency,
+        is_open: created.isOpen,
+        is_suspended: created.isSuspended,
+        whatsapp_config: created.whatsappConfig,
+      });
+
+      if (restErr) {
+        const msg = restErr.message || '';
+        if (restErr.code === '23505' || msg.toLowerCase().includes('duplicate')) {
+          return {
+            ok: false,
+            error:
+              lang === 'en'
+                ? 'This restaurant slug is already taken. Please choose a different slug.'
+                : 'هذا الرابط (Slug) مستخدم لمطعم آخر بالفعل. يرجى اختيار رابط مختلف.',
+          };
+        }
+        return { ok: false, error: restErr.message };
+      }
+
+      const kitchenSt = stationsToSave.find((s) => s.stationKey === 'kitchen') || stationsToSave[0];
+
+      await supabase.from('prep_stations').insert(
+        stationsToSave.map((st) => ({
+          id: st.id,
+          restaurant_id: created.id,
+          station_key: st.stationKey,
+          name: st.nameAr,
+          name_en: st.nameEn,
+          color: st.color,
+          screen_type: st.screenType,
+          is_active: st.isActive,
+          is_default_fallback: st.stationKey === 'kitchen',
+          show_prices: st.showPrices,
+          thermal_print_mode: st.thermalPrintMode,
+          printer_profile: { transport: 'browser', paperWidth: st.paperWidth },
+          overdue_alert_minutes: st.overdueAlertMinutes,
+          sort_order: st.sortOrder,
+        })),
+      );
+
+      await supabase.from('halls').insert({
+        id: hallToSave.id,
+        restaurant_id: created.id,
+        name: hallToSave.nameAr,
+        name_en: hallToSave.nameEn,
+        hall_type: hallToSave.hallType,
+        sort_order: hallToSave.sortOrder,
+      });
+
+      await supabase.from('restaurant_tables').insert({
+        id: tableToSave.id,
+        restaurant_id: created.id,
+        hall_id: hallToSave.id,
+        table_number: tableToSave.tableNumber,
+        seats: tableToSave.seats,
+        status: tableToSave.status,
+        qr_style_config: tableToSave.qrStyle,
+      });
+
+      await supabase.from('staff_members').insert({
+        id: ownerStaffToSave.id,
+        user_id: ownerUid,
+        restaurant_id: created.id,
+        owner_id: ownerUid,
+        name: ownerStaffToSave.name,
+        username: ownerStaffToSave.username,
+        phone: ownerStaffToSave.phone,
+        email: ownerStaffToSave.email,
+        role: 'owner',
+        job_title_name: ownerStaffToSave.jobTitleAr,
+        allowed_screens: ownerStaffToSave.allowedScreens,
+        allowed_stations: ownerStaffToSave.allowedStations,
+        effective_permissions: ownerStaffToSave.permissions,
+        is_active: true,
+        must_change_password: false,
+      });
+
+      await supabase.from('menu_categories').insert({
+        id: categoryToSave.id,
+        restaurant_id: created.id,
+        name: categoryToSave.nameAr,
+        name_en: categoryToSave.nameEn,
+        station_id: kitchenSt?.id || null,
+        sort_order: categoryToSave.sortOrder,
+      });
+
+      if (itemToSave) {
+        await supabase.from('menu_items').insert({
+          id: itemToSave.id,
+          restaurant_id: created.id,
+          category_id: categoryToSave.id,
+          name: itemToSave.nameAr,
+          name_en: itemToSave.nameEn,
+          description: itemToSave.descriptionAr,
+          description_en: itemToSave.descriptionEn,
+          base_price: itemToSave.basePrice,
+          image_url: itemToSave.imageUrl,
+          is_spicy: itemToSave.isSpicy,
+          is_available: itemToSave.isAvailable,
+          orders_count: 0,
+          sizes: itemToSave.sizes,
+          addons: itemToSave.addons,
+          badge: itemToSave.badge,
+          station_id: kitchenSt?.id || null,
+          sort_order: itemToSave.sortOrder,
+        });
+      }
+
+      return { ok: true };
+    },
+    [lang],
+  );
+
+  const buildRestaurantBootstrap = useCallback(
+    (input: CreateRestaurantInput, ownerUid: string) => {
+      const restId = generateUuid();
+      const rawSlug = input.slug
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+      const cleanSlug = rawSlug || `rest-${Date.now().toString().slice(-5)}`;
+
+      const created: Restaurant = {
+        id: restId,
+        ownerId: ownerUid,
+        ownerEmail: input.ownerEmail,
+        slug: cleanSlug,
+        nameAr: input.nameAr,
+        nameEn: input.nameEn,
+        taglineAr: 'تجربة طعام رقمية متكاملة',
+        taglineEn: 'Signature Digital Dining Experience',
+        whatsappNumber: input.whatsappNumber,
+        logoUrl: '/assets/aistudio/soufra_QR_logo_3920b39d.png',
+        activeTheme: input.activeTheme,
+        primaryColor: '#D4AF37',
+        colorMode: 'auto',
+        menuColumns: 2,
+        taxRate: 14,
+        serviceCharge: 12,
+        currency: 'EGP',
+        isOpen: true,
+        isSuspended: false,
+        whatsappConfig: {
+          provider: 'wa_link',
+          sharePhone: input.whatsappNumber,
+          includeOrderLink: true,
+          includeItemDetails: true,
+        },
+      };
+
+      const stationsToSave: PrepStation[] = [
+        {
+          id: generateUuid(),
+          restaurantId: restId,
+          stationKey: 'kitchen',
+          nameAr: 'المطبخ الرئيسي',
+          nameEn: 'Main Kitchen',
+          color: '#0F766E',
+          screenType: 'prep',
+          isActive: true,
+          showPrices: false,
+          thermalPrintMode: 'auto',
+          paperWidth: 80,
+          overdueAlertMinutes: 15,
+          sortOrder: 1,
+        },
+        {
+          id: generateUuid(),
+          restaurantId: restId,
+          stationKey: 'bar',
+          nameAr: 'البار والمشروبات',
+          nameEn: 'Drinks Bar',
+          color: '#1D4ED8',
+          screenType: 'prep',
+          isActive: true,
+          showPrices: true,
+          thermalPrintMode: 'auto',
+          paperWidth: 58,
+          overdueAlertMinutes: 8,
+          sortOrder: 2,
+        },
+      ];
+
+      const hallId = generateUuid();
+      const hallToSave: Hall = {
+        id: hallId,
         restaurantId: restId,
-        stationKey: 'kitchen',
-        nameAr: 'المطبخ الرئيسي',
-        nameEn: 'Main Kitchen',
-        color: '#0F766E',
-        screenType: 'prep',
-        isActive: true,
-        showPrices: false,
-        thermalPrintMode: 'auto',
-        paperWidth: 80,
-        overdueAlertMinutes: 15,
+        nameAr: 'الصالة الرئيسية',
+        nameEn: 'Main Hall',
+        hallType: 'indoor',
         sortOrder: 1,
-      },
-      {
-        id: `st_${restId}_bar`,
-        restaurantId: restId,
-        stationKey: 'bar',
-        nameAr: 'البار والمشروبات',
-        nameEn: 'Drinks Bar',
-        color: '#1D4ED8',
-        screenType: 'prep',
-        isActive: true,
-        showPrices: true,
-        thermalPrintMode: 'auto',
-        paperWidth: 58,
-        overdueAlertMinutes: 8,
-        sortOrder: 2,
-      },
-    ]);
+      };
 
-    const hallId = `hall_${restId}_main`;
-    setAllHalls((prev) => [
-      ...prev,
-      { id: hallId, restaurantId: restId, nameAr: 'الصالة الرئيسية', nameEn: 'Main Hall', hallType: 'indoor', sortOrder: 1 },
-    ]);
-
-    setAllTables((prev) => [
-      ...prev,
-      {
-        id: `tbl_${restId}_1`,
+      const tableToSave: RestaurantTable = {
+        id: generateUuid(),
         restaurantId: restId,
         hallId,
         hallNameAr: 'الصالة الرئيسية',
@@ -516,16 +1071,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         seats: 4,
         status: 'empty',
         qrStyle: { dotStyle: 'rounded', cornerStyle: 'extra-rounded', fgColor: '#14285A', bgColor: '#FFFFFF', includeLogo: true },
-      },
-    ]);
+      };
 
-    setAllStaff((prev) => [
-      ...prev,
-      {
-        id: `stf_${restId}_owner`,
+      const ownerStaffToSave: StaffMember = {
+        id: generateUuid(),
         restaurantId: restId,
-        name: input.ownerEmail.split('@')[0],
-        username: input.ownerEmail.split('@')[0],
+        name: input.ownerEmail.split('@')[0] || 'Owner',
+        username: input.ownerEmail.split('@')[0] || 'owner',
         email: input.ownerEmail,
         phone: input.whatsappNumber,
         role: 'owner',
@@ -537,75 +1089,239 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         isActive: true,
         suspendedType: '',
         lastLoginAt: new Date().toISOString(),
-      },
-    ]);
+      };
 
-    const catId = `cat_${restId}_main`;
-    setAllCategories((prev) => [
-      ...prev,
-      { id: catId, restaurantId: restId, nameAr: 'الأطباق المميزة', nameEn: 'Signature Dishes', stationKey: 'kitchen', sortOrder: 1 },
-    ]);
+      const catId = generateUuid();
+      const categoryToSave: Category = {
+        id: catId,
+        restaurantId: restId,
+        nameAr: 'الأطباق المميزة',
+        nameEn: 'Signature Dishes',
+        stationKey: 'kitchen',
+        sortOrder: 1,
+      };
 
-    if (input.initialDishNameAr || input.initialDishNameEn) {
-      setAllMenuItems((prev) => [
-        ...prev,
-        {
-          id: `item_${restId}_1`,
-          restaurantId: restId,
-          categoryId: catId,
-          nameAr: input.initialDishNameAr || input.initialDishNameEn || 'طبق مميز',
-          nameEn: input.initialDishNameEn || input.initialDishNameAr || 'Signature Dish',
-          descriptionAr: 'معد طازجاً حسب طلبك.',
-          descriptionEn: 'Prepared fresh to order.',
-          basePrice: input.initialDishPrice || 250,
-          imageUrl: '/src/assets/images/dish_wagyu_steak_1795708400681.jpg',
-          isSpicy: false,
-          isAvailable: true,
-          ordersCount: 0,
-          sizes: [],
-          addons: [],
-          badge: 'chef_choice',
-          stationKey: 'kitchen',
-          sortOrder: 1,
-        },
-      ]);
-    }
+      const itemToSave: MenuItem | null =
+        input.initialDishNameAr || input.initialDishNameEn
+          ? {
+              id: generateUuid(),
+              restaurantId: restId,
+              categoryId: catId,
+              nameAr: input.initialDishNameAr || input.initialDishNameEn || 'طبق مميز',
+              nameEn: input.initialDishNameEn || input.initialDishNameAr || 'Signature Dish',
+              descriptionAr: 'معد طازجاً حسب طلبك.',
+              descriptionEn: 'Prepared fresh to order.',
+              basePrice: input.initialDishPrice || 250,
+              imageUrl: '/src/assets/images/dish_wagyu_steak_1795708400681.jpg',
+              isSpicy: false,
+              isAvailable: true,
+              ordersCount: 0,
+              sizes: [],
+              addons: [],
+              badge: 'chef_choice',
+              stationKey: 'kitchen',
+              sortOrder: 1,
+            }
+          : null;
 
-    return created;
-  }, []);
+      return {
+        created,
+        stationsToSave,
+        hallToSave,
+        tableToSave,
+        ownerStaffToSave,
+        categoryToSave,
+        itemToSave,
+      };
+    },
+    [],
+  );
+
+  const applyBootstrapToState = useCallback(
+    (bundle: ReturnType<typeof buildRestaurantBootstrap>) => {
+      setRestaurants((prev) => [bundle.created, ...prev]);
+      setAllStations((prev) => [...prev, ...bundle.stationsToSave]);
+      setAllHalls((prev) => [...prev, bundle.hallToSave]);
+      setAllTables((prev) => [...prev, bundle.tableToSave]);
+      setAllStaff((prev) => [...prev, bundle.ownerStaffToSave]);
+      setAllCategories((prev) => [...prev, bundle.categoryToSave]);
+      if (bundle.itemToSave) {
+        setAllMenuItems((prev) => [...prev, bundle.itemToSave!]);
+      }
+    },
+    [],
+  );
+
+  const createRestaurant = useCallback(
+    (input: CreateRestaurantInput) => {
+      const uid = authUserId || generateUuid();
+      const bundle = buildRestaurantBootstrap(input, uid);
+      applyBootstrapToState(bundle);
+      if (supabase && authUserId) {
+        void persistRestaurantBootstrap(
+          authUserId,
+          bundle.created,
+          bundle.stationsToSave,
+          bundle.hallToSave,
+          bundle.tableToSave,
+          bundle.ownerStaffToSave,
+          bundle.categoryToSave,
+          bundle.itemToSave,
+        );
+      }
+      return bundle.created;
+    },
+    [applyBootstrapToState, authUserId, buildRestaurantBootstrap, persistRestaurantBootstrap],
+  );
 
   const registerNewRestaurantOwner = useCallback(
     async (input: RegisterRestaurantOwnerInput) => {
-      const cleanEmail = input.email.trim();
+      let resolvedEmail = input.email.trim();
+      let resolvedUid = authUserId;
+
       if (supabase) {
-        const { error } = await supabase.auth.signUp({
-          email: cleanEmail,
-          password: input.password,
-          options: { data: { display_name: input.ownerName } },
-        });
-        if (error) return { ok: false, error: error.message };
+        const { data: sessionData } = await supabase.auth.getSession();
+        const existingUser = sessionData.session?.user;
+
+        if ((input.useExistingSession || existingUser) && existingUser) {
+          resolvedUid = existingUser.id;
+          resolvedEmail = existingUser.email || resolvedEmail;
+        } else if (input.authMode === 'signin') {
+          const { data, error } = await supabase.auth.signInWithPassword({
+            email: resolvedEmail,
+            password: input.password,
+          });
+          if (error) return { ok: false, error: translateAuthError(error.message, lang) };
+          resolvedUid = data.user?.id || null;
+          resolvedEmail = data.user?.email || resolvedEmail;
+        } else {
+          const { data, error } = await supabase.auth.signUp({
+            email: resolvedEmail,
+            password: input.password,
+            options: {
+              data: { display_name: input.ownerName || resolvedEmail.split('@')[0], full_name: input.ownerName },
+              emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+            },
+          });
+
+          if (error) {
+            const msgLower = error.message.toLowerCase();
+            if (msgLower.includes('already registered') || msgLower.includes('already exists')) {
+              const signInTry = await supabase.auth.signInWithPassword({
+                email: resolvedEmail,
+                password: input.password,
+              });
+              if (signInTry.error) {
+                return {
+                  ok: false,
+                  error:
+                    lang === 'en'
+                      ? 'This email is already registered, and the password did not match. Sign in or use a different email.'
+                      : 'هذا البريد مسجل بالفعل وكلمة المرور غير مطابقة. سجّل الدخول بحسابك أو استخدم بريداً آخر.',
+                };
+              }
+              resolvedUid = signInTry.data.user?.id || null;
+              resolvedEmail = signInTry.data.user?.email || resolvedEmail;
+            } else {
+              return { ok: false, error: translateAuthError(error.message, lang) };
+            }
+          } else if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+            const signInTry = await supabase.auth.signInWithPassword({
+              email: resolvedEmail,
+              password: input.password,
+            });
+            if (signInTry.error) {
+              return {
+                ok: false,
+                error:
+                  lang === 'en'
+                    ? 'This email is already registered. Please enter the correct password or sign in via Google.'
+                    : 'هذا البريد مسجل بالفعل. أدخل كلمة المرور الصحيحة أو سجّل الدخول بجوجل.',
+              };
+            }
+            resolvedUid = signInTry.data.user?.id || null;
+            resolvedEmail = signInTry.data.user?.email || resolvedEmail;
+          } else if (!data.session) {
+            try {
+              localStorage.setItem(
+                'soufra_pending_restaurant_draft',
+                JSON.stringify({
+                  nameAr: input.nameAr,
+                  nameEn: input.nameEn,
+                  slug: input.slug,
+                  whatsappNumber: input.whatsappNumber,
+                  activeTheme: input.activeTheme,
+                }),
+              );
+            } catch {
+              // ignore storage errors
+            }
+            return {
+              ok: false,
+              needsEmailConfirm: true,
+              error:
+                lang === 'en'
+                  ? 'Account created! Please open the confirmation email sent to your inbox, verify it, then sign in to finish creating your restaurant.'
+                  : 'تم إنشاء حسابك وإرسال رسالة تأكيد على بريدك الإلكتروني. اضغط رابط التأكيد في البريد ثم سجّل دخولك لاستكمال إنشاء المطعم.',
+            };
+          } else {
+            resolvedUid = data.user?.id || null;
+            resolvedEmail = data.user?.email || resolvedEmail;
+          }
+        }
       }
 
-      const created = createRestaurant({
-        nameAr: input.nameAr,
-        nameEn: input.nameEn || input.nameAr,
-        slug: input.slug,
-        ownerEmail: cleanEmail,
-        whatsappNumber: input.whatsappNumber,
-        activeTheme: input.activeTheme,
-        initialDishNameAr: 'طبق افتتاحي مميز',
-        initialDishNameEn: 'House Signature Dish',
-        initialDishPrice: 220,
-      });
+      const finalUid = resolvedUid || generateUuid();
+      const bundle = buildRestaurantBootstrap(
+        {
+          nameAr: input.nameAr,
+          nameEn: input.nameEn || input.nameAr,
+          slug: input.slug,
+          ownerEmail: resolvedEmail,
+          whatsappNumber: input.whatsappNumber,
+          activeTheme: input.activeTheme,
+          initialDishNameAr: 'طبق افتتاحي مميز',
+          initialDishNameEn: 'House Signature Dish',
+          initialDishPrice: 220,
+        },
+        finalUid,
+      );
 
+      if (supabase && resolvedUid) {
+        const dbRes = await persistRestaurantBootstrap(
+          resolvedUid,
+          bundle.created,
+          bundle.stationsToSave,
+          bundle.hallToSave,
+          bundle.tableToSave,
+          bundle.ownerStaffToSave,
+          bundle.categoryToSave,
+          bundle.itemToSave,
+        );
+        if (!dbRes.ok) {
+          return { ok: false, error: dbRes.error || 'Could not save restaurant to database.' };
+        }
+      }
+
+      applyBootstrapToState(bundle);
       setActiveStaffUserId(null);
-      setAuthEmail(cleanEmail);
+      setAuthUserId(resolvedUid || null);
+      setAuthEmail(resolvedEmail);
       setIsAuthenticated(true);
-      setRoleMode('owner');
-      setActiveRestaurantId(created.id);
-      return { ok: true, restaurant: created };
+      setAuthError('');
+      setRoleMode(isSuperAdminEmail(resolvedEmail) ? 'superadmin' : 'owner');
+      setActiveRestaurantId(bundle.created.id);
+
+      try {
+        localStorage.removeItem('soufra_pending_restaurant_draft');
+        localStorage.removeItem('soufra_oauth_intent');
+      } catch {
+        // ignore storage errors
+      }
+
+      return { ok: true, restaurant: bundle.created };
     },
-    [createRestaurant],
+    [applyBootstrapToState, authUserId, buildRestaurantBootstrap, lang, persistRestaurantBootstrap],
   );
 
   const loginStaffWithUsername = useCallback(
@@ -689,11 +1405,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     (station: Omit<PrepStation, 'id' | 'restaurantId' | 'sortOrder'>) => {
       const created: PrepStation = {
         ...station,
-        id: `st_${Date.now()}`,
+        id: isUuid(activeRestaurant.id) ? generateUuid() : `st_${Date.now()}`,
         restaurantId: activeRestaurant.id,
         sortOrder: stations.length + 1,
       };
       setAllStations((prev) => [...prev, created]);
+      if (supabase && isUuid(activeRestaurant.id)) {
+        supabase
+          .from('prep_stations')
+          .insert({
+            id: created.id,
+            restaurant_id: activeRestaurant.id,
+            station_key: created.stationKey,
+            name: created.nameAr,
+            name_en: created.nameEn,
+            color: created.color,
+            screen_type: created.screenType,
+            is_active: created.isActive,
+            show_prices: created.showPrices,
+            thermal_print_mode: created.thermalPrintMode,
+            printer_profile: { transport: 'browser', paperWidth: created.paperWidth },
+            overdue_alert_minutes: created.overdueAlertMinutes,
+            sort_order: created.sortOrder,
+          })
+          .then(() => {});
+      }
       return created;
     },
     [activeRestaurant.id, stations.length],
@@ -701,51 +1437,129 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updatePrepStation = useCallback((stationId: string, patch: Partial<PrepStation>) => {
     setAllStations((prev) => prev.map((s) => (s.id === stationId ? { ...s, ...patch } : s)));
+    if (supabase && isUuid(stationId)) {
+      const dbPatch: Record<string, any> = {};
+      if (patch.nameAr !== undefined) dbPatch.name = patch.nameAr;
+      if (patch.nameEn !== undefined) dbPatch.name_en = patch.nameEn;
+      if (patch.color !== undefined) dbPatch.color = patch.color;
+      if (patch.isActive !== undefined) dbPatch.is_active = patch.isActive;
+      if (patch.showPrices !== undefined) dbPatch.show_prices = patch.showPrices;
+      if (patch.thermalPrintMode !== undefined) dbPatch.thermal_print_mode = patch.thermalPrintMode;
+      if (patch.overdueAlertMinutes !== undefined) dbPatch.overdue_alert_minutes = patch.overdueAlertMinutes;
+      if (Object.keys(dbPatch).length > 0) {
+        supabase.from('prep_stations').update(dbPatch).eq('id', stationId).then(() => {});
+      }
+    }
   }, []);
 
   const deletePrepStation = useCallback((stationId: string) => {
     setAllStations((prev) => prev.filter((s) => s.id !== stationId));
+    if (supabase && isUuid(stationId)) {
+      supabase.from('prep_stations').delete().eq('id', stationId).then(() => {});
+    }
   }, []);
 
   const addCategory = useCallback(
     (cat: Omit<Category, 'id' | 'restaurantId'>) => {
-      setAllCategories((prev) => [
-        ...prev,
-        { ...cat, id: `cat_${Date.now()}`, restaurantId: activeRestaurant.id },
-      ]);
+      const id = isUuid(activeRestaurant.id) ? generateUuid() : `cat_${Date.now()}`;
+      setAllCategories((prev) => [...prev, { ...cat, id, restaurantId: activeRestaurant.id }]);
+      if (supabase && isUuid(activeRestaurant.id)) {
+        const st = stations.find((s) => s.stationKey === cat.stationKey);
+        supabase
+          .from('menu_categories')
+          .insert({
+            id,
+            restaurant_id: activeRestaurant.id,
+            name: cat.nameAr,
+            name_en: cat.nameEn,
+            station_id: st && isUuid(st.id) ? st.id : null,
+            sort_order: cat.sortOrder,
+          })
+          .then(() => {});
+      }
     },
-    [activeRestaurant.id],
+    [activeRestaurant.id, stations],
   );
 
   const addMenuItem = useCallback(
     (item: Omit<MenuItem, 'id' | 'restaurantId' | 'ordersCount'>) => {
+      const id = isUuid(activeRestaurant.id) ? generateUuid() : `item_${Date.now()}`;
       setAllMenuItems((prev) => [
         ...prev,
-        { ...item, id: `item_${Date.now()}`, restaurantId: activeRestaurant.id, ordersCount: 0 },
+        { ...item, id, restaurantId: activeRestaurant.id, ordersCount: 0 },
       ]);
+      if (supabase && isUuid(activeRestaurant.id) && isUuid(item.categoryId)) {
+        const st = stations.find((s) => s.stationKey === item.stationKey);
+        supabase
+          .from('menu_items')
+          .insert({
+            id,
+            restaurant_id: activeRestaurant.id,
+            category_id: item.categoryId,
+            name: item.nameAr,
+            name_en: item.nameEn,
+            description: item.descriptionAr,
+            description_en: item.descriptionEn,
+            base_price: item.basePrice,
+            image_url: item.imageUrl,
+            is_spicy: item.isSpicy,
+            is_available: item.isAvailable,
+            orders_count: 0,
+            sizes: item.sizes,
+            addons: item.addons,
+            badge: item.badge,
+            station_id: st && isUuid(st.id) ? st.id : null,
+            sort_order: item.sortOrder,
+          })
+          .then(() => {});
+      }
     },
-    [activeRestaurant.id],
+    [activeRestaurant.id, stations],
   );
 
   const toggleItemAvailability = useCallback((itemId: string) => {
     setAllMenuItems((prev) =>
-      prev.map((m) => (m.id === itemId ? { ...m, isAvailable: !m.isAvailable } : m)),
+      prev.map((m) => {
+        if (m.id !== itemId) return m;
+        const nextAvail = !m.isAvailable;
+        if (supabase && isUuid(itemId)) {
+          supabase.from('menu_items').update({ is_available: nextAvail }).eq('id', itemId).then(() => {});
+        }
+        return { ...m, isAvailable: nextAvail };
+      }),
     );
   }, []);
 
-  const updateItemStation = useCallback((itemId: string, stationKey: string) => {
-    setAllMenuItems((prev) =>
-      prev.map((m) => (m.id === itemId ? { ...m, stationKey } : m)),
-    );
-  }, []);
+  const updateItemStation = useCallback(
+    (itemId: string, stationKey: string) => {
+      setAllMenuItems((prev) =>
+        prev.map((m) => (m.id === itemId ? { ...m, stationKey } : m)),
+      );
+      if (supabase && isUuid(itemId)) {
+        const st = stations.find((s) => s.stationKey === stationKey);
+        if (st && isUuid(st.id)) {
+          supabase.from('menu_items').update({ station_id: st.id }).eq('id', itemId).then(() => {});
+        }
+      }
+    },
+    [stations],
+  );
 
   const addTable = useCallback(
     (input: { hallId: string; tableNumber: string; seats: number }) => {
       const hall = allHalls.find((h) => h.id === input.hallId) || halls[0];
+      const id = isUuid(activeRestaurant.id) ? generateUuid() : `tbl_${Date.now()}`;
+      const qrStyle: QrStyleConfig = {
+        dotStyle: 'rounded',
+        cornerStyle: 'extra-rounded',
+        fgColor: '#0F172A',
+        bgColor: '#FFFFFF',
+        includeLogo: true,
+      };
       setAllTables((prev) => [
         ...prev,
         {
-          id: `tbl_${Date.now()}`,
+          id,
           restaurantId: activeRestaurant.id,
           hallId: hall?.id || 'hall_default',
           hallNameAr: hall?.nameAr || 'الصالة الرئيسية',
@@ -753,21 +1567,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           tableNumber: input.tableNumber,
           seats: input.seats,
           status: 'empty',
-          qrStyle: {
-            dotStyle: 'rounded',
-            cornerStyle: 'extra-rounded',
-            fgColor: '#0F172A',
-            bgColor: '#FFFFFF',
-            includeLogo: true,
-          },
+          qrStyle,
         },
       ]);
+      if (supabase && isUuid(activeRestaurant.id)) {
+        supabase
+          .from('restaurant_tables')
+          .insert({
+            id,
+            restaurant_id: activeRestaurant.id,
+            hall_id: hall && isUuid(hall.id) ? hall.id : null,
+            table_number: input.tableNumber,
+            seats: input.seats,
+            status: 'empty',
+            qr_style_config: qrStyle,
+          })
+          .then(() => {});
+      }
     },
     [activeRestaurant.id, allHalls, halls],
   );
 
   const updateTableQrStyle = useCallback((tableId: string, style: QrStyleConfig) => {
     setAllTables((prev) => prev.map((t) => (t.id === tableId ? { ...t, qrStyle: style } : t)));
+    if (supabase && isUuid(tableId)) {
+      supabase.from('restaurant_tables').update({ qr_style_config: style }).eq('id', tableId).then(() => {});
+    }
   }, []);
 
   const updateTableStatus = useCallback((tableId: string, status: RestaurantTable['status']) => {
@@ -848,50 +1673,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       recipientName: string;
       messageType: WhatsAppMessageType;
       body: string;
+      status?: WhatsAppMessage['status'];
     }) => {
       const targetRestId = params.restaurantId || activeRestaurant.id;
-      const targetRest = restaurants.find((r) => r.id === targetRestId) || activeRestaurant;
-      const provider = targetRest.whatsappConfig.provider;
-      let latencyMs = 140;
-      let ok = true;
-
-      try {
-        const res = await fetch('/api/whatsapp/send', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            provider,
-            phone: params.phone,
-            message: params.body,
-            instanceName: targetRest.whatsappConfig.instanceName,
-          }),
-        });
-        const data = await res.json();
-        ok = Boolean(res.ok && data.ok);
-        if (typeof data.latencyMs === 'number') latencyMs = data.latencyMs;
-      } catch {
-        ok = true;
-      }
+      const shareUrl = buildWhatsAppShareUrl(params.phone, params.body);
 
       const newMsg: WhatsAppMessage = {
         id: `wa_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         restaurantId: targetRestId,
         orderId: params.order?.id,
         orderNumber: params.order?.orderNumber,
-        provider,
+        provider: 'wa_link',
         direction: 'outbound',
         messageType: params.messageType,
         recipientPhone: params.phone,
         recipientName: params.recipientName,
         body: params.body,
-        status: ok ? 'delivered' : 'failed',
-        latencyMs,
+        shareUrl,
+        status: params.status || 'opened',
         sentAt: new Date().toISOString(),
       };
       setAllWhatsappMessages((prev) => [newMsg, ...prev]);
       return newMsg;
     },
-    [activeRestaurant, restaurants],
+    [activeRestaurant.id],
   );
 
   const enqueueThermalPrintJob = useCallback(
@@ -996,15 +1801,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      if (rest.whatsappConfig.autoSendReceipt && newOrder.customerPhone) {
+      const targetPhone = rest.whatsappConfig.sharePhone || rest.whatsappNumber || newOrder.customerPhone;
+      if (targetPhone) {
         const body = buildWhatsAppReceiptText(rest, newOrder, lang);
         await sendWhatsAppMessage({
           restaurantId: rest.id,
           order: newOrder,
-          phone: newOrder.customerPhone,
+          phone: targetPhone,
           recipientName: newOrder.customerName,
-          messageType: 'receipt',
+          messageType: 'order_share',
           body,
+          status: 'prepared',
         });
       }
 
@@ -1097,7 +1904,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     darkMode,
     toggleDarkMode,
     supabaseReady: isSupabaseConfigured,
+    authUserId,
     authEmail,
+    authError,
+    clearAuthError,
     isAuthenticated,
     isSuperAdmin,
     roleMode,
@@ -1108,6 +1918,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     registerNewRestaurantOwner,
     loginStaffWithUsername,
     changeStaffPassword,
+    getGoogleOAuthUrl,
     signInWithGoogle,
     signOutSupabase,
     platformConfig,

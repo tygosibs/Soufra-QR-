@@ -52,6 +52,9 @@ function AppShell() {
     activeRestaurant,
     setActiveRestaurantId,
     updateThemeSettings,
+    isAuthenticated,
+    isSuperAdmin,
+    authError,
   } = useApp();
   const [route, setRoute] = useState<MainRoute>('landing');
   const [tableParam, setTableParam] = useState<string>('T-01');
@@ -68,6 +71,7 @@ function AppShell() {
     const hall = params.get('hall');
     const portalSlug = params.get('portal');
     const portalUser = params.get('user');
+    const adminAccess = params.get('admin');
 
     if (portalSlug) {
       const found = restaurants.find((r) => r.slug.toLowerCase() === portalSlug.toLowerCase());
@@ -75,6 +79,9 @@ function AppShell() {
       setPortalSlugParam(portalSlug);
       if (portalUser) setPortalUserParam(portalUser);
       setAuthTab('staff_portal');
+      setAuthOpen(true);
+    } else if (adminAccess === '1') {
+      setAuthTab('signin');
       setAuthOpen(true);
     } else if (menuSlug) {
       const found = restaurants.find((r) => r.slug === menuSlug);
@@ -84,6 +91,31 @@ function AppShell() {
       setRoute('menu');
     }
   }, [restaurants, setActiveRestaurantId]);
+
+  useEffect(() => {
+    if (authError) {
+      setAuthTab('signin');
+      setAuthOpen(true);
+    }
+  }, [authError]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    try {
+      const intent = localStorage.getItem('soufra_oauth_intent');
+      if (intent === 'register_restaurant') {
+        localStorage.removeItem('soufra_oauth_intent');
+        setAuthTab('register_restaurant');
+        setAuthOpen(true);
+      } else if (intent === 'signin') {
+        localStorage.removeItem('soufra_oauth_intent');
+        setAuthOpen(false);
+        setRoute(isSuperAdmin ? 'superadmin' : 'admin');
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [isAuthenticated, isSuperAdmin]);
 
   const handleOpenTableMenu = (tbl: string, hall: string) => {
     setTableParam(tbl);
@@ -157,6 +189,7 @@ function AppShell() {
         initialPortalUsername={portalUserParam}
         onClose={() => setAuthOpen(false)}
         onOwnerRegistered={() => setRoute('admin')}
+        onSuperAdminAuthenticated={() => setRoute('superadmin')}
         onStaffAuthenticated={handleStaffRouted}
       />
     </div>

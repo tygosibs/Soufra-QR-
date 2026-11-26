@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { UserPlus, Shield, Monitor, QrCode, Copy, Check, KeyRound } from 'lucide-react';
+import { UserPlus, Shield, Monitor, QrCode, Copy, Check, KeyRound, ExternalLink } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import {
   CAPTAIN_PERMISSIONS,
@@ -7,6 +7,7 @@ import {
   FULL_PERMISSIONS,
   STATION_STAFF_PERMISSIONS,
 } from '../../data/seedStore';
+import { buildStaffInviteWhatsAppText, buildWhatsAppShareUrl } from '../../lib/thermalPrinter';
 import { StaffMember, StaffPermissionKey, StaffRole } from '../../types/soufra';
 import { QrCodeStyledPreview } from '../QrCodeStyledPreview';
 
@@ -53,6 +54,19 @@ export function StaffRbacTab() {
 
   const buildStaffPortalUrl = (member: StaffMember) =>
     `${window.location.origin}/?portal=${encodeURIComponent(activeRestaurant.slug)}&user=${encodeURIComponent(member.username)}`;
+
+  const buildStaffWaUrl = (member: StaffMember) =>
+    buildWhatsAppShareUrl(
+      member.phone,
+      buildStaffInviteWhatsAppText(
+        activeRestaurant,
+        member.name,
+        member.username,
+        member.tempPassword || '123456',
+        buildStaffPortalUrl(member),
+        lang,
+      ),
+    );
 
   const handleCopyInvite = async (member: StaffMember) => {
     const url = buildStaffPortalUrl(member);
@@ -311,6 +325,15 @@ export function StaffRbacTab() {
                           <QrCode className="w-3 h-3" />
                           <span>QR</span>
                         </button>
+                        <a
+                          href={buildStaffWaUrl(m)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2 py-1 rounded border border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 inline-flex items-center gap-1"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          <span>{isEn ? 'WhatsApp' : 'واتساب'}</span>
+                        </a>
                       </div>
                     </td>
                     <td className="px-4 py-3 text-end">
@@ -454,19 +477,30 @@ export function StaffRbacTab() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => handleCopyInvite(qrMember)}
-              className="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold hover:opacity-90"
-            >
-              {copiedId === qrMember.id
-                ? isEn
-                  ? 'Copied Invite Details!'
-                  : 'تم نسخ الرابط والبيانات!'
-                : isEn
-                  ? 'Copy Portal Link & Credentials'
-                  : 'نسخ الرابط وبيانات الدخول للموظف'}
-            </button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => handleCopyInvite(qrMember)}
+                className="w-full py-2.5 px-3 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold hover:opacity-90"
+              >
+                {copiedId === qrMember.id
+                  ? isEn
+                    ? 'Copied Details!'
+                    : 'تم نسخ البيانات!'
+                  : isEn
+                    ? 'Copy Link & Credentials'
+                    : 'نسخ الرابط والبيانات'}
+              </button>
+              <a
+                href={buildStaffWaUrl(qrMember)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 inline-flex items-center justify-center gap-1.5"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>{isEn ? 'Send on WhatsApp' : 'إرسال عبر واتساب'}</span>
+              </a>
+            </div>
           </div>
         </div>
       )}

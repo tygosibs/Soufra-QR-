@@ -90,7 +90,19 @@ export function SuperAdminConsole({ onOpenAuth }: SuperAdminConsoleProps) {
 
   const handleCopySql = async () => {
     if (!sqlText) return;
-    await navigator.clipboard.writeText(sqlText);
+    try {
+      await navigator.clipboard.writeText(sqlText);
+    } catch {
+      const el = document.createElement('textarea');
+      el.value = sqlText;
+      el.setAttribute('readonly', '');
+      el.style.position = 'fixed';
+      el.style.opacity = '0';
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+    }
     setCopiedSql(true);
     setTimeout(() => setCopiedSql(false), 2500);
   };
@@ -749,7 +761,7 @@ export function SuperAdminConsole({ onOpenAuth }: SuperAdminConsoleProps) {
                   <tr>
                     <th className="px-4 py-3 text-start font-medium">{isEn ? 'Restaurant' : 'المطعم'}</th>
                     <th className="px-4 py-3 text-start font-medium">{isEn ? 'Owner / Slug' : 'المالك / الرابط'}</th>
-                    <th className="px-4 py-3 text-start font-medium">{isEn ? 'Theme / Gateway' : 'الثيم / واتساب'}</th>
+                    <th className="px-4 py-3 text-start font-medium">{isEn ? 'Theme / WhatsApp' : 'الثيم / واتساب'}</th>
                     <th className="px-4 py-3 text-start font-medium">{isEn ? 'State' : 'الحالة'}</th>
                     <th className="px-4 py-3 text-end font-medium">{isEn ? 'Controls' : 'تحكم'}</th>
                   </tr>
@@ -769,8 +781,8 @@ export function SuperAdminConsole({ onOpenAuth }: SuperAdminConsoleProps) {
                           <div>{rest.ownerEmail}</div>
                           <div className="text-slate-400">?portal={rest.slug}</div>
                         </td>
-                        <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
-                          {rest.activeTheme} · {rest.whatsappConfig.provider.toUpperCase()}
+                        <td className="px-4 py-3 text-slate-600 dark:text-slate-300 font-mono">
+                          {rest.activeTheme} · {rest.whatsappNumber}
                         </td>
                         <td className="px-4 py-3">
                           <span
@@ -944,10 +956,11 @@ export function SuperAdminConsole({ onOpenAuth }: SuperAdminConsoleProps) {
             </div>
             <textarea
               readOnly
+              translate="no"
               value={sqlText || 'Loading schema...'}
               dir="ltr"
               onClick={(e) => (e.target as HTMLTextAreaElement).select()}
-              className="flex-1 w-full p-5 text-[11px] font-mono bg-slate-950 text-emerald-300 outline-none resize-none leading-relaxed min-h-[420px]"
+              className="notranslate flex-1 w-full p-5 text-[11px] font-mono bg-slate-950 text-emerald-300 outline-none resize-none leading-relaxed min-h-[420px]"
             />
           </div>
         </div>
