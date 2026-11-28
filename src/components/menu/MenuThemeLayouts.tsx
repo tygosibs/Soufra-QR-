@@ -86,6 +86,16 @@ export function MenuThemeLayouts({
   const activeReelItem = safeReelItems[reelIndex % Math.max(1, safeReelItems.length)];
   const activeWheelItem = safeReelItems[wheelIndex % Math.max(1, safeReelItems.length)];
 
+  const cols = restaurant.menuColumns || 2;
+  const gridColsClass =
+    cols === 1
+      ? 'grid-cols-1'
+      : cols === 3
+        ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
+        : 'grid-cols-1 md:grid-cols-2';
+  const forceDark = restaurant.colorMode === 'dark';
+  const forceLight = restaurant.colorMode === 'light';
+
   // ============================================================================
   // THEME 11: WHATSAPP INTERACTIVE CHAT MENU
   // ============================================================================
@@ -107,10 +117,20 @@ export function MenuThemeLayouts({
       ]);
     };
 
+    const waAccent = restaurant.primaryColor || '#25D366';
     return (
-      <div className="max-w-2xl mx-auto rounded-2xl overflow-hidden border border-black/15 shadow-lg bg-[#EFEAE2] text-[#111B21]">
+      <div
+        className={`max-w-3xl mx-auto rounded-2xl overflow-hidden border shadow-lg ${
+          forceDark
+            ? 'border-white/15 bg-[#0B141A] text-slate-100'
+            : 'border-black/15 bg-[#EFEAE2] text-[#111B21]'
+        }`}
+      >
         {/* WhatsApp Top Chat Bar */}
-        <div className="bg-[#075E54] text-white px-4 py-3 flex items-center justify-between">
+        <div
+          className="text-white px-4 py-3 flex items-center justify-between"
+          style={{ backgroundColor: forceDark ? '#1F2C34' : '#075E54' }}
+        >
           <div className="flex items-center gap-3">
             <img
               src={restaurant.logoUrl}
@@ -130,7 +150,8 @@ export function MenuThemeLayouts({
           <button
             type="button"
             onClick={onOpenCart}
-            className="px-3 py-1.5 rounded-full bg-[#25D366] text-[#075E54] text-xs font-bold flex items-center gap-1.5"
+            className="px-3 py-1.5 rounded-full text-white text-xs font-bold flex items-center gap-1.5"
+            style={{ backgroundColor: waAccent }}
           >
             <ShoppingBag className="w-3.5 h-3.5" />
             <span className="tabular-nums">{cartCount}</span>
@@ -183,7 +204,7 @@ export function MenuThemeLayouts({
           </motion.div>
 
           {/* Dish Cards inside Chat Bubbles */}
-          <div className="space-y-2.5">
+          <div className={`grid ${gridColsClass} gap-2.5`}>
             {items.map((item) => {
               const qty = getQty(item.id);
               return (
@@ -192,7 +213,9 @@ export function MenuThemeLayouts({
                   layout
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="bg-white rounded-xl p-2.5 shadow-sm flex items-center gap-3 max-w-[92%]"
+                  className={`rounded-xl p-2.5 shadow-sm flex items-center gap-3 ${
+                    forceDark ? 'bg-[#1F2C34] text-slate-100' : 'bg-white text-[#111B21]'
+                  }`}
                 >
                   <img
                     src={item.imageUrl}
@@ -204,25 +227,33 @@ export function MenuThemeLayouts({
                     <div className="text-xs font-bold truncate">
                       {isEn ? item.nameEn : item.nameAr}
                     </div>
-                    <div className="text-[11px] text-slate-500 line-clamp-1">
+                    <div className={`text-[11px] line-clamp-1 ${forceDark ? 'text-slate-300' : 'text-slate-500'}`}>
                       {isEn ? item.descriptionEn : item.descriptionAr}
                     </div>
                     <div className="mt-1 flex items-center justify-between">
-                      <span className="text-xs font-bold text-[#075E54] font-mono tabular-nums">
+                      <span
+                        className="text-xs font-bold font-mono tabular-nums"
+                        style={{ color: forceDark ? '#34D399' : '#075E54' }}
+                      >
                         {item.basePrice} {restaurant.currency}
                       </span>
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => onOpenCustomize(item)}
-                          className="px-2 py-1 text-[10px] rounded bg-slate-100 hover:bg-slate-200 font-medium"
+                          className={`px-2 py-1 text-[10px] rounded font-medium ${
+                            forceDark
+                              ? 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+                              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                          }`}
                         >
                           {isEn ? 'Options' : 'خيارات'}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleChatAdd(item)}
-                          className="px-2.5 py-1 text-[11px] rounded-full bg-[#25D366] text-[#075E54] font-bold flex items-center gap-1"
+                          className="px-2.5 py-1 text-[11px] rounded-full text-white font-bold flex items-center gap-1"
+                          style={{ backgroundColor: waAccent }}
                         >
                           <Plus className="w-3 h-3" />
                           <span>{qty > 0 ? `(${qty})` : isEn ? 'Add' : 'أضف'}</span>
@@ -443,9 +474,16 @@ export function MenuThemeLayouts({
   // THEME 6: FULL-SCREEN REELS / STORIES VERTICAL SHOWCASE
   // ============================================================================
   if (themeId === 'theme-6' && activeReelItem) {
+    const reelAccent = restaurant.primaryColor || '#E11D48';
     return (
       <div className="max-w-md mx-auto">
-        <div className="relative h-[590px] rounded-3xl overflow-hidden border border-white/15 bg-zinc-950 text-white shadow-2xl">
+        <div
+          className={`relative h-[590px] rounded-3xl overflow-hidden border shadow-2xl ${
+            forceLight
+              ? 'border-slate-200 bg-slate-900 text-white'
+              : 'border-white/15 bg-zinc-950 text-white'
+          }`}
+        >
           <AnimatePresence mode="wait">
             <motion.img
               key={activeReelItem.id}
@@ -522,7 +560,10 @@ export function MenuThemeLayouts({
                   {isEn ? activeReelItem.descriptionEn : activeReelItem.descriptionAr}
                 </p>
               </div>
-              <div className="text-lg font-bold font-mono tabular-nums text-rose-400 shrink-0">
+              <div
+                className="text-lg font-bold font-mono tabular-nums shrink-0"
+                style={{ color: reelAccent }}
+              >
                 {activeReelItem.basePrice} {restaurant.currency}
               </div>
             </div>
@@ -531,7 +572,8 @@ export function MenuThemeLayouts({
               <button
                 type="button"
                 onClick={() => onQuickAdd(activeReelItem)}
-                className="flex-1 py-3 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700"
+                className="flex-1 py-3 rounded-xl text-white text-xs font-bold hover:opacity-90"
+                style={{ backgroundColor: reelAccent }}
               >
                 {isEn ? 'Order This Dish' : 'اطلب هذا الطبق الآن'}
               </button>
@@ -560,26 +602,44 @@ export function MenuThemeLayouts({
   // THEME 7: WARM CAFE & BAKERY MINIMAL (Editorial Cream Paper + Hairline Rows)
   // ============================================================================
   if (themeId === 'theme-7') {
+    const cafeAccent = restaurant.primaryColor || '#5C4033';
     return (
-      <div className="max-w-3xl mx-auto rounded-2xl bg-[#FAF7F2] text-[#432C22] border border-[#E6DDD0] p-6 sm:p-8 space-y-6">
-        <div className="text-center pb-5 border-b border-[#E6DDD0] space-y-1.5">
+      <div
+        className={`max-w-4xl mx-auto rounded-2xl border p-6 sm:p-8 space-y-6 ${
+          forceDark
+            ? 'bg-stone-950 text-stone-100 border-stone-800'
+            : 'bg-[#FAF7F2] text-[#432C22] border-[#E6DDD0]'
+        }`}
+      >
+        <div
+          className={`text-center pb-5 border-b space-y-1.5 ${
+            forceDark ? 'border-stone-800' : 'border-[#E6DDD0]'
+          }`}
+        >
           <h2 className="text-2xl font-bold tracking-tight">
             {isEn ? restaurant.nameEn : restaurant.nameAr}
           </h2>
-          <p className="text-xs text-[#7D6356]">
+          <p className={`text-xs ${forceDark ? 'text-stone-400' : 'text-[#7D6356]'}`}>
             {isEn ? 'Artisanal Editorial Menu' : 'منيو الكافيه والمخبوزات التحريري'}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-4 text-xs border-b border-[#E6DDD0] pb-4">
+        <div
+          className={`flex flex-wrap items-center justify-center gap-4 text-xs border-b pb-4 ${
+            forceDark ? 'border-stone-800' : 'border-[#E6DDD0]'
+          }`}
+        >
           <button
             type="button"
             onClick={() => onSelectCategory('all')}
             className={`pb-1 border-b-2 transition-colors ${
               selectedCategory === 'all'
-                ? 'border-[#5C4033] font-bold'
-                : 'border-transparent text-[#8B7366]'
+                ? 'font-bold'
+                : forceDark
+                  ? 'border-transparent text-stone-400'
+                  : 'border-transparent text-[#8B7366]'
             }`}
+            style={selectedCategory === 'all' ? { borderColor: cafeAccent } : undefined}
           >
             {isEn ? 'All Selections' : 'كل المختارات'}
           </button>
@@ -590,35 +650,46 @@ export function MenuThemeLayouts({
               onClick={() => onSelectCategory(cat.id)}
               className={`pb-1 border-b-2 transition-colors ${
                 selectedCategory === cat.id
-                  ? 'border-[#5C4033] font-bold'
-                  : 'border-transparent text-[#8B7366]'
+                  ? 'font-bold'
+                  : forceDark
+                    ? 'border-transparent text-stone-400'
+                    : 'border-transparent text-[#8B7366]'
               }`}
+              style={selectedCategory === cat.id ? { borderColor: cafeAccent } : undefined}
             >
               {isEn ? cat.nameEn : cat.nameAr}
             </button>
           ))}
         </div>
 
-        <div className="divide-y divide-[#E6DDD0]">
+        <div className={cols > 1 ? `grid ${gridColsClass} gap-4` : forceDark ? 'divide-y divide-stone-800' : 'divide-y divide-[#E6DDD0]'}>
           {items.map((item) => (
             <motion.div
               key={item.id}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              className="py-4 flex items-center justify-between gap-4"
+              className={`py-4 flex items-center justify-between gap-4 ${
+                cols > 1
+                  ? `px-3 rounded-xl border ${
+                      forceDark ? 'border-stone-800 bg-stone-900/50' : 'border-[#E6DDD0] bg-white/60'
+                    }`
+                  : ''
+              }`}
             >
               <div className="flex items-center gap-4 min-w-0">
                 <img
                   src={item.imageUrl}
                   alt={isEn ? item.nameEn : item.nameAr}
                   referrerPolicy="no-referrer"
-                  className="w-16 h-16 rounded-full object-cover border border-[#E6DDD0] shrink-0"
+                  className={`w-16 h-16 rounded-full object-cover border shrink-0 ${
+                    forceDark ? 'border-stone-700' : 'border-[#E6DDD0]'
+                  }`}
                 />
                 <div className="min-w-0">
-                  <div className="text-sm font-bold">
+                  <div className="text-sm font-bold truncate">
                     {isEn ? item.nameEn : item.nameAr}
                   </div>
-                  <p className="text-xs text-[#7D6356] line-clamp-2 mt-0.5">
+                  <p className={`text-xs line-clamp-2 mt-0.5 ${forceDark ? 'text-stone-400' : 'text-[#7D6356]'}`}>
                     {isEn ? item.descriptionEn : item.descriptionAr}
                   </p>
                 </div>
@@ -631,7 +702,8 @@ export function MenuThemeLayouts({
                 <button
                   type="button"
                   onClick={() => onQuickAdd(item)}
-                  className="w-8 h-8 rounded-full bg-[#5C4033] text-[#FAF7F2] flex items-center justify-center hover:opacity-90"
+                  className="w-8 h-8 rounded-full text-white flex items-center justify-center hover:opacity-90"
+                  style={{ backgroundColor: cafeAccent }}
                 >
                   <Plus className="w-4 h-4" />
                 </button>
@@ -644,20 +716,24 @@ export function MenuThemeLayouts({
   }
 
   // ============================================================================
-  // THEME 8: MODERN BENTO BOX GRID (Asymmetric 2-Col Featured + Compact Tiles)
+  // THEME 8: MODERN BENTO BOX GRID (Asymmetric Featured + Dynamic Columns)
   // ============================================================================
   if (themeId === 'theme-8') {
+    const bentoAccent = restaurant.primaryColor || '#0F766E';
     return (
       <div className="space-y-5">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => onSelectCategory('all')}
-            className={`px-3.5 py-2 text-xs font-semibold rounded-xl ${
+            className={`px-3.5 py-2 text-xs font-semibold rounded-xl border ${
               selectedCategory === 'all'
-                ? 'bg-teal-700 text-white'
-                : 'bg-white text-slate-700 border border-slate-200'
+                ? 'text-white border-transparent'
+                : forceDark
+                  ? 'bg-slate-900 text-slate-200 border-slate-700'
+                  : 'bg-white text-slate-700 border-slate-200'
             }`}
+            style={selectedCategory === 'all' ? { backgroundColor: bentoAccent } : undefined}
           >
             {isEn ? 'All Bento' : 'كل الأصناف'}
           </button>
@@ -666,28 +742,33 @@ export function MenuThemeLayouts({
               key={c.id}
               type="button"
               onClick={() => onSelectCategory(c.id)}
-              className={`px-3.5 py-2 text-xs font-semibold rounded-xl ${
+              className={`px-3.5 py-2 text-xs font-semibold rounded-xl border ${
                 selectedCategory === c.id
-                  ? 'bg-teal-700 text-white'
-                  : 'bg-white text-slate-700 border border-slate-200'
+                  ? 'text-white border-transparent'
+                  : forceDark
+                    ? 'bg-slate-900 text-slate-200 border-slate-700'
+                    : 'bg-white text-slate-700 border-slate-200'
               }`}
+              style={selectedCategory === c.id ? { backgroundColor: bentoAccent } : undefined}
             >
               {isEn ? c.nameEn : c.nameAr}
             </button>
           ))}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className={`grid ${gridColsClass} gap-4`}>
           {items.map((item, idx) => {
-            const isHeroTile = idx === 0 || item.badge === 'best_seller';
+            const isHeroTile = cols >= 2 && (idx === 0 || item.badge === 'best_seller');
             return (
               <motion.div
                 key={item.id}
                 layout
                 whileHover={{ y: -3 }}
-                className={`rounded-2xl overflow-hidden bg-white text-slate-900 border border-slate-200 shadow-sm flex flex-col justify-between ${
-                  isHeroTile ? 'md:col-span-2' : ''
-                }`}
+                className={`rounded-2xl overflow-hidden border shadow-sm flex flex-col justify-between ${
+                  forceDark
+                    ? 'bg-slate-900 text-white border-slate-800'
+                    : 'bg-white text-slate-900 border-slate-200'
+                } ${isHeroTile ? 'md:col-span-2' : ''}`}
               >
                 <div className={`${isHeroTile ? 'h-60' : 'h-40'} overflow-hidden`}>
                   <img
@@ -702,14 +783,15 @@ export function MenuThemeLayouts({
                     <div className="text-sm font-bold">
                       {isEn ? item.nameEn : item.nameAr}
                     </div>
-                    <div className="text-xs text-slate-500 line-clamp-1">
+                    <div className="text-xs opacity-70 line-clamp-1">
                       {isEn ? item.descriptionEn : item.descriptionAr}
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => onQuickAdd(item)}
-                    className="px-3.5 py-2 rounded-xl bg-teal-700 text-white text-xs font-bold shrink-0 font-mono tabular-nums"
+                    className="px-3.5 py-2 rounded-xl text-white text-xs font-bold shrink-0 font-mono tabular-nums"
+                    style={{ backgroundColor: bentoAccent }}
                   >
                     + {item.basePrice} {restaurant.currency}
                   </button>
@@ -726,19 +808,35 @@ export function MenuThemeLayouts({
   // THEME 9: FAST-FOOD KIOSK EXPRESS (Side Category Rail + Instant +/- Steppers)
   // ============================================================================
   if (themeId === 'theme-9') {
+    const kioskAccent = restaurant.primaryColor || '#DC2626';
     return (
-      <div className="rounded-2xl overflow-hidden border border-slate-200 bg-white text-slate-900 shadow-md">
+      <div
+        className={`rounded-2xl overflow-hidden border shadow-md ${
+          forceDark
+            ? 'border-slate-800 bg-slate-900 text-white'
+            : 'border-slate-200 bg-white text-slate-900'
+        }`}
+      >
         <div className="grid grid-cols-12 min-h-[520px]">
           {/* Vertical Side Category Rail */}
-          <aside className="col-span-4 sm:col-span-3 border-e border-slate-200 bg-slate-50 p-2.5 space-y-2">
+          <aside
+            className={`col-span-4 sm:col-span-3 border-e p-2.5 space-y-2 ${
+              forceDark
+                ? 'border-slate-800 bg-slate-950'
+                : 'border-slate-200 bg-slate-50'
+            }`}
+          >
             <button
               type="button"
               onClick={() => onSelectCategory('all')}
               className={`w-full p-3 rounded-xl text-xs font-bold text-start transition-colors ${
                 selectedCategory === 'all'
-                  ? 'bg-red-600 text-white shadow'
-                  : 'bg-white text-slate-700 border border-slate-200'
+                  ? 'text-white shadow'
+                  : forceDark
+                    ? 'bg-slate-900 text-slate-300 border border-slate-800'
+                    : 'bg-white text-slate-700 border border-slate-200'
               }`}
+              style={selectedCategory === 'all' ? { backgroundColor: kioskAccent } : undefined}
             >
               {isEn ? 'All Items' : 'كل القائمة'}
             </button>
@@ -749,9 +847,12 @@ export function MenuThemeLayouts({
                 onClick={() => onSelectCategory(cat.id)}
                 className={`w-full p-3 rounded-xl text-xs font-bold text-start transition-colors ${
                   selectedCategory === cat.id
-                    ? 'bg-red-600 text-white shadow'
-                    : 'bg-white text-slate-700 border border-slate-200'
+                    ? 'text-white shadow'
+                    : forceDark
+                      ? 'bg-slate-900 text-slate-300 border border-slate-800'
+                      : 'bg-white text-slate-700 border border-slate-200'
                 }`}
+                style={selectedCategory === cat.id ? { backgroundColor: kioskAccent } : undefined}
               >
                 {isEn ? cat.nameEn : cat.nameAr}
               </button>
@@ -759,13 +860,17 @@ export function MenuThemeLayouts({
           </aside>
 
           {/* High-Speed Kiosk Grid */}
-          <div className="col-span-8 sm:col-span-9 p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 content-start">
+          <div className={`col-span-8 sm:col-span-9 p-4 grid ${gridColsClass} gap-3 content-start`}>
             {items.map((item) => {
               const qty = getQty(item.id);
               return (
                 <div
                   key={item.id}
-                  className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex flex-col justify-between gap-3"
+                  className={`p-3 rounded-xl border flex flex-col justify-between gap-3 ${
+                    forceDark
+                      ? 'border-slate-800 bg-slate-950'
+                      : 'border-slate-200 bg-slate-50'
+                  }`}
                 >
                   <div className="flex gap-3">
                     <img
@@ -778,7 +883,10 @@ export function MenuThemeLayouts({
                       <div className="text-xs font-bold truncate">
                         {isEn ? item.nameEn : item.nameAr}
                       </div>
-                      <div className="text-xs font-bold text-red-600 font-mono tabular-nums mt-1">
+                      <div
+                        className="text-xs font-bold font-mono tabular-nums mt-1"
+                        style={{ color: kioskAccent }}
+                      >
                         {item.basePrice} {restaurant.currency}
                       </div>
                     </div>
@@ -788,7 +896,9 @@ export function MenuThemeLayouts({
                     <button
                       type="button"
                       onClick={() => onOpenCustomize(item)}
-                      className="text-[11px] underline text-slate-600"
+                      className={`text-[11px] underline ${
+                        forceDark ? 'text-slate-400' : 'text-slate-600'
+                      }`}
                     >
                       {isEn ? 'Customize' : 'تخصيص'}
                     </button>
@@ -799,7 +909,11 @@ export function MenuThemeLayouts({
                           <button
                             type="button"
                             onClick={() => onQuickDecrement(item.id)}
-                            className="w-8 h-8 rounded-lg bg-slate-200 text-slate-900 flex items-center justify-center font-bold"
+                            className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold ${
+                              forceDark
+                                ? 'bg-slate-800 text-white'
+                                : 'bg-slate-200 text-slate-900'
+                            }`}
                           >
                             <Minus className="w-3.5 h-3.5" />
                           </button>
@@ -809,7 +923,8 @@ export function MenuThemeLayouts({
                       <button
                         type="button"
                         onClick={() => onQuickAdd(item)}
-                        className="w-8 h-8 rounded-lg bg-red-600 text-white flex items-center justify-center font-bold"
+                        className="w-8 h-8 rounded-lg text-white flex items-center justify-center font-bold"
+                        style={{ backgroundColor: kioskAccent }}
                       >
                         <Plus className="w-3.5 h-3.5" />
                       </button>
@@ -822,14 +937,15 @@ export function MenuThemeLayouts({
         </div>
 
         {/* Express Kiosk Bottom Checkout Bar */}
-        <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+        <div className="px-5 py-3.5 bg-slate-950 text-white flex items-center justify-between border-t border-white/10">
           <div className="text-xs font-mono tabular-nums">
             {cartCount} {isEn ? 'Items' : 'أصناف'} · {cartSubtotal.toFixed(2)} {restaurant.currency}
           </div>
           <button
             type="button"
             onClick={onOpenCart}
-            className="px-5 py-2 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700"
+            className="px-5 py-2 rounded-xl text-white text-xs font-bold hover:opacity-90"
+            style={{ backgroundColor: kioskAccent }}
           >
             {isEn ? 'Checkout Now' : 'إتمام الطلب الآن'}
           </button>
@@ -890,11 +1006,15 @@ export function MenuThemeLayouts({
           ))}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className={`grid ${gridColsClass} gap-4`}>
           {items.map((item) => (
             <div
               key={item.id}
-              className="p-3 rounded-2xl bg-white text-slate-900 border border-slate-200 shadow-sm flex items-center gap-3.5"
+              className={`p-3 rounded-2xl border shadow-sm flex items-center gap-3.5 ${
+                forceDark
+                  ? 'bg-slate-900 text-white border-slate-800'
+                  : 'bg-white text-slate-900 border-slate-200'
+              }`}
             >
               <img
                 src={item.imageUrl}
@@ -906,7 +1026,7 @@ export function MenuThemeLayouts({
                 <div className="text-sm font-bold truncate">
                   {isEn ? item.nameEn : item.nameAr}
                 </div>
-                <p className="text-xs text-slate-500 line-clamp-2">
+                <p className="text-xs opacity-70 line-clamp-2">
                   {isEn ? item.descriptionEn : item.descriptionAr}
                 </p>
                 <div className="pt-1 flex items-center justify-between">
@@ -916,7 +1036,8 @@ export function MenuThemeLayouts({
                   <button
                     type="button"
                     onClick={() => onQuickAdd(item)}
-                    className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold"
+                    className="px-3 py-1.5 rounded-lg text-white text-xs font-semibold"
+                    style={{ backgroundColor: restaurant.primaryColor || '#0F172A' }}
                   >
                     + {isEn ? 'Add' : 'أضف'}
                   </button>
@@ -940,7 +1061,8 @@ export function MenuThemeLayouts({
             <button
               type="button"
               onClick={onOpenCart}
-              className="flex items-center gap-1.5 font-bold text-amber-400"
+              className="flex items-center gap-1.5 font-bold"
+              style={{ color: restaurant.primaryColor || '#F59E0B' }}
             >
               <ShoppingBag className="w-4 h-4" />
               <span className="tabular-nums">
@@ -957,11 +1079,21 @@ export function MenuThemeLayouts({
   // THEME 5: LUXURY LOUNGE GOLD (Fine-Dining Tasting Crest + Gold Hairline Frames)
   // ============================================================================
   if (themeId === 'theme-5') {
+    const goldAccent = restaurant.primaryColor || '#D4AF37';
     return (
-      <div className="rounded-3xl bg-[#12151C] text-[#F5F2EB] border border-[#D4AF37]/40 p-6 sm:p-8 space-y-7 shadow-2xl">
+      <div
+        className={`rounded-3xl p-6 sm:p-8 space-y-7 shadow-2xl border ${
+          forceLight
+            ? 'bg-[#FCFBF7] text-[#1A1A1A] border-[#D4AF37]/50'
+            : 'bg-[#12151C] text-[#F5F2EB] border-[#D4AF37]/40'
+        }`}
+      >
         {/* Fine-Dining Crest Header */}
-        <div className="text-center space-y-2 pb-6 border-b border-[#D4AF37]/25">
-          <div className="inline-flex items-center gap-2 text-[#D4AF37] text-xs font-semibold tracking-widest uppercase">
+        <div className="text-center space-y-2 pb-6 border-b border-current/15">
+          <div
+            className="inline-flex items-center gap-2 text-xs font-semibold tracking-widest uppercase"
+            style={{ color: goldAccent }}
+          >
             <Crown className="w-4 h-4" />
             <span>{isEn ? 'Signature Fine Dining' : 'قائمة الضيافة الفاخرة'}</span>
           </div>
@@ -972,11 +1104,12 @@ export function MenuThemeLayouts({
             <button
               type="button"
               onClick={() => onSelectCategory('all')}
-              className={`px-4 py-1.5 text-xs border transition-colors ${
+              className="px-4 py-1.5 text-xs border transition-colors"
+              style={
                 selectedCategory === 'all'
-                  ? 'bg-[#D4AF37] text-[#12151C] border-[#D4AF37] font-bold'
-                  : 'border-[#D4AF37]/30 text-[#F5F2EB]/80 hover:border-[#D4AF37]'
-              }`}
+                  ? { backgroundColor: goldAccent, color: '#12151C', borderColor: goldAccent, fontWeight: 700 }
+                  : { borderColor: `${goldAccent}55` }
+              }
             >
               {isEn ? 'Tasting Menu' : 'كافة الأطباق'}
             </button>
@@ -985,11 +1118,12 @@ export function MenuThemeLayouts({
                 key={cat.id}
                 type="button"
                 onClick={() => onSelectCategory(cat.id)}
-                className={`px-4 py-1.5 text-xs border transition-colors ${
+                className="px-4 py-1.5 text-xs border transition-colors"
+                style={
                   selectedCategory === cat.id
-                    ? 'bg-[#D4AF37] text-[#12151C] border-[#D4AF37] font-bold'
-                    : 'border-[#D4AF37]/30 text-[#F5F2EB]/80 hover:border-[#D4AF37]'
-                }`}
+                    ? { backgroundColor: goldAccent, color: '#12151C', borderColor: goldAccent, fontWeight: 700 }
+                    : { borderColor: `${goldAccent}55` }
+                }
               >
                 {isEn ? cat.nameEn : cat.nameAr}
               </button>
@@ -998,15 +1132,21 @@ export function MenuThemeLayouts({
         </div>
 
         {/* Fine-Dining Split Framed Tasting Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div className={`grid ${gridColsClass} gap-5`}>
           {items.map((item) => (
             <motion.div
               key={item.id}
               layout
               whileHover={{ y: -3 }}
-              className="rounded-xl bg-[#181C25] border border-[#D4AF37]/30 p-3.5 flex gap-4 items-center"
+              className={`rounded-xl border p-3.5 flex gap-4 items-center ${
+                forceLight ? 'bg-white' : 'bg-[#181C25]'
+              }`}
+              style={{ borderColor: `${goldAccent}4D` }}
             >
-              <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-lg overflow-hidden border border-[#D4AF37]/40 shrink-0">
+              <div
+                className="w-24 h-24 sm:w-28 sm:h-28 rounded-lg overflow-hidden border shrink-0"
+                style={{ borderColor: `${goldAccent}66` }}
+              >
                 <img
                   src={item.imageUrl}
                   alt={isEn ? item.nameEn : item.nameAr}
@@ -1016,32 +1156,34 @@ export function MenuThemeLayouts({
               </div>
               <div className="flex-1 min-w-0 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] text-[#D4AF37] flex items-center gap-1">
+                  <span className="text-[10px] flex items-center gap-1" style={{ color: goldAccent }}>
                     <Award className="w-3 h-3" />
                     <span>{item.calories ? `${item.calories} kcal` : isEn ? 'Chef Choice' : 'اختيار الشيف'}</span>
                   </span>
-                  <span className="text-sm font-bold font-mono tabular-nums text-[#D4AF37]">
+                  <span className="text-sm font-bold font-mono tabular-nums" style={{ color: goldAccent }}>
                     {item.basePrice} {restaurant.currency}
                   </span>
                 </div>
                 <h3 className="text-sm font-bold truncate">
                   {isEn ? item.nameEn : item.nameAr}
                 </h3>
-                <p className="text-[11px] text-[#F5F2EB]/70 line-clamp-2">
+                <p className="text-[11px] opacity-70 line-clamp-2">
                   {isEn ? item.descriptionEn : item.descriptionAr}
                 </p>
                 <div className="pt-1 flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => onQuickAdd(item)}
-                    className="px-3 py-1 bg-[#D4AF37] text-[#12151C] text-[11px] font-bold rounded hover:opacity-90"
+                    className="px-3 py-1 text-[#12151C] text-[11px] font-bold rounded hover:opacity-90"
+                    style={{ backgroundColor: goldAccent }}
                   >
                     + {isEn ? 'Select Course' : 'إضافة للطلب'}
                   </button>
                   <button
                     type="button"
                     onClick={() => onOpenCustomize(item)}
-                    className="text-[11px] text-[#D4AF37] underline"
+                    className="text-[11px] underline"
+                    style={{ color: goldAccent }}
                   >
                     {isEn ? 'Preferences' : 'تخصيص'}
                   </button>
@@ -1059,19 +1201,29 @@ export function MenuThemeLayouts({
   // ============================================================================
   if (themeId === 'theme-4') {
     const spotlightItems = items.slice(0, 3);
+    const flameAccent = restaurant.primaryColor || '#F59E0B';
     return (
-      <div className="rounded-3xl bg-[#0F0F0F] text-white border border-zinc-800 p-5 sm:p-6 space-y-6 shadow-2xl">
+      <div
+        className={`rounded-3xl border p-5 sm:p-6 space-y-6 shadow-2xl ${
+          forceLight
+            ? 'bg-zinc-50 text-zinc-950 border-zinc-200'
+            : 'bg-[#0F0F0F] text-white border-zinc-800'
+        }`}
+      >
         {/* Top Grillhouse Search & Flame Tabs */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-zinc-800">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-current/15">
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
             <button
               type="button"
               onClick={() => onSelectCategory('all')}
               className={`px-3.5 py-2 rounded-full text-xs font-bold shrink-0 flex items-center gap-1.5 ${
                 selectedCategory === 'all'
-                  ? 'bg-amber-500 text-zinc-950'
-                  : 'bg-zinc-900 text-zinc-300 border border-zinc-800'
+                  ? 'text-zinc-950'
+                  : forceLight
+                    ? 'bg-white text-zinc-700 border border-zinc-200'
+                    : 'bg-zinc-900 text-zinc-300 border border-zinc-800'
               }`}
+              style={selectedCategory === 'all' ? { backgroundColor: flameAccent } : undefined}
             >
               <Flame className="w-3.5 h-3.5" />
               <span>{isEn ? 'Hot & Popular' : 'الأكثر طلباً'}</span>
@@ -1083,9 +1235,12 @@ export function MenuThemeLayouts({
                 onClick={() => onSelectCategory(cat.id)}
                 className={`px-3.5 py-2 rounded-full text-xs font-bold shrink-0 ${
                   selectedCategory === cat.id
-                    ? 'bg-amber-500 text-zinc-950'
-                    : 'bg-zinc-900 text-zinc-300 border border-zinc-800'
+                    ? 'text-zinc-950'
+                    : forceLight
+                      ? 'bg-white text-zinc-700 border border-zinc-200'
+                      : 'bg-zinc-900 text-zinc-300 border border-zinc-800'
                 }`}
+                style={selectedCategory === cat.id ? { backgroundColor: flameAccent } : undefined}
               >
                 {isEn ? cat.nameEn : cat.nameAr}
               </button>
@@ -1099,7 +1254,11 @@ export function MenuThemeLayouts({
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder={isEn ? 'Find burger or grill...' : 'ابحث عن وجبة...'}
-              className="ps-8 pe-3 py-2 text-xs rounded-full bg-zinc-900 border border-zinc-800 text-white w-full sm:w-52"
+              className={`ps-8 pe-3 py-2 text-xs rounded-full border w-full sm:w-52 ${
+                forceLight
+                  ? 'bg-white border-zinc-300 text-zinc-900'
+                  : 'bg-zinc-900 border-zinc-800 text-white'
+              }`}
             />
           </div>
         </div>
@@ -1107,7 +1266,7 @@ export function MenuThemeLayouts({
         {/* Horizontal Flame Spotlight Strip */}
         {spotlightItems.length > 0 && (
           <div className="space-y-2.5">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-amber-400">
+            <div className="flex items-center gap-1.5 text-xs font-bold" style={{ color: flameAccent }}>
               <Sparkles className="w-3.5 h-3.5" />
               <span>{isEn ? 'Grillmaster Picks' : 'مختارات الشواية'}</span>
             </div>
@@ -1116,7 +1275,8 @@ export function MenuThemeLayouts({
                 <motion.div
                   key={`spot-${it.id}`}
                   whileHover={{ scale: 1.02 }}
-                  className="relative h-36 rounded-2xl overflow-hidden border border-amber-500/30"
+                  className="relative h-36 rounded-2xl overflow-hidden border"
+                  style={{ borderColor: `${flameAccent}4D` }}
                 >
                   <img
                     src={it.imageUrl}
@@ -1125,19 +1285,20 @@ export function MenuThemeLayouts({
                     className="absolute inset-0 w-full h-full object-cover"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
-                  <div className="absolute bottom-2.5 inset-x-3 flex items-end justify-between gap-2">
+                  <div className="absolute bottom-2.5 inset-x-3 flex items-end justify-between gap-2 text-white">
                     <div className="min-w-0">
                       <div className="text-xs font-bold truncate">
                         {isEn ? it.nameEn : it.nameAr}
                       </div>
-                      <div className="text-xs font-mono text-amber-400 font-bold">
+                      <div className="text-xs font-mono font-bold" style={{ color: flameAccent }}>
                         {it.basePrice} {restaurant.currency}
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => onQuickAdd(it)}
-                      className="w-8 h-8 rounded-full bg-amber-500 text-zinc-950 flex items-center justify-center shrink-0 font-bold"
+                      className="w-8 h-8 rounded-full text-zinc-950 flex items-center justify-center shrink-0 font-bold"
+                      style={{ backgroundColor: flameAccent }}
                     >
                       <Plus className="w-4 h-4" />
                     </button>
@@ -1149,11 +1310,15 @@ export function MenuThemeLayouts({
         )}
 
         {/* Bold Obsidian Compact Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div className={`grid ${gridColsClass} gap-3.5`}>
           {items.map((item) => (
             <div
               key={item.id}
-              className="p-3 rounded-2xl bg-[#1A1A1A] border border-zinc-800 flex items-center gap-3.5"
+              className={`p-3 rounded-2xl border flex items-center gap-3.5 ${
+                forceLight
+                  ? 'bg-white border-zinc-200'
+                  : 'bg-[#1A1A1A] border-zinc-800'
+              }`}
             >
               <img
                 src={item.imageUrl}
@@ -1166,27 +1331,30 @@ export function MenuThemeLayouts({
                   <h3 className="text-sm font-bold truncate">
                     {isEn ? item.nameEn : item.nameAr}
                   </h3>
-                  {item.isSpicy && <Flame className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
+                  {item.isSpicy && <Flame className="w-3.5 h-3.5 shrink-0" style={{ color: flameAccent }} />}
                 </div>
-                <p className="text-[11px] text-zinc-400 line-clamp-1">
+                <p className="text-[11px] opacity-70 line-clamp-1">
                   {isEn ? item.descriptionEn : item.descriptionAr}
                 </p>
                 <div className="pt-1 flex items-center justify-between">
-                  <span className="text-sm font-bold text-amber-400 font-mono tabular-nums">
+                  <span className="text-sm font-bold font-mono tabular-nums" style={{ color: flameAccent }}>
                     {item.basePrice} {restaurant.currency}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => onOpenCustomize(item)}
-                      className="px-2 py-1 text-[10px] rounded bg-zinc-800 text-zinc-200"
+                      className={`px-2 py-1 text-[10px] rounded ${
+                        forceLight ? 'bg-zinc-200 text-zinc-800' : 'bg-zinc-800 text-zinc-200'
+                      }`}
                     >
                       {isEn ? 'Custom' : 'إضافات'}
                     </button>
                     <button
                       type="button"
                       onClick={() => onQuickAdd(item)}
-                      className="px-3 py-1 text-xs font-bold rounded-lg bg-amber-500 text-zinc-950"
+                      className="px-3 py-1 text-xs font-bold rounded-lg text-zinc-950"
+                      style={{ backgroundColor: flameAccent }}
                     >
                       + {isEn ? 'Add' : 'أضف'}
                     </button>
@@ -1210,7 +1378,13 @@ export function MenuThemeLayouts({
       : categories.filter((c) => c.id === selectedCategory);
 
   return (
-    <div className="rounded-3xl overflow-hidden border border-slate-200 bg-white text-slate-900 shadow-lg">
+    <div
+      className={`rounded-3xl overflow-hidden border shadow-lg ${
+        forceDark
+          ? 'border-slate-800 bg-slate-900 text-slate-100'
+          : 'border-slate-200 bg-white text-slate-900'
+      }`}
+    >
       {/* Classic Royal Navy Top Ribbon */}
       <div
         className="px-6 py-5 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -1287,11 +1461,15 @@ export function MenuThemeLayouts({
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              <div className={`grid ${gridColsClass} gap-3.5`}>
                 {sectionItems.map((item) => (
                   <div
                     key={item.id}
-                    className="p-3 rounded-xl border border-slate-200 hover:border-slate-400 transition-colors flex items-center gap-3.5"
+                    className={`p-3 rounded-xl border transition-colors flex items-center gap-3.5 ${
+                      forceDark
+                        ? 'border-slate-800 hover:border-slate-600'
+                        : 'border-slate-200 hover:border-slate-400'
+                    }`}
                   >
                     <img
                       src={item.imageUrl}

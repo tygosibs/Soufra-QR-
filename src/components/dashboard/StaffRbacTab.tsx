@@ -52,8 +52,10 @@ export function StaffRbacTab() {
   // IMPORTANT: Owner can enable or revoke ANY permission even on General Manager! Only Owner itself stays locked.
   const isOwnerLocked = selectedMember?.role === 'owner';
 
+  const portalIdentifier = activeRestaurant.facilityCode || activeRestaurant.slug;
+
   const buildStaffPortalUrl = (member: StaffMember) =>
-    `${window.location.origin}/?portal=${encodeURIComponent(activeRestaurant.slug)}&user=${encodeURIComponent(member.username)}`;
+    `${window.location.origin}/?portal=${encodeURIComponent(portalIdentifier)}&user=${encodeURIComponent(member.username)}`;
 
   const buildStaffWaUrl = (member: StaffMember) =>
     buildWhatsAppShareUrl(
@@ -70,8 +72,10 @@ export function StaffRbacTab() {
 
   const handleCopyInvite = async (member: StaffMember) => {
     const url = buildStaffPortalUrl(member);
+    const pfx = activeRestaurant.facilityPrefix || 'RE';
+    const ser = activeRestaurant.facilitySerial || 1001;
     await navigator.clipboard.writeText(
-      `${isEn ? 'Restaurant Staff Portal' : 'رابط دخول موظف مطعم'} (${isEn ? activeRestaurant.nameEn : activeRestaurant.nameAr})\nURL: ${url}\n${isEn ? 'Username' : 'اسم المستخدم'}: ${member.username}\n${isEn ? 'Temporary Password' : 'كلمة المرور المؤقتة'}: ${member.tempPassword || '123456'}`,
+      `${isEn ? 'Staff Portal' : 'دخول الموظفين'} (${isEn ? activeRestaurant.nameEn : activeRestaurant.nameAr})\n${isEn ? 'Facility Code' : 'كود المنشأة'}: ${pfx}-${ser} (${isEn ? 'Type' : 'النوع'}: ${pfx} | ${isEn ? 'Serial' : 'التسلسلي'}: ${ser})\nURL: ${url}\n${isEn ? 'Username' : 'اسم المستخدم'}: ${member.username}\n${isEn ? 'Temporary Password' : 'كلمة المرور المؤقتة'}: ${member.tempPassword || '123456'}`,
     );
     setCopiedId(member.id);
     setTimeout(() => setCopiedId(''), 2000);
@@ -471,6 +475,9 @@ export function StaffRbacTab() {
 
             <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11px] font-mono space-y-1" dir="ltr">
               <div className="truncate text-slate-500">{buildStaffPortalUrl(qrMember)}</div>
+              <div className="text-amber-600 dark:text-amber-400 font-bold">
+                Facility Code: {activeRestaurant.facilityPrefix || 'RE'} - {activeRestaurant.facilitySerial || 1001}
+              </div>
               <div className="text-slate-900 dark:text-white">
                 Username: <strong>{qrMember.username}</strong> · Temp Pass:{' '}
                 <strong>{qrMember.tempPassword || '123456'}</strong>

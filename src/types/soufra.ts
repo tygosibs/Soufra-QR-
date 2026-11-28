@@ -275,11 +275,41 @@ export interface ServiceCall {
   createdAt: string;
 }
 
+export type FacilityType = 'restaurant' | 'cafe' | 'restaurant_cafe';
+export type FacilityPrefix = 'RE' | 'CO' | 'RC';
+
+export interface WorkShiftConfig {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  startTime: string;
+  endTime: string;
+}
+
+export interface RestaurantBranch {
+  id: string;
+  restaurantId: string;
+  nameAr: string;
+  nameEn: string;
+  phone: string;
+  address: string;
+  isMain: boolean;
+  isActive: boolean;
+  shifts?: WorkShiftConfig[];
+}
+
 export interface Restaurant {
   id: string;
   ownerId: string;
   ownerEmail: string;
   slug: string;
+  facilityType: FacilityType;
+  facilityPrefix: FacilityPrefix;
+  facilitySerial: number;
+  facilityCode: string;
+  branches: RestaurantBranch[];
+  activeBranchId?: string;
+  defaultShifts?: WorkShiftConfig[];
   nameAr: string;
   nameEn: string;
   taglineAr: string;

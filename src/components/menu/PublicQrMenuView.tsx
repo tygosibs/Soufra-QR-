@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ShoppingBag, Bell, CheckCircle2, Send, X, ExternalLink } from 'lucide-react';
+import { ShoppingBag, Bell, CheckCircle2, Send, X, ExternalLink, Sun, Moon, MapPin } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { INITIAL_CATEGORIES, INITIAL_MENU_ITEMS } from '../../data/seedStore';
 import { MENU_THEMES } from '../../data/themes';
@@ -19,12 +19,14 @@ export function PublicQrMenuView({
   const {
     lang,
     isRtl,
+    platformConfig,
     activeRestaurant,
     categories: tenantCategories,
     menuItems: tenantMenuItems,
     submitOrder,
     createServiceCall,
     updateThemeSettings,
+    setActiveBranchId,
   } = useApp();
   const isEn = lang === 'en';
 
@@ -58,6 +60,28 @@ export function PublicQrMenuView({
 
   const activeThemeMeta =
     MENU_THEMES.find((t) => t.id === activeRestaurant.activeTheme) || MENU_THEMES[0];
+
+  const availableThemes = useMemo(() => {
+    const ordered = platformConfig.themeOrder
+      .map((id) => MENU_THEMES.find((t) => t.id === id))
+      .filter(
+        (t): t is NonNullable<typeof t> =>
+          Boolean(t && !platformConfig.disabledThemes.includes(t.id)),
+      );
+    return ordered.length > 0 ? ordered : MENU_THEMES;
+  }, [platformConfig.themeOrder, platformConfig.disabledThemes]);
+
+  const isDarkView =
+    activeRestaurant.colorMode === 'dark'
+      ? true
+      : activeRestaurant.colorMode === 'light'
+        ? false
+        : activeThemeMeta.isDark;
+
+  const accentColor = activeRestaurant.primaryColor || activeThemeMeta.recommendedColor;
+  const activeBranch =
+    activeRestaurant.branches?.find((b) => b.id === activeRestaurant.activeBranchId) ||
+    activeRestaurant.branches?.[0];
 
   const availableItems = useMemo(
     () => menuItems.filter((item) => item.isAvailable),
@@ -195,8 +219,14 @@ export function PublicQrMenuView({
     <div
       className="min-h-screen transition-colors pb-16"
       style={{
-        backgroundColor: activeThemeMeta.bgPreview,
-        color: activeThemeMeta.isDark ? '#F8FAFC' : '#0F172A',
+        backgroundColor: isDarkView
+          ? activeThemeMeta.isDark
+            ? activeThemeMeta.bgPreview
+            : '#0B1120'
+          : activeThemeMeta.isDark
+            ? '#F8FAFC'
+            : activeThemeMeta.bgPreview,
+        color: isDarkView ? '#F8FAFC' : '#0F172A',
       }}
     >
       <div className="max-w-5xl mx-auto px-4 pt-6 space-y-5">
@@ -204,8 +234,14 @@ export function PublicQrMenuView({
         <div
           className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl border border-black/10 dark:border-white/10 shadow-sm"
           style={{
-            backgroundColor: activeThemeMeta.cardPreview,
-            color: activeThemeMeta.isDark ? '#F8FAFC' : '#0F172A',
+            backgroundColor: isDarkView
+              ? activeThemeMeta.isDark
+                ? activeThemeMeta.cardPreview
+                : '#0F172A'
+              : activeThemeMeta.isDark
+                ? '#FFFFFF'
+                : activeThemeMeta.cardPreview,
+            color: isDarkView ? '#F8FAFC' : '#0F172A',
           }}
         >
           <div className="flex items-center gap-3.5">
@@ -215,20 +251,52 @@ export function PublicQrMenuView({
               className="w-14 h-14 rounded-xl object-cover shrink-0"
             />
             <div>
-              <div className="text-xs opacity-75">
-                {isEn ? activeThemeMeta.nameEn : activeThemeMeta.nameAr} ·{' '}
-                {isEn ? `Table ${tableNumber}` : `طاولة ${tableNumber}`}
+              <div className="flex flex-wrap items-center gap-2 text-xs opacity-80">
+                {activeRestaurant.facilityCode && (
+                  <span
+                    className="px-2 py-0.5 rounded font-mono font-bold text-[10px] text-white"
+                    style={{ backgroundColor: accentColor }}
+                    dir="ltr"
+                  >
+                    {activeRestaurant.facilityCode}
+                  </span>
+                )}
+                <span>{isEn ? activeThemeMeta.nameEn : activeThemeMeta.nameAr}</span>
+                <span>· {isEn ? `Table ${tableNumber}` : `طاولة ${tableNumber}`}</span>
               </div>
               <h1 className="text-xl font-bold">
                 {isEn ? activeRestaurant.nameEn : activeRestaurant.nameAr}
               </h1>
-              <p className="text-xs opacity-80">
-                {isEn ? activeRestaurant.taglineEn : activeRestaurant.taglineAr}
-              </p>
+              <div className="flex flex-wrap items-center gap-2 text-xs opacity-80">
+                <span>{isEn ? activeRestaurant.taglineEn : activeRestaurant.taglineAr}</span>
+                {activeBranch && (
+                  <span className="inline-flex items-center gap-1 opacity-90">
+                    <MapPin className="w-3 h-3" />
+                    {isEn ? activeBranch.nameEn : activeBranch.nameAr}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {activeRestaurant.branches && activeRestaurant.branches.length > 1 && (
+              <select
+                value={activeBranch?.id || ''}
+                onChange={(e) => setActiveBranchId(e.target.value)}
+                aria-label="Branch selector"
+                className="px-2.5 py-2 text-xs rounded-lg border border-slate-300/40 bg-black/5 dark:bg-white/10 font-medium"
+              >
+                {activeRestaurant.branches
+                  .filter((b) => b.isActive)
+                  .map((b) => (
+                    <option key={b.id} value={b.id} className="text-slate-900">
+                      {isEn ? b.nameEn : b.nameAr}
+                    </option>
+                  ))}
+              </select>
+            )}
+
             <select
               value={activeRestaurant.activeTheme}
               onChange={(e) => {
@@ -244,12 +312,51 @@ export function PublicQrMenuView({
               aria-label="Theme preview switcher"
               className="px-3 py-2 text-xs rounded-lg border border-slate-300/40 bg-black/5 dark:bg-white/10 font-medium"
             >
-              {MENU_THEMES.map((t) => (
+              {availableThemes.map((t) => (
                 <option key={t.id} value={t.id} className="text-slate-900">
                   #{t.number} · {isEn ? t.nameEn : t.nameAr}
                 </option>
               ))}
             </select>
+
+            <button
+              type="button"
+              onClick={() =>
+                updateThemeSettings(
+                  activeRestaurant.activeTheme,
+                  accentColor,
+                  isDarkView ? 'light' : 'dark',
+                  activeRestaurant.menuColumns,
+                )
+              }
+              title={isEn ? 'Toggle Light / Dark Menu Mode' : 'تبديل الوضع الفاتح / الداكن للمنيو'}
+              className="p-2 rounded-lg border border-slate-300/40 hover:opacity-80"
+            >
+              {isDarkView ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+
+            <div className="hidden sm:flex items-center rounded-lg border border-slate-300/40 overflow-hidden text-[11px] font-mono">
+              {([1, 2, 3] as const).map((cols) => (
+                <button
+                  key={cols}
+                  type="button"
+                  onClick={() =>
+                    updateThemeSettings(
+                      activeRestaurant.activeTheme,
+                      accentColor,
+                      activeRestaurant.colorMode,
+                      cols,
+                    )
+                  }
+                  className={`px-2 py-1.5 font-bold ${
+                    activeRestaurant.menuColumns === cols ? 'text-white' : 'opacity-70 hover:opacity-100'
+                  }`}
+                  style={activeRestaurant.menuColumns === cols ? { backgroundColor: accentColor } : undefined}
+                >
+                  {cols}
+                </button>
+              ))}
+            </div>
 
             <button
               type="button"
@@ -263,8 +370,8 @@ export function PublicQrMenuView({
             <button
               type="button"
               onClick={() => setCartOpen(true)}
-              className="px-4 py-2 text-xs font-semibold rounded-lg text-slate-950 flex items-center gap-2"
-              style={{ backgroundColor: activeThemeMeta.recommendedColor }}
+              className="px-4 py-2 text-xs font-semibold rounded-lg text-white flex items-center gap-2 shadow-sm"
+              style={{ backgroundColor: accentColor }}
             >
               <ShoppingBag className="w-4 h-4" />
               <span className="tabular-nums">

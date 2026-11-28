@@ -15,13 +15,19 @@ import {
   ArrowLeft,
   Eye,
   EyeOff,
+  MapPin,
+  Search,
   Copy,
   Check,
 } from 'lucide-react';
-import { useApp } from '../contexts/AppContext';
+import { createDefaultWorkShifts, useApp } from '../contexts/AppContext';
 import { MENU_THEMES } from '../data/themes';
-import { isSuperAdminEmail } from '../lib/supabaseClient';
-import { BuiltinThemeId } from '../types/soufra';
+import {
+  isPermissionDeniedError,
+  isSuperAdminEmail,
+  SUPABASE_QUICK_GRANT_SQL,
+} from '../lib/supabaseClient';
+import { BuiltinThemeId, FacilityPrefix, FacilityType } from '../types/soufra';
 
 interface GoogleCredentialResponse {
   credential?: string;
@@ -144,6 +150,7 @@ export function AuthModal({
     signInWithGoogleIdToken,
     signOutSupabase,
     registerNewRestaurantOwner,
+    verifyFacilityByCode,
     loginStaffWithUsername,
     changeStaffPassword,
     setRoleMode,
@@ -175,19 +182,34 @@ export function AuthModal({
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  // Step 2: Restaurant Details (shown after account creation/login)
+  // Step 2: Establishment & Main Branch Details (1 account = 1 establishment + unlimited branches)
+  const [facilityType, setFacilityType] = useState<FacilityType>('restaurant');
   const [restNameAr, setRestNameAr] = useState('');
   const [restNameEn, setRestNameEn] = useState('');
   const [restSlug, setRestSlug] = useState('');
   const [restWhatsapp, setRestWhatsapp] = useState('');
+  const [mainBranchNameAr, setMainBranchNameAr] = useState('الفرع الرئيسي');
+  const [mainBranchAddress, setMainBranchAddress] = useState('');
+  const [shiftCount, setShiftCount] = useState<1 | 2 | 3>(3);
   const [restTheme, setRestTheme] = useState<BuiltinThemeId>('theme-5');
 
-  // Staff Portal Login
-  const [portalSlug, setPortalSlug] = useState(initialPortalSlug || activeRestaurant.slug);
+  // Staff Portal Login (2 ways: QR/Invite URL OR Prefix + Serial Verify -> Name/Logo -> Username & Password)
+  const [portalSlug, setPortalSlug] = useState(initialPortalSlug || '');
+  const [staffPrefix, setStaffPrefix] = useState<FacilityPrefix>('RE');
+  const [staffSerialInput, setStaffSerialInput] = useState('');
+  const [verifyingFacility, setVerifyingFacility] = useState(false);
+  const [verifiedFacility, setVerifiedFacility] = useState<{
+    slug: string;
+    facilityCode: string;
+    nameAr: string;
+    nameEn: string;
+    logoUrl: string;
+  } | null>(null);
   const [staffUsername, setStaffUsername] = useState(initialPortalUsername || '');
   const [staffPassword, setStaffPassword] = useState('');
   const [showStaffPassword, setShowStaffPassword] = useState(false);
   const [pendingStaffId, setPendingStaffId] = useState<string | null>(null);
+  const [pendingStaffOldPass, setPendingStaffOldPass] = useState<string>('');
   const [pendingStaffScreens, setPendingStaffScreens] = useState<string[]>([]);
   const [pendingStaffStations, setPendingStaffStations] = useState<string[]>([]);
   const [newPassword, setNewPassword] = useState('');
@@ -199,45 +221,114 @@ export function AuthModal({
   const [googleAuthUrl, setGoogleAuthUrl] = useState('');
   const [googleClientId, setGoogleClientId] = useState<string | null>(null);
   const [gsiReady, setGsiReady] = useState(false);
-  const [originCopied, setOriginCopied] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [copiedGrantSql, setCopiedGrantSql] = useState(false);
 
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
   const accountModeRef = useRef(accountMode);
   const wantsRestaurantRef = useRef(wantsRestaurantAfterAuth);
   const userHasOwnedRestaurantRef = useRef(false);
+  const wasOpenRef = useRef(false);
+  const prevInitialTabRef = useRef(initialTab);
+  const gsiCallbackRef = useRef<(cred: string | undefined, rawNonce: string) => Promise<void>>(async () => {});
 
   accountModeRef.current = accountMode;
   wantsRestaurantRef.current = wantsRestaurantAfterAuth;
 
   const inIframe = typeof window !== 'undefined' && window.self !== window.top;
-  const currentOrigin = typeof window !== 'undefined' ? window.location.origin : '';
   const ownerSessionActive = Boolean(isAuthenticated && authEmail && !activeStaffUser);
-  const userHasOwnedRestaurant = Boolean(
-    authUserId && restaurants.some((r) => r.ownerId === authUserId),
-  );
+  const ownedRestaurant = authUserId
+    ? restaurants.find((r) => r.ownerId === authUserId) || null
+    : null;
+  const userHasOwnedRestaurant = Boolean(ownedRestaurant);
   userHasOwnedRestaurantRef.current = userHasOwnedRestaurant;
 
   useEffect(() => {
-    if (!open) return;
-    setError(authError || '');
-    setNotice('');
-    if (initialTab === 'staff_portal') {
-      setPortalTab('staff_portal');
-    } else {
-      setPortalTab('owner');
-      const wantsCreate = initialTab === 'register_restaurant';
-      setWantsRestaurantAfterAuth(wantsCreate);
-      setAccountMode(wantsCreate ? 'signup' : 'signin');
-      if (ownerSessionActive) {
-        setOwnerStep(wantsCreate || (!isSuperAdmin && !userHasOwnedRestaurant) ? 'restaurant' : 'ready');
+    if (!open) {
+      wasOpenRef.current = false;
+      return;
+    }
+    const justOpened = !wasOpenRef.current;
+    const tabChanged = prevInitialTabRef.current !== initialTab;
+    wasOpenRef.current = true;
+    prevInitialTabRef.current = initialTab;
+
+    if (justOpened || tabChanged) {
+      setError(authError || '');
+      setNotice('');
+      if (initialTab === 'staff_portal') {
+        setPortalTab('staff_portal');
       } else {
-        setOwnerStep('account');
+        setPortalTab('owner');
+        const wantsCreate = initialTab === 'register_restaurant';
+        setWantsRestaurantAfterAuth(wantsCreate);
+        setAccountMode(wantsCreate ? 'signup' : 'signin');
+        if (ownerSessionActive) {
+          setOwnerStep(
+            !isSuperAdmin && !userHasOwnedRestaurant
+              ? 'restaurant'
+              : wantsCreate && isSuperAdmin
+                ? 'restaurant'
+                : 'ready',
+          );
+        } else {
+          setOwnerStep('account');
+        }
+      }
+    } else if (authError) {
+      setError(authError);
+    }
+
+    if (initialPortalSlug && (justOpened || tabChanged)) {
+      setPortalSlug(initialPortalSlug);
+      const upper = initialPortalSlug.trim().toUpperCase();
+      const matchCode = upper.match(/^(RE|CO|RC)-(\d+)$/);
+      const localMatch = restaurants.find(
+        (r) =>
+          r.slug.toLowerCase() === initialPortalSlug.toLowerCase() ||
+          (r.facilityCode && r.facilityCode.toUpperCase() === upper),
+      );
+      if (localMatch) {
+        setVerifiedFacility({
+          slug: localMatch.slug,
+          facilityCode: localMatch.facilityCode || localMatch.slug,
+          nameAr: localMatch.nameAr,
+          nameEn: localMatch.nameEn,
+          logoUrl: localMatch.logoUrl,
+        });
+        if (localMatch.facilityPrefix) setStaffPrefix(localMatch.facilityPrefix);
+        if (localMatch.facilitySerial) setStaffSerialInput(String(localMatch.facilitySerial));
+      } else if (matchCode) {
+        const pfx = matchCode[1] as FacilityPrefix;
+        const ser = Number(matchCode[2]);
+        setStaffPrefix(pfx);
+        setStaffSerialInput(matchCode[2]);
+        void verifyFacilityByCode(pfx, ser).then((res) => {
+          if (res.ok && res.previewInfo) {
+            setVerifiedFacility({
+              slug: res.previewInfo.slug,
+              facilityCode: res.previewInfo.facilityCode,
+              nameAr: res.previewInfo.nameAr,
+              nameEn: res.previewInfo.nameEn,
+              logoUrl: res.previewInfo.logoUrl,
+            });
+          }
+        });
       }
     }
-    if (initialPortalSlug) setPortalSlug(initialPortalSlug);
-    if (initialPortalUsername) setStaffUsername(initialPortalUsername);
-  }, [open, initialTab, initialPortalSlug, initialPortalUsername, authError]);
+    if (initialPortalUsername && (justOpened || tabChanged)) setStaffUsername(initialPortalUsername);
+  }, [
+    open,
+    initialTab,
+    initialPortalSlug,
+    initialPortalUsername,
+    authError,
+    ownerSessionActive,
+    isSuperAdmin,
+    userHasOwnedRestaurant,
+    restaurants,
+    verifyFacilityByCode,
+  ]);
 
   // Fetch public Google OAuth Client ID + OAuth URL when owner sign-in view is open
   useEffect(() => {
@@ -315,6 +406,8 @@ export function AuthModal({
     ],
   );
 
+  gsiCallbackRef.current = handleGoogleGsiCredential;
+
   // Initialize & render in-frame Google Identity Services button (popup -> ID token -> Supabase fetch, zero redirect 403)
   useEffect(() => {
     if (!open || portalTab !== 'owner' || ownerSessionActive || !supabaseReady || !googleClientId) {
@@ -330,34 +423,38 @@ export function AuthModal({
       const gsi = window.google?.accounts?.id;
       if (!container || !gsi) return false;
 
-      const { rawNonce, hashedNonce } = await createOAuthNonce();
-      if (cancelled || !googleBtnRef.current) return true;
+      try {
+        const { rawNonce, hashedNonce } = await createOAuthNonce();
+        if (cancelled || !googleBtnRef.current) return true;
 
-      googleBtnRef.current.innerHTML = '';
-      gsi.initialize({
-        client_id: googleClientId,
-        ux_mode: 'popup',
-        use_fedcm_for_button: false,
-        nonce: hashedNonce,
-        context: accountMode === 'signup' ? 'signup' : 'signin',
-        callback: (response) => {
-          void handleGoogleGsiCredential(response?.credential, rawNonce);
-        },
-      });
+        googleBtnRef.current.innerHTML = '';
+        gsi.initialize({
+          client_id: googleClientId,
+          ux_mode: 'popup',
+          use_fedcm_for_button: false,
+          nonce: hashedNonce,
+          context: accountMode === 'signup' ? 'signup' : 'signin',
+          callback: (response) => {
+            void gsiCallbackRef.current(response?.credential, rawNonce);
+          },
+        });
 
-      const targetWidth = Math.min(Math.max(googleBtnRef.current.clientWidth || 360, 260), 420);
-      gsi.renderButton(googleBtnRef.current, {
-        theme: 'outline',
-        size: 'large',
-        width: targetWidth,
-        shape: 'rectangular',
-        text: accountMode === 'signup' ? 'signup_with' : 'continue_with',
-        logo_alignment: 'left',
-        locale: isEn ? 'en' : 'ar',
-      });
+        const targetWidth = Math.min(Math.max(googleBtnRef.current.clientWidth || 360, 260), 420);
+        gsi.renderButton(googleBtnRef.current, {
+          theme: 'outline',
+          size: 'large',
+          width: targetWidth,
+          shape: 'rectangular',
+          text: accountMode === 'signup' ? 'signup_with' : 'continue_with',
+          logo_alignment: 'left',
+          locale: isEn ? 'en' : 'ar',
+        });
 
-      setGsiReady(true);
-      return true;
+        setGsiReady(true);
+        return true;
+      } catch {
+        return false;
+      }
     };
 
     void mountGsiButton().then((mounted) => {
@@ -366,33 +463,38 @@ export function AuthModal({
       pollTimer = window.setInterval(() => {
         attempts += 1;
         void mountGsiButton().then((ok) => {
-          if ((ok || attempts >= 40) && pollTimer) {
+          if ((ok || attempts >= 25) && pollTimer) {
             window.clearInterval(pollTimer);
             pollTimer = undefined;
           }
         });
-      }, 150);
+      }, 200);
     });
 
     return () => {
       cancelled = true;
       if (pollTimer) window.clearInterval(pollTimer);
     };
-  }, [
-    open,
-    portalTab,
-    ownerSessionActive,
-    supabaseReady,
-    googleClientId,
-    accountMode,
-    isEn,
-    handleGoogleGsiCredential,
-  ]);
+  }, [open, portalTab, ownerSessionActive, supabaseReady, googleClientId, accountMode, isEn]);
 
   if (!open) return null;
 
-  const portalRest =
-    restaurants.find((r) => r.slug.toLowerCase() === portalSlug.toLowerCase()) || activeRestaurant;
+  const portalDisplayName = verifiedFacility
+    ? isEn
+      ? verifiedFacility.nameEn
+      : verifiedFacility.nameAr
+    : restaurants.length > 0 && portalSlug
+      ? (() => {
+          const found = restaurants.find(
+            (r) =>
+              r.slug.toLowerCase() === portalSlug.toLowerCase() ||
+              (r.facilityCode && r.facilityCode.toLowerCase() === portalSlug.toLowerCase()),
+          );
+          return found ? (isEn ? found.nameEn : found.nameAr) : isEn ? 'Staff Portal' : 'بوابة الموظفين';
+        })()
+      : isEn
+        ? 'Staff Portal'
+        : 'بوابة الموظفين';
 
   const saveOAuthIntent = (intent: 'signin' | 'register_restaurant') => {
     try {
@@ -503,14 +605,22 @@ export function AuthModal({
 
   const handleCreateRestaurantStep2 = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!restNameAr.trim() || !restSlug.trim()) {
+    if (!restNameAr.trim()) {
       setError(
         isEn
-          ? 'Please enter restaurant name and link slug.'
-          : 'يرجى كتابة اسم المطعم والرابط المختصر (Slug).',
+          ? 'Please enter your establishment name.'
+          : 'يرجى كتابة اسم المنشأة.',
       );
       return;
     }
+
+    const baseEnglish = (restNameEn.trim() || restNameAr.trim())
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+    const generatedSlug =
+      restSlug.trim() ||
+      (baseEnglish ? `${baseEnglish}-${Date.now().toString().slice(-4)}` : `soufra-${Date.now().toString().slice(-5)}`);
 
     setLoading(true);
     setError('');
@@ -522,13 +632,26 @@ export function AuthModal({
         password,
         nameAr: restNameAr.trim(),
         nameEn: restNameEn.trim() || restNameAr.trim(),
-        slug: restSlug.trim(),
+        slug: generatedSlug,
         whatsappNumber: (restWhatsapp || phone).trim(),
         activeTheme: restTheme,
+        facilityType,
+        mainBranchNameAr: mainBranchNameAr.trim() || 'الفرع الرئيسي',
+        mainBranchNameEn: mainBranchNameAr.trim() || 'Main Branch',
+        mainBranchAddress: mainBranchAddress.trim(),
+        initialShifts: createDefaultWorkShifts(shiftCount),
         useExistingSession: true,
       });
       if (!res.ok) {
-        setError(res.error || (isEn ? 'Could not create restaurant' : 'تعذر إنشاء المطعم'));
+        if (isPermissionDeniedError(res.error) && !isSuperAdmin) {
+          setError(
+            isEn
+              ? 'Temporarily unable to save right now. Please try again in a moment or contact platform support.'
+              : 'تعذر إتمام التسجيل حالياً بسبب إعدادات الخادم. يرجى المحاولة بعد قليل أو التواصل مع إدارة المنصة.',
+          );
+        } else {
+          setError(res.error || (isEn ? 'Could not create establishment' : 'تعذر تسجيل المنشأة'));
+        }
         return;
       }
       onOwnerRegistered?.();
@@ -538,22 +661,75 @@ export function AuthModal({
     }
   };
 
-  const handleStaffLogin = (e: React.FormEvent) => {
+  const handleVerifyFacility = async (e: React.FormEvent) => {
     e.preventDefault();
+    const serialNum = Number(staffSerialInput.replace(/[^\d]/g, ''));
+    if (!serialNum) {
+      setError(
+        isEn
+          ? 'Please enter a valid facility serial number (e.g. 1001).'
+          : 'يرجى إدخال الرقم التسلسلي للمنشأة (مثال: 1001).',
+      );
+      return;
+    }
     setError('');
-    const res = loginStaffWithUsername(portalSlug, staffUsername, staffPassword);
-    if (!res.ok || !res.staff) {
-      setError(res.error || (isEn ? 'Invalid credentials' : 'بيانات الدخول غير صحيحة'));
+    setVerifyingFacility(true);
+    try {
+      const res = await verifyFacilityByCode(staffPrefix, serialNum);
+      if (!res.ok || !res.previewInfo) {
+        setVerifiedFacility(null);
+        setError(
+          res.error ||
+            (isEn
+              ? `No establishment found with code ${staffPrefix}-${serialNum}.`
+              : `لم يتم العثور على منشأة بالكود ${staffPrefix}-${serialNum}.`),
+        );
+        return;
+      }
+      setVerifiedFacility({
+        slug: res.previewInfo.slug,
+        facilityCode: res.previewInfo.facilityCode,
+        nameAr: res.previewInfo.nameAr,
+        nameEn: res.previewInfo.nameEn,
+        logoUrl: res.previewInfo.logoUrl,
+      });
+      setPortalSlug(res.previewInfo.facilityCode || res.previewInfo.slug);
+    } finally {
+      setVerifyingFacility(false);
+    }
+  };
+
+  const handleStaffLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetPortal = verifiedFacility?.facilityCode || verifiedFacility?.slug || portalSlug;
+    if (!targetPortal) {
+      setError(
+        isEn
+          ? 'Please verify your establishment code first.'
+          : 'يرجى التحقق من كود المنشأة أولاً.',
+      );
       return;
     }
-    if (res.mustChangePassword) {
-      setPendingStaffId(res.staff.id);
-      setPendingStaffScreens(res.staff.allowedScreens);
-      setPendingStaffStations(res.staff.allowedStations);
-      return;
+    setError('');
+    setLoading(true);
+    try {
+      const res = await loginStaffWithUsername(targetPortal, staffUsername, staffPassword);
+      if (!res.ok || !res.staff) {
+        setError(res.error || (isEn ? 'Invalid credentials' : 'بيانات الدخول غير صحيحة'));
+        return;
+      }
+      if (res.mustChangePassword) {
+        setPendingStaffId(res.staff.id);
+        setPendingStaffOldPass(staffPassword);
+        setPendingStaffScreens(res.staff.allowedScreens);
+        setPendingStaffStations(res.staff.allowedStations);
+        return;
+      }
+      onStaffAuthenticated?.(res.staff.allowedScreens, res.staff.allowedStations);
+      onClose();
+    } finally {
+      setLoading(false);
     }
-    onStaffAuthenticated?.(res.staff.allowedScreens, res.staff.allowedStations);
-    onClose();
   };
 
   const handleSaveNewPassword = (e: React.FormEvent) => {
@@ -566,9 +742,10 @@ export function AuthModal({
       );
       return;
     }
-    changeStaffPassword(pendingStaffId, newPassword.trim());
+    changeStaffPassword(pendingStaffId, newPassword.trim(), pendingStaffOldPass);
     onStaffAuthenticated?.(pendingStaffScreens, pendingStaffStations);
     setPendingStaffId(null);
+    setPendingStaffOldPass('');
     setNewPassword('');
     onClose();
   };
@@ -602,17 +779,6 @@ export function AuthModal({
     onClose();
   };
 
-  const copyCurrentOrigin = async () => {
-    if (!currentOrigin) return;
-    try {
-      await navigator.clipboard.writeText(currentOrigin);
-      setOriginCopied(true);
-      window.setTimeout(() => setOriginCopied(false), 2000);
-    } catch {
-      // ignore clipboard errors
-    }
-  };
-
   const renderGoogleAction = () => {
     const intent =
       accountMode === 'signup' || wantsRestaurantAfterAuth ? 'register_restaurant' : 'signin';
@@ -627,7 +793,7 @@ export function AuthModal({
 
     return (
       <div className="space-y-2">
-        {/* Google Identity Services Popup Button (direct inside iframe — no ais-dev redirect 403) */}
+        {/* Google Identity Services Popup Button */}
         {supabaseReady && googleClientId && (
           <div className="w-full flex flex-col items-center">
             <div
@@ -668,39 +834,6 @@ export function AuthModal({
               </span>
             </button>
           ))}
-
-        {/* Compact Authorized JavaScript Origin helper for Google Cloud OAuth */}
-        {supabaseReady && currentOrigin && (
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 px-3 py-2 flex items-center justify-between gap-2">
-            <div className="min-w-0 flex-1">
-              <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                {isEn
-                  ? 'Google Cloud Authorized JavaScript origin:'
-                  : 'أضف هذا الرابط في Authorized JavaScript origins بـ Google Cloud:'}
-              </div>
-              <div className="text-[10px] font-mono text-slate-700 dark:text-slate-300 truncate" dir="ltr">
-                {currentOrigin}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={copyCurrentOrigin}
-              className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-[10px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800"
-            >
-              {originCopied ? (
-                <>
-                  <Check className="w-3 h-3 text-emerald-500" />
-                  <span>{isEn ? 'Copied' : 'تم النسخ'}</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3 h-3" />
-                  <span>{isEn ? 'Copy' : 'نسخ'}</span>
-                </>
-              )}
-            </button>
-          </div>
-        )}
       </div>
     );
   };
@@ -720,12 +853,12 @@ export function AuthModal({
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 {portalTab === 'staff_portal'
                   ? isEn
-                    ? `Employee Portal — ${portalRest.nameEn}`
-                    : `بوابة الموظفين — ${portalRest.nameAr}`
+                    ? `Employee Portal — ${portalDisplayName}`
+                    : `بوابة الموظفين — ${portalDisplayName}`
                   : ownerStep === 'restaurant' && ownerSessionActive
                     ? isEn
-                      ? 'Step 2: Your Restaurant Details'
-                      : 'الخطوة ٢: بيانات مطعمك الجديد'
+                      ? 'Step 2: Establishment & Main Branch'
+                      : 'الخطوة ٢: تسجيل المنشأة والفرع الرئيسي'
                     : accountMode === 'signup'
                       ? isEn
                         ? 'Create Owner Account'
@@ -802,119 +935,259 @@ export function AuthModal({
               {/* Already Signed In -> Either Step 2 (Restaurant Details) or Ready Workspace */}
               {ownerSessionActive ? (
                 ownerStep === 'restaurant' ? (
-                  <form onSubmit={handleCreateRestaurantStep2} className="space-y-3">
-                    <div className="p-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                        <div className="text-xs truncate">
-                          <span className="font-bold text-emerald-700 dark:text-emerald-300">
-                            {isEn ? 'Account Verified: ' : 'الحساب مفعل: '}
+                  !isSuperAdmin && ownedRestaurant ? (
+                    <div className="space-y-4">
+                      <div className="p-4 rounded-xl border border-amber-500/40 bg-amber-500/10 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-slate-900 dark:text-white">
+                            {isEn ? ownedRestaurant.nameEn : ownedRestaurant.nameAr}
                           </span>
-                          <span className="font-mono text-slate-800 dark:text-slate-200" dir="ltr">
-                            {authEmail}
+                          <span className="px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-mono text-[11px] font-bold" dir="ltr">
+                            {ownedRestaurant.facilityCode}
                           </span>
                         </div>
+                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                          {isEn
+                            ? `Each account manages one establishment with multiple branches (${ownedRestaurant.branches?.length || 1} branches currently). Add new branches directly from your Establishment Dashboard.`
+                            : `كل حساب يُسجِّل منشأة واحدة ويمكنك إضافة فروع متعددة لها (عدد الفروع حالياً: ${ownedRestaurant.branches?.length || 1}). أضف فروعك الجديدة من داخل لوحة التحكم.`}
+                        </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => {
-                          void signOutSupabase();
-                          setOwnerStep('account');
+                          onOwnerRegistered?.();
+                          onClose();
                         }}
-                        className="text-[11px] font-semibold text-rose-500 hover:underline shrink-0"
+                        className="w-full py-2.5 px-4 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold hover:opacity-90 flex items-center justify-center gap-2"
                       >
-                        {isEn ? 'Sign Out' : 'خروج'}
+                        <span>
+                          {isEn ? 'Open Establishment Dashboard & Branches' : 'فتح لوحة المنشأة وإدارة الفروع'}
+                        </span>
+                        <ArrowIcon className="w-4 h-4" />
                       </button>
                     </div>
+                  ) : (
+                    <form onSubmit={handleCreateRestaurantStep2} className="space-y-3">
+                      <div className="p-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                          <div className="text-xs truncate">
+                            <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                              {isEn ? 'Account Active: ' : 'الحساب مفعل فوراً: '}
+                            </span>
+                            <span className="font-mono text-slate-800 dark:text-slate-200" dir="ltr">
+                              {authEmail}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void signOutSupabase();
+                            setOwnerStep('account');
+                          }}
+                          className="text-[11px] font-semibold text-rose-500 hover:underline shrink-0"
+                        >
+                          {isEn ? 'Sign Out' : 'خروج'}
+                        </button>
+                      </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="relative">
-                        <Store className="w-4 h-4 text-slate-400 absolute top-3 start-3" />
+                      {/* Facility Type Selector (RE / CO / RC) */}
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+                          {isEn
+                            ? 'Establishment Type (Auto-generates Staff Login Prefix + Serial)'
+                            : 'نوع المنشأة (يحدد رمز وكود دخول الموظفين تلقائياً)'}
+                        </label>
+                        <div className="grid grid-cols-3 gap-2">
+                          {([
+                            { type: 'restaurant' as const, code: 'RE', ar: 'مطعم', en: 'Restaurant' },
+                            { type: 'cafe' as const, code: 'CO', ar: 'كافيه', en: 'Cafe' },
+                            { type: 'restaurant_cafe' as const, code: 'RC', ar: 'مطعم وكافيه', en: 'Rest. & Cafe' },
+                          ]).map((opt) => {
+                            const selected = facilityType === opt.type;
+                            return (
+                              <button
+                                key={opt.type}
+                                type="button"
+                                onClick={() => setFacilityType(opt.type)}
+                                className={`p-2.5 rounded-xl border text-center transition-all ${
+                                  selected
+                                    ? 'border-amber-500 bg-amber-500/15 text-slate-900 dark:text-white'
+                                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:border-slate-400'
+                                }`}
+                              >
+                                <div className="font-mono text-xs font-extrabold text-amber-600 dark:text-amber-400">
+                                  {opt.code}
+                                </div>
+                                <div className="text-[11px] font-bold mt-0.5">
+                                  {isEn ? opt.en : opt.ar}
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="relative">
+                          <Store className="w-4 h-4 text-slate-400 absolute top-3 start-3" />
+                          <input
+                            type="text"
+                            value={restNameAr}
+                            onChange={(e) => setRestNameAr(e.target.value)}
+                            placeholder={isEn ? 'Establishment Name (AR) *' : 'اسم المنشأة بالعربي *'}
+                            required
+                            className="w-full ps-9 pe-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                          />
+                        </div>
                         <input
                           type="text"
-                          value={restNameAr}
-                          onChange={(e) => {
-                            setRestNameAr(e.target.value);
-                            if (!restSlug) {
-                              setRestSlug(
-                                e.target.value
-                                  .toLowerCase()
-                                  .replace(/[^a-z0-9]+/g, '-')
-                                  .replace(/^-|-$/g, '') || `rest-${Date.now().toString().slice(-4)}`,
-                              );
-                            }
-                          }}
-                          placeholder={isEn ? 'Restaurant Name (AR)' : 'اسم المطعم بالعربي'}
-                          required
-                          className="w-full ps-9 pe-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                          value={restNameEn}
+                          onChange={(e) => setRestNameEn(e.target.value)}
+                          placeholder={isEn ? 'Establishment Name (EN - optional)' : 'اسم المنشأة بالإنجليزي (اختياري)'}
+                          className="px-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
                         />
                       </div>
-                      <input
-                        type="text"
-                        value={restNameEn}
-                        onChange={(e) => setRestNameEn(e.target.value)}
-                        placeholder={isEn ? 'Restaurant Name (EN)' : 'اسم المطعم بالإنجليزي'}
-                        className="px-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
-                      />
-                    </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <input
-                        type="text"
-                        value={restSlug}
-                        onChange={(e) => setRestSlug(e.target.value)}
-                        placeholder="horus-restaurant"
-                        dir="ltr"
-                        required
-                        className="px-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
-                      />
-                      <input
-                        type="text"
-                        value={restWhatsapp || phone}
-                        onChange={(e) => setRestWhatsapp(e.target.value)}
-                        placeholder={isEn ? 'WhatsApp (e.g. 2010...)' : 'واتساب المطعم (2010...)'}
-                        dir="ltr"
-                        className="px-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] text-slate-500 mb-1">
-                        {isEn ? 'Starting Menu Theme' : 'الثيم المبدئي للمنيو'}
-                      </label>
-                      <select
-                        value={restTheme}
-                        onChange={(e) => setRestTheme(e.target.value as BuiltinThemeId)}
-                        className="w-full px-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
-                      >
-                        {MENU_THEMES.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            #{t.number} · {isEn ? t.nameEn : t.nameAr}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {error && (
-                      <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/40 text-xs text-rose-500 leading-relaxed">
-                        {error}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="relative">
+                          <MapPin className="w-4 h-4 text-slate-400 absolute top-3 start-3" />
+                          <input
+                            type="text"
+                            value={mainBranchNameAr}
+                            onChange={(e) => setMainBranchNameAr(e.target.value)}
+                            placeholder={isEn ? 'Main Branch Name' : 'اسم الفرع الرئيسي'}
+                            className="w-full ps-9 pe-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          value={mainBranchAddress}
+                          onChange={(e) => setMainBranchAddress(e.target.value)}
+                          placeholder={isEn ? 'Branch Address (e.g. Shubra, Cairo)' : 'عنوان الفرع (مثال: شبرا مصر، القاهرة)'}
+                          className="px-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                        />
                       </div>
-                    )}
 
-                    <button
-                      type="submit"
-                      disabled={loading}
-                      className="w-full py-2.5 text-xs font-bold rounded-xl bg-amber-500 text-slate-950 hover:opacity-90 disabled:opacity-60"
-                    >
-                      {loading
-                        ? isEn
-                          ? 'Creating Restaurant...'
-                          : 'جاري إنشاء المطعم...'
-                        : isEn
-                          ? 'Save Restaurant & Open Dashboard'
-                          : 'حفظ المطعم وفتح لوحة الإدارة'}
-                    </button>
-                  </form>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <input
+                          type="text"
+                          value={restWhatsapp || phone}
+                          onChange={(e) => setRestWhatsapp(e.target.value)}
+                          placeholder={isEn ? 'WhatsApp Phone (e.g. 2010...)' : 'رقم واتساب المنشأة (2010...)'}
+                          dir="ltr"
+                          className="px-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+                        />
+
+                        <div>
+                          <select
+                            value={restTheme}
+                            onChange={(e) => setRestTheme(e.target.value as BuiltinThemeId)}
+                            className="w-full px-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                          >
+                            {MENU_THEMES.map((t) => (
+                              <option key={t.id} value={t.id}>
+                                #{t.number} · {isEn ? t.nameEn : t.nameAr}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Shifts count selector (1, 2, or 3 shifts — editable per branch in settings) */}
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+                          {isEn ? 'Daily Work Shifts (editable per branch in Settings)' : 'عدد ورديات العمل اليومية (يمكن تعديل ساعاتها لكل فرع من الإعدادات)'}
+                        </label>
+                        <div className="grid grid-cols-3 gap-2">
+                          {([1, 2, 3] as const).map((cnt) => (
+                            <button
+                              key={cnt}
+                              type="button"
+                              onClick={() => setShiftCount(cnt)}
+                              className={`py-2 px-3 rounded-xl border text-xs font-bold transition-colors ${
+                                shiftCount === cnt
+                                  ? 'border-amber-500 bg-amber-500/15 text-slate-900 dark:text-white'
+                                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:border-slate-400'
+                              }`}
+                            >
+                              {cnt === 1
+                                ? isEn
+                                  ? '1 Shift'
+                                  : 'وردية واحدة'
+                                : cnt === 2
+                                  ? isEn
+                                    ? '2 Shifts'
+                                    : 'ورديتين'
+                                  : isEn
+                                    ? '3 Shifts (Default)'
+                                    : '3 ورديات (الافتراضي)'}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {error && (
+                        <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/40 text-xs text-rose-500 leading-relaxed space-y-2.5">
+                          <div>{error}</div>
+                          {isSuperAdmin && isPermissionDeniedError(error) && (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    const resp = await fetch('/api/schema');
+                                    const data = await resp.json();
+                                    const sqlToCopy = data?.sql || SUPABASE_QUICK_GRANT_SQL;
+                                    await navigator.clipboard.writeText(sqlToCopy);
+                                  } catch {
+                                    try {
+                                      await navigator.clipboard.writeText(SUPABASE_QUICK_GRANT_SQL);
+                                    } catch {
+                                      // ignore fallback
+                                    }
+                                  }
+                                  setCopiedGrantSql(true);
+                                  setTimeout(() => setCopiedGrantSql(false), 3000);
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 font-bold text-[11px]"
+                              >
+                                {copiedGrantSql ? (
+                                  <Check className="w-3.5 h-3.5" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5" />
+                                )}
+                                <span>
+                                  {copiedGrantSql
+                                    ? isEn
+                                      ? 'Copied Full SQL! Paste in Supabase SQL Editor & Run'
+                                      : 'تم نسخ الكود الكامل! الصقه في Supabase SQL Editor واضغط Run'
+                                    : isEn
+                                      ? 'Copy Full SQL Schema & Permissions (Recommended)'
+                                      : 'نسخ الكود الكامل لقاعدة البيانات والصلاحيات (موصى به)'}
+                                </span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={loading}
+                        className="w-full py-2.5 text-xs font-bold rounded-xl bg-amber-500 text-slate-950 hover:opacity-90 disabled:opacity-60"
+                      >
+                        {loading
+                          ? isEn
+                            ? 'Activating Establishment...'
+                            : 'جاري التفعيل التلقائي...'
+                          : isEn
+                            ? 'Activate Instantly & Open Dashboard'
+                            : 'تفعيل المنشأة تلقائياً وفتح لوحة الإدارة'}
+                      </button>
+                    </form>
+                  )
                 ) : (
                   <div className="space-y-4">
                     <div className="p-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 flex items-start gap-3">
@@ -926,6 +1199,12 @@ export function AuthModal({
                         <div className="text-xs font-mono text-slate-800 dark:text-slate-200 truncate" dir="ltr">
                           {authEmail}
                         </div>
+                        {ownedRestaurant && (
+                          <div className="text-[11px] text-slate-600 dark:text-slate-300 pt-1">
+                            {isEn ? ownedRestaurant.nameEn : ownedRestaurant.nameAr} ·{' '}
+                            <span className="font-mono font-bold">{ownedRestaurant.facilityCode}</span>
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -948,23 +1227,27 @@ export function AuthModal({
                               ? 'Open Super Admin Console'
                               : 'فتح لوحة تحكم السوبر أدمن'
                             : isEn
-                              ? 'Open Restaurant Dashboard'
-                              : 'فتح لوحة إدارة المطعم'}
+                              ? 'Open Establishment Dashboard & Branches'
+                              : 'فتح لوحة المنشأة والفروع'}
                         </span>
                         <ArrowIcon className="w-4 h-4" />
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setError('');
-                          setOwnerStep('restaurant');
-                        }}
-                        className="w-full py-2.5 px-4 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-2"
-                      >
-                        <Store className="w-4 h-4 text-amber-500" />
-                        <span>{isEn ? 'Add / Create New Restaurant' : 'إنشاء مطعم جديد بهذا الحساب'}</span>
-                      </button>
+                      {(isSuperAdmin || !userHasOwnedRestaurant) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setError('');
+                            setOwnerStep('restaurant');
+                          }}
+                          className="w-full py-2.5 px-4 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-2"
+                        >
+                          <Store className="w-4 h-4 text-amber-500" />
+                          <span>
+                            {isEn ? 'Register Establishment' : 'تسجيل المنشأة الآن'}
+                          </span>
+                        </button>
+                      )}
 
                       <button
                         type="button"
@@ -1014,14 +1297,6 @@ export function AuthModal({
                     >
                       {isEn ? 'Create New Account' : 'إنشاء حساب جديد'}
                     </button>
-                  </div>
-
-                  {renderGoogleAction()}
-
-                  <div className="flex items-center gap-3 text-[11px] text-slate-400">
-                    <div className="flex-1 h-px bg-slate-200 dark:bg-slate-800" />
-                    <span>{isEn ? 'or with email & password' : 'أو بالإيميل وكلمة المرور'}</span>
-                    <div className="flex-1 h-px bg-slate-200 dark:bg-slate-800" />
                   </div>
 
                   <form onSubmit={handleAccountSubmit} className="space-y-3">
@@ -1167,6 +1442,14 @@ export function AuthModal({
                     </button>
                   </form>
 
+                  <div className="flex items-center gap-3 text-[11px] text-slate-400">
+                    <div className="flex-1 h-px bg-slate-200 dark:bg-slate-800" />
+                    <span>{isEn ? 'or continue with Google' : 'أو المتابعة بجوجل (Google)'}</span>
+                    <div className="flex-1 h-px bg-slate-200 dark:bg-slate-800" />
+                  </div>
+
+                  {renderGoogleAction()}
+
                   {!supabaseReady && (
                     <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
                       <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
@@ -1187,78 +1470,193 @@ export function AuthModal({
             </>
           )}
 
-          {/* TAB 2: STAFF PORTAL */}
+          {/* TAB 2: STAFF PORTAL (2 Ways: QR/Link OR Prefix RE/CO/RC + Serial Verify) */}
           {portalTab === 'staff_portal' && !pendingStaffId && (
-            <form onSubmit={handleStaffLogin} className="space-y-3">
-              <div>
-                <label className="block text-xs text-slate-500 mb-1">
-                  {isEn ? 'Restaurant Portal' : 'المطعم التابع له الموظف'}
-                </label>
-                {restaurants.length === 0 ? (
-                  <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs text-slate-500">
+            <div className="space-y-4">
+              {!verifiedFacility ? (
+                <form onSubmit={handleVerifyFacility} className="space-y-3">
+                  <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                     {isEn
-                      ? 'No restaurants registered yet.'
-                      : 'لا توجد مطاعم مسجلة بعد — أنشئ حساب مطعم أولاً.'}
+                      ? 'Select your establishment type (RE / CO / RC) and enter its serial number, then tap Verify — or scan your personal QR code directly.'
+                      : 'اختر نوع المنشأة (RE للمطعم / CO للكافيه / RC مطعم وكافيه) واكتب الرقم التسلسلي ثم اضغط تحقق — أو افتح رابط / QR الموظف مباشرة.'}
                   </div>
-                ) : (
-                  <select
-                    value={portalSlug}
-                    onChange={(e) => setPortalSlug(e.target.value)}
-                    className="w-full px-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1.5">
+                      {isEn ? '1. Establishment Type Code' : '١. اختصار نوع المنشأة'}
+                    </label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {([
+                        { prefix: 'RE' as const, ar: 'مطعم', en: 'Restaurant' },
+                        { prefix: 'CO' as const, ar: 'كافيه', en: 'Cafe' },
+                        { prefix: 'RC' as const, ar: 'مطعم وكافيه', en: 'Rest. & Cafe' },
+                      ]).map((opt) => (
+                        <button
+                          key={opt.prefix}
+                          type="button"
+                          onClick={() => {
+                            setStaffPrefix(opt.prefix);
+                            setError('');
+                          }}
+                          className={`p-2.5 rounded-xl border text-center transition-all ${
+                            staffPrefix === opt.prefix
+                              ? 'border-amber-500 bg-amber-500/15 text-slate-900 dark:text-white'
+                              : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                          }`}
+                        >
+                          <div className="font-mono text-xs font-extrabold text-amber-600 dark:text-amber-400">
+                            {opt.prefix}
+                          </div>
+                          <div className="text-[11px] font-bold mt-0.5">
+                            {isEn ? opt.en : opt.ar}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                      {isEn ? '2. Facility Serial Number' : '٢. الرقم التسلسلي للمنشأة'}
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <div className="px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-xs font-mono font-bold text-amber-600 dark:text-amber-400 shrink-0" dir="ltr">
+                        {staffPrefix} -
+                      </div>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={staffSerialInput}
+                        onChange={(e) => setStaffSerialInput(e.target.value.replace(/[^\d]/g, ''))}
+                        placeholder="1001"
+                        dir="ltr"
+                        required
+                        className="flex-1 px-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+                      />
+                      <button
+                        type="submit"
+                        disabled={verifyingFacility || !staffSerialInput.trim()}
+                        className="px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold hover:opacity-90 disabled:opacity-50 inline-flex items-center gap-1.5 shrink-0"
+                      >
+                        <Search className="w-3.5 h-3.5" />
+                        <span>
+                          {verifyingFacility
+                            ? isEn
+                              ? 'Checking...'
+                              : 'جاري التحقق...'
+                            : isEn
+                              ? 'Verify'
+                              : 'تحقق'}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {error && (
+                    <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/40 text-xs text-rose-500">
+                      {error}
+                    </div>
+                  )}
+                </form>
+              ) : (
+                <form onSubmit={handleStaffLogin} className="space-y-3">
+                  {/* Verified Establishment Preview Card (Logo + Name + Facility Code) */}
+                  <div className="p-3.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src={verifiedFacility.logoUrl}
+                        alt={verifiedFacility.nameEn}
+                        className="w-11 h-11 rounded-xl object-cover border border-white/30 shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            {isEn ? verifiedFacility.nameEn : verifiedFacility.nameAr}
+                          </span>
+                          <span
+                            className="px-1.5 py-0.5 rounded bg-emerald-600 text-white font-mono text-[10px] font-bold shrink-0"
+                            dir="ltr"
+                          >
+                            {verifiedFacility.facilityCode}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-emerald-700 dark:text-emerald-300 flex items-center gap-1 mt-0.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {isEn ? 'Establishment Verified' : 'تم التحقق من المنشأة بنجاح'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVerifiedFacility(null);
+                        setError('');
+                      }}
+                      className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 underline shrink-0"
+                    >
+                      {isEn ? 'Change' : 'تغيير المنشأة'}
+                    </button>
+                  </div>
+
+                  <div className="relative">
+                    <User className="w-4 h-4 text-slate-400 absolute top-3 start-3" />
+                    <input
+                      type="text"
+                      value={staffUsername}
+                      onChange={(e) => setStaffUsername(e.target.value)}
+                      placeholder={isEn ? 'Username (e.g. hossam.grill)' : 'اسم المستخدم (مثال: hossam.grill)'}
+                      dir="ltr"
+                      required
+                      className="w-full ps-9 pe-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+                    />
+                  </div>
+
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute top-3 start-3" />
+                    <input
+                      type={showStaffPassword ? 'text' : 'password'}
+                      value={staffPassword}
+                      onChange={(e) => setStaffPassword(e.target.value)}
+                      placeholder={isEn ? 'Password (temp: 123456)' : 'كلمة المرور (المؤقتة: 123456)'}
+                      dir="ltr"
+                      required
+                      className="w-full ps-9 pe-10 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowStaffPassword((v) => !v)}
+                      aria-label={showStaffPassword ? 'Hide password' : 'Show password'}
+                      className="absolute top-2.5 end-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5"
+                    >
+                      {showStaffPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+
+                  {error && (
+                    <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/40 text-xs text-rose-500">
+                      {error}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full py-2.5 text-xs font-bold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
                   >
-                    {restaurants.map((r) => (
-                      <option key={r.id} value={r.slug}>
-                        {isEn ? r.nameEn : r.nameAr} ({r.slug})
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-
-              <div className="relative">
-                <User className="w-4 h-4 text-slate-400 absolute top-3 start-3" />
-                <input
-                  type="text"
-                  value={staffUsername}
-                  onChange={(e) => setStaffUsername(e.target.value)}
-                  placeholder={isEn ? 'Username (e.g. hossam.grill)' : 'اسم المستخدم (مثال: hossam.grill)'}
-                  dir="ltr"
-                  required
-                  className="w-full ps-9 pe-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
-                />
-              </div>
-
-              <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute top-3 start-3" />
-                <input
-                  type={showStaffPassword ? 'text' : 'password'}
-                  value={staffPassword}
-                  onChange={(e) => setStaffPassword(e.target.value)}
-                  placeholder={isEn ? 'Password (default temp: 123456)' : 'كلمة المرور (المؤقتة: 123456)'}
-                  dir="ltr"
-                  required
-                  className="w-full ps-9 pe-10 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowStaffPassword((v) => !v)}
-                  aria-label={showStaffPassword ? 'Hide password' : 'Show password'}
-                  className="absolute top-2.5 end-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5"
-                >
-                  {showStaffPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-
-              {error && <div className="text-xs text-rose-500">{error}</div>}
-
-              <button
-                type="submit"
-                disabled={restaurants.length === 0}
-                className="w-full py-2.5 text-xs font-bold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
-              >
-                {isEn ? 'Enter My Assigned Screens Only' : 'دخول إلى شاشاتي المصرح بها فقط'}
-              </button>
-            </form>
+                    {loading
+                      ? isEn
+                        ? 'Signing In...'
+                        : 'جاري الدخول...'
+                      : isEn
+                        ? 'Enter My Assigned Screens Only'
+                        : 'دخول إلى شاشاتي المصرح بها فقط'}
+                  </button>
+                </form>
+              )}
+            </div>
           )}
 
           {portalTab === 'staff_portal' && pendingStaffId && (

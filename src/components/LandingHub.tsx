@@ -7,7 +7,6 @@ import {
   ChevronRight,
   Languages,
   LogIn,
-  LogOut,
   Moon,
   Sun,
   Eye,
@@ -39,7 +38,6 @@ export function LandingHub({ onNavigate, onPreviewTheme, onOpenAuth }: LandingHu
     authEmail,
     activeStaffUser,
     isSuperAdmin,
-    signOutSupabase,
   } = useApp();
   const isEn = lang === 'en';
   const ArrowIcon = isRtl ? ArrowLeft : ArrowRight;
@@ -96,31 +94,19 @@ export function LandingHub({ onNavigate, onPreviewTheme, onOpenAuth }: LandingHu
           </button>
 
           {ownerSignedIn ? (
-            <>
-              <button
-                type="button"
-                onClick={() => onNavigate(isSuperAdmin ? 'superadmin' : 'admin')}
-                className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 flex items-center gap-1.5"
-              >
-                <LayoutDashboard className="w-3.5 h-3.5" />
-                <span className="max-w-[160px] truncate" dir="ltr">
-                  {authEmail}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => signOutSupabase()}
-                title={isEn ? 'Sign Out' : 'تسجيل الخروج'}
-                className="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-rose-500 hover:bg-rose-500/10 flex items-center gap-1"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={() => onNavigate(isSuperAdmin ? 'superadmin' : 'admin')}
+              className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              <LayoutDashboard className="w-3.5 h-3.5" />
+              <span>{isEn ? 'Open Dashboard' : 'فتح لوحة التحكم'}</span>
+            </button>
           ) : (
             <button
               type="button"
               onClick={() => onOpenAuth('signin')}
-              className="px-3.5 py-1.5 text-xs font-semibold rounded-lg border border-amber-500/60 text-amber-700 dark:text-amber-400 hover:bg-amber-500/10 flex items-center gap-1.5"
+              className="px-3.5 py-1.5 text-xs font-semibold rounded-lg border border-amber-500/60 text-amber-700 dark:text-amber-400 hover:bg-amber-500/10 flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <LogIn className="w-3.5 h-3.5" />
               <span>{isEn ? 'Sign In' : 'تسجيل الدخول'}</span>

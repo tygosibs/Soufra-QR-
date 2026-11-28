@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AppProvider, useApp } from './contexts/AppContext';
 import { MainRoute, TopNav } from './components/TopNav';
 import { LandingHub } from './components/LandingHub';
-import { RestaurantDashboard } from './components/dashboard/RestaurantDashboard';
+import { DashboardTab, RestaurantDashboard } from './components/dashboard/RestaurantDashboard';
 import { KitchenDepartmentsView } from './components/kds/KitchenDepartmentsView';
 import { PublicQrMenuView } from './components/menu/PublicQrMenuView';
 import { SuperAdminConsole } from './components/superadmin/SuperAdminConsole';
@@ -54,9 +54,14 @@ function AppShell() {
     updateThemeSettings,
     isAuthenticated,
     isSuperAdmin,
+    activeStaffUser,
     authError,
   } = useApp();
   const [route, setRoute] = useState<MainRoute>('landing');
+  const [dashboardTab, setDashboardTab] = useState<DashboardTab>('analytics');
+  const [dashboardSidebarOpen, setDashboardSidebarOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
+  );
   const [tableParam, setTableParam] = useState<string>('T-01');
   const [hallParam, setHallParam] = useState<string>('Main Dining');
   const [authOpen, setAuthOpen] = useState(false);
@@ -74,7 +79,11 @@ function AppShell() {
     const adminAccess = params.get('admin');
 
     if (portalSlug) {
-      const found = restaurants.find((r) => r.slug.toLowerCase() === portalSlug.toLowerCase());
+      const found = restaurants.find(
+        (r) =>
+          r.slug.toLowerCase() === portalSlug.toLowerCase() ||
+          (r.facilityCode && r.facilityCode.toLowerCase() === portalSlug.toLowerCase()),
+      );
       if (found) setActiveRestaurantId(found.id);
       setPortalSlugParam(portalSlug);
       if (portalUser) setPortalUserParam(portalUser);
@@ -100,7 +109,15 @@ function AppShell() {
   }, [authError]);
 
   useEffect(() => {
-    if (!isAuthenticated) return;
+    const params = new URLSearchParams(window.location.search);
+    const hasMenuParam = Boolean(params.get('menu'));
+    if (!isAuthenticated) {
+      if (!hasMenuParam && (route === 'admin' || route === 'superadmin' || route === 'kds')) {
+        setRoute('landing');
+      }
+      return;
+    }
+
     try {
       const intent = localStorage.getItem('soufra_oauth_intent');
       if (intent === 'register_restaurant') {
@@ -110,12 +127,24 @@ function AppShell() {
       } else if (intent === 'signin') {
         localStorage.removeItem('soufra_oauth_intent');
         setAuthOpen(false);
-        setRoute(isSuperAdmin ? 'superadmin' : 'admin');
       }
     } catch {
       // ignore storage errors
     }
-  }, [isAuthenticated, isSuperAdmin]);
+
+    if (!hasMenuParam && route === 'landing') {
+      if (isSuperAdmin) {
+        setRoute('superadmin');
+      } else if (activeStaffUser) {
+        const hasAdmin = activeStaffUser.allowedScreens.some((s) =>
+          ['cashier', 'hall_manager', 'staff_management', 'menu_editor', 'shift_reports', 'captain'].includes(s),
+        );
+        setRoute(activeStaffUser.allowedStations.length > 0 && !hasAdmin ? 'kds' : 'admin');
+      } else {
+        setRoute('admin');
+      }
+    }
+  }, [isAuthenticated, isSuperAdmin, activeStaffUser, route]);
 
   const handleOpenTableMenu = (tbl: string, hall: string) => {
     setTableParam(tbl);
@@ -152,13 +181,40 @@ function AppShell() {
     }
   };
 
+  const handleGoWorkspaceHome = () => {
+    if (!isAuthenticated) {
+      setRoute('landing');
+      return;
+    }
+    if (isSuperAdmin) {
+      setRoute('superadmin');
+      return;
+    }
+    if (activeStaffUser) {
+      const hasAdmin = activeStaffUser.allowedScreens.some((s) =>
+        ['cashier', 'hall_manager', 'staff_management', 'menu_editor', 'shift_reports', 'captain'].includes(s),
+      );
+      setRoute(activeStaffUser.allowedStations.length > 0 && !hasAdmin ? 'kds' : 'admin');
+      return;
+    }
+    setDashboardTab('analytics');
+    setRoute('admin');
+  };
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors">
+    <div className="min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors">
       <TopNav
         currentRoute={route}
         onNavigate={setRoute}
         lang={lang}
         restaurantSlug={activeRestaurant.slug}
+        sidebarOpen={dashboardSidebarOpen}
+        onToggleSidebar={() => setDashboardSidebarOpen((prev) => !prev)}
+        onOpenEstablishmentSettings={() => {
+          setRoute('admin');
+          setDashboardTab('settings');
+        }}
+        onGoWorkspaceHome={handleGoWorkspaceHome}
       />
 
       {route === 'landing' && (
@@ -170,8 +226,15 @@ function AppShell() {
       )}
       {route === 'admin' && (
         <RestaurantDashboard
+          activeTab={dashboardTab}
+          onSelectTab={setDashboardTab}
+          sidebarOpen={dashboardSidebarOpen}
+          onSetSidebarOpen={setDashboardSidebarOpen}
           onOpenTableMenu={handleOpenTableMenu}
           onOpenAuth={() => openAuthModal('signin')}
+          onRegisterEstablishment={() => openAuthModal('register_restaurant')}
+          onOpenMenuPreview={() => setRoute('menu')}
+          onOpenKds={() => setRoute('kds')}
         />
       )}
       {route === 'kds' && <KitchenDepartmentsView />}
@@ -188,7 +251,10 @@ function AppShell() {
         initialPortalSlug={portalSlugParam}
         initialPortalUsername={portalUserParam}
         onClose={() => setAuthOpen(false)}
-        onOwnerRegistered={() => setRoute('admin')}
+        onOwnerRegistered={() => {
+          setDashboardTab('analytics');
+          setRoute('admin');
+        }}
         onSuperAdminAuthenticated={() => setRoute('superadmin')}
         onStaffAuthenticated={handleStaffRouted}
       />

@@ -13,6 +13,7 @@ import {
   LayoutTemplate,
   Lock,
   LogIn,
+  LogOut,
   Palette,
   Plus,
   RotateCcw,
@@ -24,7 +25,7 @@ import {
 import { useApp } from '../../contexts/AppContext';
 import { MENU_THEMES } from '../../data/themes';
 import { SUPER_ADMIN_EMAIL } from '../../lib/supabaseClient';
-import { BuiltinThemeId } from '../../types/soufra';
+import { BuiltinThemeId, FacilityType } from '../../types/soufra';
 
 interface SuperAdminConsoleProps {
   onOpenAuth: () => void;
@@ -59,6 +60,7 @@ export function SuperAdminConsole({ onOpenAuth }: SuperAdminConsoleProps) {
     unlockClosedOrderAsSuperAdmin,
     platformPromos,
     togglePlatformPromo,
+    signOutSupabase,
   } = useApp();
   const isEn = lang === 'en';
 
@@ -78,6 +80,7 @@ export function SuperAdminConsole({ onOpenAuth }: SuperAdminConsoleProps) {
   const [newSlug, setNewSlug] = useState('');
   const [newOwnerEmail, setNewOwnerEmail] = useState('');
   const [newWhatsapp, setNewWhatsapp] = useState('201000000000');
+  const [newFacilityType, setNewFacilityType] = useState<FacilityType>('restaurant');
   const [newTheme, setNewTheme] = useState<BuiltinThemeId>('theme-5');
   const [dishNameAr, setDishNameAr] = useState('');
   const [dishNameEn, setDishNameEn] = useState('');
@@ -131,6 +134,7 @@ export function SuperAdminConsole({ onOpenAuth }: SuperAdminConsoleProps) {
       slug: newSlug.trim(),
       ownerEmail: newOwnerEmail.trim() || 'owner@restaurant.com',
       whatsappNumber: newWhatsapp.trim(),
+      facilityType: newFacilityType,
       activeTheme: newTheme,
       initialDishNameAr: dishNameAr.trim(),
       initialDishNameEn: dishNameEn.trim(),
@@ -174,19 +178,30 @@ export function SuperAdminConsole({ onOpenAuth }: SuperAdminConsoleProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onOpenAuth}
-            className="px-4 py-2 text-xs font-semibold rounded-lg border border-amber-500/50 text-amber-700 dark:text-amber-400 hover:bg-amber-500/10 flex items-center gap-1.5"
-          >
-            <LogIn className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Sign In (Google / Email)' : 'تسجيل دخول (جوجل / إيميل)'}</span>
-          </button>
+          {isSuperAdmin ? (
+            <button
+              type="button"
+              onClick={() => void signOutSupabase()}
+              className="px-4 py-2 text-xs font-semibold rounded-lg border border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>{isEn ? 'Sign Out' : 'تسجيل الخروج'}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="px-4 py-2 text-xs font-semibold rounded-lg border border-amber-500/50 text-amber-700 dark:text-amber-400 hover:bg-amber-500/10 flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              <span>{isEn ? 'Sign In (Google / Email)' : 'تسجيل دخول (جوجل / إيميل)'}</span>
+            </button>
+          )}
 
           <button
             type="button"
             onClick={() => setShowSqlModal(true)}
-            className="px-4 py-2 text-xs font-semibold rounded-lg bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 hover:opacity-90 flex items-center gap-2"
+            className="px-4 py-2 text-xs font-semibold rounded-lg bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 hover:opacity-90 flex items-center gap-2 whitespace-nowrap"
           >
             <Database className="w-4 h-4" />
             <span>{isEn ? 'Open & Copy Full SQL Schema' : 'فتح ونسخ كود SQL الكامل'}</span>
@@ -715,6 +730,15 @@ export function SuperAdminConsole({ onOpenAuth }: SuperAdminConsoleProps) {
                 className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
               />
               <select
+                value={newFacilityType}
+                onChange={(e) => setNewFacilityType(e.target.value as FacilityType)}
+                className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+              >
+                <option value="restaurant">{isEn ? 'RE · Restaurant' : 'RE · مطعم'}</option>
+                <option value="cafe">{isEn ? 'CO · Cafe' : 'CO · كافيه'}</option>
+                <option value="restaurant_cafe">{isEn ? 'RC · Restaurant & Cafe' : 'RC · مطعم وكافيه'}</option>
+              </select>
+              <select
                 value={newTheme}
                 onChange={(e) => setNewTheme(e.target.value as BuiltinThemeId)}
                 className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
@@ -817,14 +841,26 @@ export function SuperAdminConsole({ onOpenAuth }: SuperAdminConsoleProps) {
                       return (
                         <tr key={rest.id} className={isSelected ? 'bg-amber-500/10' : ''}>
                           <td className="px-4 py-3">
-                            <div className="font-semibold text-slate-900 dark:text-white">
-                              {isEn ? rest.nameEn : rest.nameAr}
+                            <div className="flex items-center gap-2">
+                              <span className="font-semibold text-slate-900 dark:text-white">
+                                {isEn ? rest.nameEn : rest.nameAr}
+                              </span>
+                              {rest.facilityCode && (
+                                <span
+                                  className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 font-mono text-[10px] font-bold"
+                                  dir="ltr"
+                                >
+                                  {rest.facilityCode}
+                                </span>
+                              )}
                             </div>
-                            <div className="text-[11px] text-slate-500 font-mono">{rest.id}</div>
+                            <div className="text-[11px] text-slate-500 font-mono">
+                              {rest.branches?.length || 1} {isEn ? 'branches' : 'فروع'} · {rest.id}
+                            </div>
                           </td>
                         <td className="px-4 py-3 font-mono text-slate-600 dark:text-slate-300">
                           <div>{rest.ownerEmail}</div>
-                          <div className="text-slate-400">?portal={rest.slug}</div>
+                          <div className="text-slate-400">?portal={rest.facilityCode || rest.slug}</div>
                         </td>
                         <td className="px-4 py-3 text-slate-600 dark:text-slate-300 font-mono">
                           {rest.activeTheme} · {rest.whatsappNumber}

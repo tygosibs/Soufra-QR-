@@ -267,7 +267,9 @@ export function buildStaffInviteWhatsAppText(
 ): string {
   const isEn = lang === 'en';
   const name = isEn ? restaurant.nameEn : restaurant.nameAr;
+  const pfx = restaurant.facilityPrefix || 'RE';
+  const ser = restaurant.facilitySerial || 1001;
   return isEn
-    ? `Hello ${memberName}, your staff portal for *${name}* is ready:\nLink: ${portalUrl}\nUsername: ${username}\nTemp Password: ${tempPassword}`
-    : `مرحباً ${memberName}، رابط بوابة موظفي مطعم *${name}* جاهز:\nالرابط: ${portalUrl}\nاسم المستخدم: ${username}\nكلمة المرور المؤقتة: ${tempPassword}`;
+    ? `Hello ${memberName}, your staff portal for *${name}* is ready:\n1) Direct Link: ${portalUrl}\n2) Or enter Code: Type *${pfx}* + Serial *${ser}*\nUsername: ${username}\nTemp Password: ${tempPassword}`
+    : `مرحباً ${memberName}، بيانات دخولك لمنشأة *${name}* جاهزة:\n١) الدخول المباشر بالرابط: ${portalUrl}\n٢) أو بالاختيار اليدوي: النوع *${pfx}* + الرقم التسلسلي *${ser}*\nاسم المستخدم: ${username}\nكلمة المرور المؤقتة: ${tempPassword}`;
 }
