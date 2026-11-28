@@ -45,6 +45,20 @@ class AppErrorBoundary extends React.Component<
   }
 }
 
+function getMenuSlugFromLocation(): string {
+  if (typeof window === 'undefined') return '';
+  const pathMatch = window.location.pathname.match(/^\/m\/([^/?#]+)/i);
+  if (pathMatch?.[1]) {
+    try {
+      return decodeURIComponent(pathMatch[1]).trim();
+    } catch {
+      return pathMatch[1].trim();
+    }
+  }
+  const params = new URLSearchParams(window.location.search);
+  return (params.get('menu') || '').trim();
+}
+
 function AppShell() {
   const {
     lang,
@@ -52,12 +66,14 @@ function AppShell() {
     activeRestaurant,
     setActiveRestaurantId,
     updateThemeSettings,
+    resolveMenuBySlug,
+    clearPublicMenuOverride,
     isAuthenticated,
     isSuperAdmin,
     activeStaffUser,
     authError,
   } = useApp();
-  const [route, setRoute] = useState<MainRoute>('landing');
+  const [route, setRoute] = useState<MainRoute>(() => (getMenuSlugFromLocation() ? 'menu' : 'landing'));
   const [dashboardTab, setDashboardTab] = useState<DashboardTab>('analytics');
   const [dashboardSidebarOpen, setDashboardSidebarOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
@@ -68,10 +84,31 @@ function AppShell() {
   const [authTab, setAuthTab] = useState<'signin' | 'register_restaurant' | 'staff_portal'>('signin');
   const [portalSlugParam, setPortalSlugParam] = useState<string>('');
   const [portalUserParam, setPortalUserParam] = useState<string>('');
+  const [resolvingMenu, setResolvingMenu] = useState<boolean>(() => Boolean(getMenuSlugFromLocation()));
+  const [menuNotFoundSlug, setMenuNotFoundSlug] = useState<string>('');
+
+  const navigateRoute = (nextRoute: MainRoute) => {
+    if (nextRoute !== 'menu') {
+      clearPublicMenuOverride();
+      setMenuNotFoundSlug('');
+      setResolvingMenu(false);
+      if (typeof window !== 'undefined') {
+        const hasPathMenu = /^\/m\/[^/?#]+/i.test(window.location.pathname);
+        const params = new URLSearchParams(window.location.search);
+        if (hasPathMenu || params.has('menu')) {
+          params.delete('menu');
+          params.delete('table');
+          params.delete('hall');
+          const nextSearch = params.toString();
+          window.history.replaceState({}, '', nextSearch ? `/?${nextSearch}` : '/');
+        }
+      }
+    }
+    setRoute(nextRoute);
+  };
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const menuSlug = params.get('menu');
     const tbl = params.get('table');
     const hall = params.get('hall');
     const portalSlug = params.get('portal');
@@ -92,14 +129,43 @@ function AppShell() {
     } else if (adminAccess === '1') {
       setAuthTab('signin');
       setAuthOpen(true);
-    } else if (menuSlug) {
-      const found = restaurants.find((r) => r.slug === menuSlug);
-      if (found) setActiveRestaurantId(found.id);
+    } else if (tbl || hall) {
       if (tbl) setTableParam(tbl);
       if (hall) setHallParam(hall);
-      setRoute('menu');
     }
   }, [restaurants, setActiveRestaurantId]);
+
+  useEffect(() => {
+    const slug = getMenuSlugFromLocation();
+    if (!slug) {
+      setResolvingMenu(false);
+      setMenuNotFoundSlug('');
+      return;
+    }
+    let cancelled = false;
+    const params = new URLSearchParams(window.location.search);
+    const tbl = params.get('table');
+    const hall = params.get('hall');
+    if (tbl) setTableParam(tbl);
+    if (hall) setHallParam(hall);
+    setRoute('menu');
+    setResolvingMenu(true);
+    setMenuNotFoundSlug('');
+
+    void resolveMenuBySlug(slug).then((resolved) => {
+      if (cancelled) return;
+      if (!resolved) {
+        setMenuNotFoundSlug(slug);
+      } else {
+        setMenuNotFoundSlug('');
+      }
+      setResolvingMenu(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [resolveMenuBySlug]);
 
   useEffect(() => {
     if (authError) {
@@ -109,10 +175,9 @@ function AppShell() {
   }, [authError]);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const hasMenuParam = Boolean(params.get('menu'));
+    const hasMenuRoute = Boolean(getMenuSlugFromLocation());
     if (!isAuthenticated) {
-      if (!hasMenuParam && (route === 'admin' || route === 'superadmin' || route === 'kds')) {
+      if (!hasMenuRoute && (route === 'admin' || route === 'superadmin' || route === 'kds')) {
         setRoute('landing');
       }
       return;
@@ -132,7 +197,7 @@ function AppShell() {
       // ignore storage errors
     }
 
-    if (!hasMenuParam && route === 'landing') {
+    if (!hasMenuRoute && route === 'landing') {
       if (isSuperAdmin) {
         setRoute('superadmin');
       } else if (activeStaffUser) {
@@ -149,6 +214,8 @@ function AppShell() {
   const handleOpenTableMenu = (tbl: string, hall: string) => {
     setTableParam(tbl);
     setHallParam(hall);
+    setMenuNotFoundSlug('');
+    setResolvingMenu(false);
     setRoute('menu');
   };
 
@@ -162,6 +229,8 @@ function AppShell() {
         activeRestaurant.menuColumns,
       );
     }
+    setMenuNotFoundSlug('');
+    setResolvingMenu(false);
     setRoute('menu');
   };
 
@@ -175,43 +244,47 @@ function AppShell() {
       ['cashier', 'hall_manager', 'staff_management', 'menu_editor', 'shift_reports', 'captain'].includes(s),
     );
     if (allowedStations.length > 0 && !hasAdmin) {
-      setRoute('kds');
+      navigateRoute('kds');
     } else {
-      setRoute('admin');
+      navigateRoute('admin');
     }
   };
 
   const handleGoWorkspaceHome = () => {
     if (!isAuthenticated) {
-      setRoute('landing');
+      navigateRoute('landing');
       return;
     }
     if (isSuperAdmin) {
-      setRoute('superadmin');
+      navigateRoute('superadmin');
       return;
     }
     if (activeStaffUser) {
       const hasAdmin = activeStaffUser.allowedScreens.some((s) =>
         ['cashier', 'hall_manager', 'staff_management', 'menu_editor', 'shift_reports', 'captain'].includes(s),
       );
-      setRoute(activeStaffUser.allowedStations.length > 0 && !hasAdmin ? 'kds' : 'admin');
+      navigateRoute(activeStaffUser.allowedStations.length > 0 && !hasAdmin ? 'kds' : 'admin');
       return;
     }
     setDashboardTab('analytics');
-    setRoute('admin');
+    navigateRoute('admin');
   };
+
+  const activeMenuBranch =
+    activeRestaurant.branches?.find((b) => b.id === activeRestaurant.activeBranchId) ||
+    activeRestaurant.branches?.[0];
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors">
       <TopNav
         currentRoute={route}
-        onNavigate={setRoute}
+        onNavigate={navigateRoute}
         lang={lang}
-        restaurantSlug={activeRestaurant.slug}
+        restaurantSlug={activeMenuBranch?.menuSlug || activeRestaurant.slug}
         sidebarOpen={dashboardSidebarOpen}
         onToggleSidebar={() => setDashboardSidebarOpen((prev) => !prev)}
         onOpenEstablishmentSettings={() => {
-          setRoute('admin');
+          navigateRoute('admin');
           setDashboardTab('settings');
         }}
         onGoWorkspaceHome={handleGoWorkspaceHome}
@@ -219,7 +292,7 @@ function AppShell() {
 
       {route === 'landing' && (
         <LandingHub
-          onNavigate={setRoute}
+          onNavigate={navigateRoute}
           onPreviewTheme={handlePreviewTheme}
           onOpenAuth={openAuthModal}
         />
@@ -233,13 +306,51 @@ function AppShell() {
           onOpenTableMenu={handleOpenTableMenu}
           onOpenAuth={() => openAuthModal('signin')}
           onRegisterEstablishment={() => openAuthModal('register_restaurant')}
-          onOpenMenuPreview={() => setRoute('menu')}
-          onOpenKds={() => setRoute('kds')}
+          onOpenMenuPreview={() => {
+            setMenuNotFoundSlug('');
+            setResolvingMenu(false);
+            setRoute('menu');
+          }}
+          onOpenKds={() => navigateRoute('kds')}
         />
       )}
       {route === 'kds' && <KitchenDepartmentsView />}
       {route === 'menu' && (
-        <PublicQrMenuView initialTable={tableParam} initialHall={hallParam} />
+        resolvingMenu ? (
+          <div className="min-h-[70vh] flex items-center justify-center p-6">
+            <div className="max-w-sm w-full p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-center space-y-2 shadow-sm">
+              <div className="w-8 h-8 rounded-full border-2 border-amber-500 border-t-transparent animate-spin mx-auto" />
+              <div className="text-sm font-bold text-slate-900 dark:text-white">
+                {lang === 'en' ? 'Loading Menu...' : 'جاري فتح المنيو الإلكتروني...'}
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 font-mono" dir="ltr">
+                /m/{getMenuSlugFromLocation()}
+              </div>
+            </div>
+          </div>
+        ) : menuNotFoundSlug ? (
+          <div className="min-h-[70vh] flex items-center justify-center p-6">
+            <div className="max-w-md w-full p-6 rounded-2xl border border-rose-500/30 bg-white dark:bg-slate-900 text-center space-y-3 shadow-sm">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                {lang === 'en' ? 'Menu Link Not Found' : 'لم يتم العثور على رابط هذا المنيو'}
+              </h2>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                {lang === 'en'
+                  ? `No restaurant or branch matches "/m/${menuNotFoundSlug}". Please verify the link with the establishment.`
+                  : `لا يوجد مطعم أو فرع مسجل بالرابط "/m/${menuNotFoundSlug}". تأكد من كتابة الرابط بشكل صحيح أو تواصل مع المنشأة.`}
+              </p>
+              <button
+                type="button"
+                onClick={() => navigateRoute('landing')}
+                className="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold hover:opacity-90"
+              >
+                {lang === 'en' ? 'Back to Soufra QR' : 'العودة إلى الرئيسية'}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <PublicQrMenuView initialTable={tableParam} initialHall={hallParam} />
+        )
       )}
       {route === 'superadmin' && (
         <SuperAdminConsole onOpenAuth={() => openAuthModal('signin')} />
@@ -253,9 +364,9 @@ function AppShell() {
         onClose={() => setAuthOpen(false)}
         onOwnerRegistered={() => {
           setDashboardTab('analytics');
-          setRoute('admin');
+          navigateRoute('admin');
         }}
-        onSuperAdminAuthenticated={() => setRoute('superadmin')}
+        onSuperAdminAuthenticated={() => navigateRoute('superadmin')}
         onStaffAuthenticated={handleStaffRouted}
       />
     </div>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { UserPlus, Shield, Monitor, QrCode, Copy, Check, KeyRound, ExternalLink } from 'lucide-react';
+import { UserPlus, Shield, Monitor, QrCode, Copy, Check, KeyRound, ExternalLink, MapPin } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import {
   CAPTAIN_PERMISSIONS,
@@ -33,9 +33,11 @@ export function StaffRbacTab() {
     addStaffMember,
     toggleStaffPermission,
     toggleStaffScreen,
+    updateStaffBranch,
     toggleStaffSuspension,
   } = useApp();
   const isEn = lang === 'en';
+  const branches = activeRestaurant.branches || [];
 
   const [selectedStaffId, setSelectedStaffId] = useState(staff[0]?.id || '');
   const [showAdd, setShowAdd] = useState(false);
@@ -45,6 +47,7 @@ export function StaffRbacTab() {
   const [tempPassword, setTempPassword] = useState('123456');
   const [role, setRole] = useState<StaffRole>('cashier');
   const [stationKey, setStationKey] = useState(stations[0]?.stationKey || 'kitchen');
+  const [addBranchId, setAddBranchId] = useState('');
   const [copiedId, setCopiedId] = useState<string>('');
   const [qrMember, setQrMember] = useState<StaffMember | null>(null);
 
@@ -94,6 +97,9 @@ export function StaffRbacTab() {
             : STATION_STAFF_PERMISSIONS;
 
     const cleanUsername = username.trim().toLowerCase().replace(/\s+/g, '.');
+    const assignedBranch = addBranchId
+      ? branches.find((b) => b.id === addBranchId)
+      : undefined;
     const created = addStaffMember({
       name: name.trim(),
       username: cleanUsername,
@@ -129,6 +135,12 @@ export function StaffRbacTab() {
               ? ['captain']
               : [`station:${stationKey}`],
       permissions: { ...basePerms },
+      branchId: assignedBranch?.id,
+      branchName: assignedBranch
+        ? isEn
+          ? assignedBranch.nameEn
+          : assignedBranch.nameAr
+        : undefined,
       tempPassword: tempPassword.trim() || '123456',
       mustChangePassword: true,
       isActive: true,
@@ -141,6 +153,7 @@ export function StaffRbacTab() {
     setPhone('2010');
     setUsername('');
     setTempPassword('123456');
+    setAddBranchId('');
     setShowAdd(false);
   };
 
@@ -262,6 +275,27 @@ export function StaffRbacTab() {
               </select>
             </div>
           </div>
+          {branches.length > 0 && (
+            <div className="sm:col-span-2 lg:col-span-5">
+              <label className="block text-xs text-slate-500 mb-1">
+                {isEn ? 'Assigned Branch (Optional)' : 'الفرع المصرح بالدخول عليه'}
+              </label>
+              <select
+                value={addBranchId}
+                onChange={(e) => setAddBranchId(e.target.value)}
+                className="w-full sm:w-72 px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+              >
+                <option value="">
+                  {isEn ? 'All Branches (Unrestricted)' : 'كل الفروع (بدون تقييد بفرع محدد)'}
+                </option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {isEn ? b.nameEn : b.nameAr}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <button
             type="submit"
             className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
@@ -305,6 +339,13 @@ export function StaffRbacTab() {
                       <div className="text-[11px] text-slate-500">
                         {isEn ? m.jobTitleEn : m.jobTitleAr} · {m.allowedScreens.length}{' '}
                         {isEn ? 'screens' : 'شاشات'}
+                        {m.branchName
+                          ? ` · ${m.branchName}`
+                          : branches.length > 1
+                            ? isEn
+                              ? ' · All Branches'
+                              : ' · كل الفروع'
+                            : ''}
                       </div>
                     </td>
                     <td className="px-4 py-3">
@@ -384,6 +425,34 @@ export function StaffRbacTab() {
                   <span>{isEn ? 'Temp Pass Active' : 'باسورد مؤقت'}</span>
                 </span>
               )}
+            </div>
+
+            <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-amber-500" />
+                <span>{isEn ? 'Assigned Branch' : 'الفرع المعين للموظف'}</span>
+              </div>
+              <select
+                disabled={isOwnerLocked}
+                value={selectedMember.branchId || ''}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  const br = branches.find((b) => b.id === nextId);
+                  updateStaffBranch(
+                    selectedMember.id,
+                    nextId,
+                    br ? (isEn ? br.nameEn : br.nameAr) : '',
+                  );
+                }}
+                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+              >
+                <option value="">{isEn ? 'All Branches' : 'كل الفروع'}</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {isEn ? b.nameEn : b.nameAr}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">

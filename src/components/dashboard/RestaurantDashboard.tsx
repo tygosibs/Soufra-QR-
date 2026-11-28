@@ -19,10 +19,14 @@ import {
   Check,
   ChefHat,
   ExternalLink,
+  CreditCard,
+  Gift,
 } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { SUPABASE_QUICK_GRANT_SQL } from '../../lib/supabaseClient';
 import { AnalyticsOverviewTab } from './AnalyticsOverviewTab';
+import { CashierCaptainPosTab } from './CashierCaptainPosTab';
+import { CustomersOffersTab } from './CustomersOffersTab';
 import { WhatsAppHubTab } from './WhatsAppHubTab';
 import { ThermalPrintQueueTab } from './ThermalPrintQueueTab';
 import { MenuBuilderTab } from './MenuBuilderTab';
@@ -49,6 +53,8 @@ interface RestaurantDashboardProps {
 
 const TAB_ICONS: Record<DashboardTabConfig['id'], typeof BarChart3> = {
   analytics: BarChart3,
+  pos_cashier: CreditCard,
+  customers: Gift,
   whatsapp: MessageSquare,
   printer: Printer,
   stations: Monitor,
@@ -96,6 +102,9 @@ export function RestaurantDashboard({
     if (!activeStaffUser || activeStaffUser.role === 'owner' || isSuperAdmin) return true;
     const p = activeStaffUser.permissions;
     if (tab.id === 'analytics') return p.canViewShiftReports;
+    if (tab.id === 'pos_cashier')
+      return p.canSettleChecks || p.canAddEditTableOrders || p.canManageShifts;
+    if (tab.id === 'customers') return p.canManageCustomers || p.canEditMenu;
     if (tab.id === 'whatsapp') return p.canConfigureOperations || p.canViewOrders;
     if (tab.id === 'printer') return p.canViewOrders || p.canSettleChecks;
     if (tab.id === 'stations') return p.canManageStations;
@@ -485,6 +494,8 @@ export function RestaurantDashboard({
         ) : (
           <>
             {activeTab === 'analytics' && <AnalyticsOverviewTab />}
+            {activeTab === 'pos_cashier' && <CashierCaptainPosTab />}
+            {activeTab === 'customers' && <CustomersOffersTab />}
             {activeTab === 'whatsapp' && <WhatsAppHubTab />}
             {activeTab === 'printer' && <ThermalPrintQueueTab />}
             {activeTab === 'stations' && <StationsScreensTab />}

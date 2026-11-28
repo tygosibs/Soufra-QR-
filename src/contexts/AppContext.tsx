@@ -2,14 +2,19 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import {
   FULL_PERMISSIONS,
   INITIAL_CATEGORIES,
+  INITIAL_CUSTOMERS,
+  INITIAL_DRAWER_EXPENSES,
   INITIAL_HALLS,
   INITIAL_MENU_ITEMS,
+  INITIAL_MENU_OFFERS,
   INITIAL_ORDERS,
   INITIAL_PLATFORM_CONFIG,
   INITIAL_PLATFORM_PROMOS,
   INITIAL_PRINT_JOBS,
   INITIAL_RESTAURANTS,
+  INITIAL_RESTAURANT_PROMOS,
   INITIAL_SERVICE_CALLS,
+  INITIAL_SHIFTS,
   INITIAL_STAFF,
   INITIAL_STATIONS,
   INITIAL_TABLES,
@@ -26,12 +31,16 @@ import {
   AppLang,
   BuiltinThemeId,
   Category,
+  CustomerOrderItemSnapshot,
+  CustomerProfile,
+  DrawerExpense,
   FacilityPrefix,
   FacilityType,
   Hall,
   ItemPrepState,
   MenuColorMode,
   MenuItem,
+  MenuOffer,
   Order,
   OrderItem,
   OrderType,
@@ -42,6 +51,7 @@ import {
   QrStyleConfig,
   Restaurant,
   RestaurantBranch,
+  RestaurantPromoCode,
   RestaurantTable,
   ServiceCall,
   StaffMember,
@@ -50,6 +60,7 @@ import {
   WhatsAppMessage,
   WhatsAppMessageType,
   WorkShiftConfig,
+  WorkShiftRecord,
 } from '../types/soufra';
 
 export type ActiveRoleMode = 'superadmin' | 'owner' | 'manager' | 'cashier' | 'captain' | 'station_staff';
@@ -59,10 +70,14 @@ interface SubmitOrderInput {
   customerName: string;
   customerPhone: string;
   orderType: OrderType;
+  branchId?: string;
+  branchName?: string;
   hallName?: string;
   tableNumber?: string;
   deliveryAddress?: string;
   notes?: string;
+  discountAmount?: number;
+  promoCode?: string;
   items: Array<{
     menuItem: MenuItem;
     quantity: number;
@@ -152,6 +167,14 @@ interface AppContextValue {
       nameAr: string;
       nameEn: string;
       logoUrl: string;
+      branches?: Array<{
+        id: string;
+        nameAr: string;
+        nameEn: string;
+        menuSlug?: string;
+        isMain: boolean;
+        isActive: boolean;
+      }>;
     };
     error?: string;
   }>;
@@ -159,6 +182,7 @@ interface AppContextValue {
     restaurantPortalOrSlug: string,
     username: string,
     password: string,
+    selectedBranchId?: string,
   ) => Promise<{ ok: boolean; staff?: StaffMember; mustChangePassword?: boolean; error?: string }>;
   changeStaffPassword: (staffId: string, newPassword: string, oldPassword?: string) => void;
   getGoogleOAuthUrl: () => Promise<{ url?: string; error?: string }>;
@@ -188,6 +212,11 @@ interface AppContextValue {
   printJobs: ThermalPrintJob[];
   serviceCalls: ServiceCall[];
   platformPromos: PlatformPromo[];
+  customers: CustomerProfile[];
+  menuOffers: MenuOffer[];
+  restaurantPromos: RestaurantPromoCode[];
+  shifts: WorkShiftRecord[];
+  drawerExpenses: DrawerExpense[];
 
   updateRestaurant: (id: string, patch: Partial<Restaurant>) => void;
   createRestaurant: (input: CreateRestaurantInput) => Restaurant;
@@ -201,6 +230,21 @@ interface AppContextValue {
   toggleRestaurantBranch: (branchId: string) => void;
   setActiveBranchId: (branchId: string) => void;
   updateBranchShifts: (branchId: string, shifts: WorkShiftConfig[]) => void;
+  checkMenuSlugAvailability: (
+    rawSlug: string,
+    excludeBranchId?: string,
+    excludeRestaurantId?: string,
+  ) => Promise<{ available: boolean; normalized: string; reason?: string }>;
+  updateRestaurantMenuSlug: (
+    restaurantId: string,
+    newSlug: string,
+  ) => Promise<{ ok: boolean; slug?: string; error?: string }>;
+  updateBranchMenuSlug: (
+    branchId: string,
+    newSlug: string,
+  ) => Promise<{ ok: boolean; slug?: string; error?: string }>;
+  resolveMenuBySlug: (slug: string) => Promise<{ restaurantId: string; branchId?: string } | null>;
+  clearPublicMenuOverride: () => void;
   resetRestaurantTestData: (
     restaurantId: string,
     options?: { clearMenuAndLayout?: boolean },
@@ -216,11 +260,23 @@ interface AppContextValue {
   // Menu & Routing
   addCategory: (cat: Omit<Category, 'id' | 'restaurantId'>) => void;
   addMenuItem: (item: Omit<MenuItem, 'id' | 'restaurantId' | 'ordersCount'>) => void;
+  updateMenuItem: (itemId: string, patch: Partial<MenuItem>) => void;
   toggleItemAvailability: (itemId: string) => void;
+  toggleItemBranchAvailability: (itemId: string, branchId: string) => void;
   updateItemStation: (itemId: string, stationKey: string) => void;
 
-  // Tables & QR
+  // Halls, Tables & QR
+  addHall: (input: { nameAr: string; nameEn?: string; hallType: Hall['hallType']; assignedCaptainName?: string }) => Hall;
+  assignHallCaptain: (hallId: string, captainName: string) => void;
   addTable: (input: { hallId: string; tableNumber: string; seats: number }) => void;
+  addTablesBatch: (input: {
+    hallId: string;
+    prefix: string;
+    fromNum: number;
+    toNum: number;
+    skipNumbers?: number[];
+    seats: number;
+  }) => number;
   updateTableQrStyle: (tableId: string, style: QrStyleConfig) => void;
   updateTableStatus: (tableId: string, status: RestaurantTable['status']) => void;
 
@@ -228,12 +284,41 @@ interface AppContextValue {
   addStaffMember: (member: Omit<StaffMember, 'id' | 'restaurantId' | 'lastLoginAt'>) => StaffMember;
   toggleStaffPermission: (staffId: string, key: keyof StaffMember['permissions']) => void;
   toggleStaffScreen: (staffId: string, screenKey: string) => void;
+  updateStaffBranch: (staffId: string, branchId: string, branchName: string) => void;
   toggleStaffSuspension: (staffId: string) => void;
+
+  // Guest CRM, Offers & Promos
+  registerGuestCustomer: (input: {
+    restaurantId: string;
+    fullName: string;
+    phone: string;
+    preferredOrderType: OrderType;
+    address?: string;
+    branchId?: string;
+    branchName?: string;
+  }) => Promise<CustomerProfile | null>;
+  lookupGuestByPhone: (restaurantId: string, phone: string) => Promise<CustomerProfile | null>;
+  toggleGuestFavorite: (restaurantId: string, phone: string, itemId: string) => Promise<string[]>;
+  addMenuOffer: (offer: Omit<MenuOffer, 'id' | 'restaurantId' | 'sortOrder'>) => MenuOffer;
+  toggleMenuOffer: (offerId: string) => void;
+  deleteMenuOffer: (offerId: string) => void;
+  addRestaurantPromo: (promo: Omit<RestaurantPromoCode, 'id' | 'restaurantId' | 'createdAt'>) => RestaurantPromoCode;
+  toggleRestaurantPromo: (promoId: string) => void;
+  deleteRestaurantPromo: (promoId: string) => void;
+
+  // Cashier Shifts & Drawer Expenses
+  openShift: (input: { cashierName: string; slotName: string; openingFloat: number }) => WorkShiftRecord;
+  closeShift: (shiftId: string, actualCash: number) => void;
+  addDrawerExpense: (input: { shiftId: string; cashierName: string; amount: number; description: string; note?: string }) => DrawerExpense | null;
 
   // Orders, Kitchen Routing, Printing & WhatsApp
   submitOrder: (input: SubmitOrderInput) => Promise<Order>;
   advanceOrderItemPrepState: (orderId: string, orderItemId: string, nextState: ItemPrepState, actorName: string) => void;
-  settleOrder: (orderId: string, method: PaymentMethod) => void;
+  settleOrder: (
+    orderId: string,
+    method: PaymentMethod,
+    splitDetails?: { cashAmount?: number; visaAmount?: number },
+  ) => void;
   unlockClosedOrderAsSuperAdmin: (orderId: string) => void;
   sendWhatsAppMessage: (params: {
     restaurantId?: string;
@@ -327,6 +412,18 @@ function getFacilityPrefix(facilityType: FacilityType): FacilityPrefix {
   return 'RE';
 }
 
+const RESERVED_MENU_SLUGS = new Set(['api', 'assets', 'm', 'admin', 'kds', 'superadmin', 'login', 'staff']);
+
+export function normalizeMenuSlug(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 42);
+}
+
 const EMPTY_RESTAURANT_PLACEHOLDER: Restaurant = {
   id: 'empty_placeholder',
   ownerId: '',
@@ -399,6 +496,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [activeRestaurantId, setActiveRestaurantId] = useState<string>(
     initialZeroed ? '' : INITIAL_RESTAURANTS[0].id,
   );
+  const [publicMenuRestId, setPublicMenuRestId] = useState<string | null>(null);
   const [allStations, setAllStations] = useState<PrepStation[]>(initialZeroed ? [] : INITIAL_STATIONS);
   const [allHalls, setAllHalls] = useState<Hall[]>(initialZeroed ? [] : INITIAL_HALLS);
   const [allTables, setAllTables] = useState<RestaurantTable[]>(initialZeroed ? [] : INITIAL_TABLES);
@@ -412,6 +510,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [allPrintJobs, setAllPrintJobs] = useState<ThermalPrintJob[]>(initialZeroed ? [] : INITIAL_PRINT_JOBS);
   const [allServiceCalls, setAllServiceCalls] = useState<ServiceCall[]>(initialZeroed ? [] : INITIAL_SERVICE_CALLS);
   const [platformPromos, setPlatformPromos] = useState<PlatformPromo[]>(INITIAL_PLATFORM_PROMOS);
+  const [allCustomers, setAllCustomers] = useState<CustomerProfile[]>(initialZeroed ? [] : INITIAL_CUSTOMERS);
+  const [allMenuOffers, setAllMenuOffers] = useState<MenuOffer[]>(initialZeroed ? [] : INITIAL_MENU_OFFERS);
+  const [allRestaurantPromos, setAllRestaurantPromos] = useState<RestaurantPromoCode[]>(
+    initialZeroed ? [] : INITIAL_RESTAURANT_PROMOS,
+  );
+  const [allShifts, setAllShifts] = useState<WorkShiftRecord[]>(initialZeroed ? [] : INITIAL_SHIFTS);
+  const [allDrawerExpenses, setAllDrawerExpenses] = useState<DrawerExpense[]>(
+    initialZeroed ? [] : INITIAL_DRAWER_EXPENSES,
+  );
 
   const loadingRestaurantsRef = useRef<boolean>(false);
   const lastLoadedAtRef = useRef<number>(0);
@@ -488,13 +595,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const fSerial = Number(r.facility_serial || 1003 + idx);
         const fCode = r.facility_code || `${fPrefix}-${fSerial}`;
         const rawBranches: RestaurantBranch[] = Array.isArray(r.branches) && r.branches.length > 0
-          ? r.branches.map((b: Record<string, any>) => ({
+          ? r.branches.map((b: Record<string, any>, bIdx: number) => ({
               id: b.id,
               restaurantId: b.restaurantId || r.id,
               nameAr: b.nameAr || 'الفرع الرئيسي',
               nameEn: b.nameEn || b.nameAr || 'Main Branch',
               phone: b.phone || r.whatsapp_number || '',
               address: b.address || '',
+              menuSlug:
+                normalizeMenuSlug(b.menuSlug || b.menu_slug || '') ||
+                (b.isMain || bIdx === 0 ? r.slug : `${r.slug}-${bIdx + 1}`),
               isMain: Boolean(b.isMain),
               isActive: b.isActive ?? true,
               shifts: Array.isArray(b.shifts) && b.shifts.length > 0 ? b.shifts : createDefaultWorkShifts(3),
@@ -507,6 +617,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 nameEn: 'Main Branch',
                 phone: r.whatsapp_number || '',
                 address: '',
+                menuSlug: r.slug,
                 isMain: true,
                 isActive: true,
                 shifts: createDefaultWorkShifts(3),
@@ -561,7 +672,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           for (const rest of mappedRestaurants) {
             const matched = branchRows
               .filter((b: Record<string, any>) => b.restaurant_id === rest.id)
-              .map((b: Record<string, any>) => {
+              .map((b: Record<string, any>, bIdx: number) => {
                 const jsonBranch = rest.branches.find((jb) => jb.id === b.id || (jb.isMain && b.is_main));
                 return {
                   id: b.id,
@@ -570,6 +681,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                   nameEn: b.name_en || b.name_ar,
                   phone: b.phone || '',
                   address: b.address || '',
+                  menuSlug:
+                    normalizeMenuSlug(b.menu_slug || jsonBranch?.menuSlug || '') ||
+                    (b.is_main || bIdx === 0 ? rest.slug : `${rest.slug}-${bIdx + 1}`),
                   isMain: Boolean(b.is_main),
                   isActive: b.is_active ?? true,
                   shifts: jsonBranch?.shifts || createDefaultWorkShifts(3),
@@ -609,7 +723,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setActiveRestaurantId((prev) => prev || mappedRestaurants[0].id);
       }
 
-      const [stRes, hallRes, tblRes, catRes, itemRes, stfRes] = await Promise.all([
+      const [stRes, hallRes, tblRes, catRes, itemRes, stfRes, offRes, promoRes, custRes, shiftRes, expRes, ordRes, oiRes, scRes] = await Promise.all([
         supabase.from('prep_stations').select('*').in('restaurant_id', dbIds),
         supabase.from('halls').select('*').in('restaurant_id', dbIds),
         supabase.from('restaurant_tables').select('*').in('restaurant_id', dbIds),
@@ -617,6 +731,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         supabase.from('menu_items').select('*').in('restaurant_id', dbIds),
         userId
           ? supabase.from('staff_members').select('*').in('restaurant_id', dbIds)
+          : Promise.resolve({ data: null }),
+        supabase.from('menu_offers').select('*').in('restaurant_id', dbIds),
+        supabase.from('restaurant_promo_codes').select('*').in('restaurant_id', dbIds),
+        userId
+          ? supabase.from('customers').select('*').in('restaurant_id', dbIds).order('last_visit_at', { ascending: false })
+          : Promise.resolve({ data: null }),
+        userId
+          ? supabase.from('shifts').select('*').in('restaurant_id', dbIds).order('started_at', { ascending: false })
+          : Promise.resolve({ data: null }),
+        userId
+          ? supabase.from('drawer_expenses').select('*').in('restaurant_id', dbIds).order('created_at', { ascending: false })
+          : Promise.resolve({ data: null }),
+        userId
+          ? supabase.from('orders').select('*').in('restaurant_id', dbIds).order('created_at', { ascending: false }).limit(200)
+          : Promise.resolve({ data: null }),
+        userId
+          ? supabase.from('order_items').select('*').in('restaurant_id', dbIds)
+          : Promise.resolve({ data: null }),
+        userId
+          ? supabase.from('service_calls').select('*').in('restaurant_id', dbIds).order('created_at', { ascending: false })
           : Promise.resolve({ data: null }),
       ]);
 
@@ -721,6 +855,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         calories: m.calories ?? undefined,
         isSpicy: Boolean(m.is_spicy),
         isAvailable: m.is_available ?? true,
+        disabledBranchIds: Array.isArray(m.disabled_branch_ids) ? m.disabled_branch_ids : [],
         ordersCount: Number(m.orders_count ?? 0),
         sizes: Array.isArray(m.sizes) ? m.sizes : [],
         addons: Array.isArray(m.addons) ? m.addons : [],
@@ -749,6 +884,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         allowedScreens: Array.isArray(s.allowed_screens) ? s.allowed_screens : [],
         permissions: { ...FULL_PERMISSIONS, ...(s.effective_permissions || {}) },
         hallId: s.hall_id || undefined,
+        branchId: s.branch_id || undefined,
+        branchName: s.branch_name || undefined,
         inviteCode: s.invite_code || undefined,
         mustChangePassword: Boolean(s.must_change_password),
         isActive: s.is_active ?? true,
@@ -760,6 +897,185 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setAllStaff([
           ...mappedStaff,
           ...INITIAL_STAFF.filter((s) => !dbIds.includes(s.restaurantId)),
+        ]);
+      }
+
+      const mappedOffers: MenuOffer[] = (offRes.data || []).map((o: Record<string, any>) => ({
+        id: o.id,
+        restaurantId: o.restaurant_id,
+        titleAr: o.title,
+        titleEn: o.title_en || o.title,
+        subtitleAr: o.subtitle || '',
+        subtitleEn: o.subtitle_en || o.subtitle || '',
+        placement: o.placement || 'top',
+        animation: o.animation || 'marquee',
+        bgColor: o.bg_color || '#B45309',
+        textColor: o.text_color || '#FFFFFF',
+        promoCode: o.promo_code || '',
+        discountPercent: Number(o.discount_percent || 0),
+        isActive: o.is_active ?? true,
+        sortOrder: Number(o.sort_order ?? 0),
+      }));
+      if (mappedOffers.length > 0) {
+        setAllMenuOffers([
+          ...mappedOffers,
+          ...INITIAL_MENU_OFFERS.filter((o) => !dbIds.includes(o.restaurantId)),
+        ]);
+      }
+
+      const mappedPromos: RestaurantPromoCode[] = (promoRes.data || []).map((p: Record<string, any>) => ({
+        id: p.id,
+        restaurantId: p.restaurant_id,
+        code: p.code,
+        promoType: p.promo_type || 'percent',
+        value: Number(p.value || 0),
+        minOrder: Number(p.min_order || 0),
+        isActive: p.is_active ?? true,
+        createdAt: p.created_at || new Date().toISOString(),
+      }));
+      if (mappedPromos.length > 0) {
+        setAllRestaurantPromos([
+          ...mappedPromos,
+          ...INITIAL_RESTAURANT_PROMOS.filter((p) => !dbIds.includes(p.restaurantId)),
+        ]);
+      }
+
+      const mappedCustomers: CustomerProfile[] = (custRes.data || []).map((c: Record<string, any>) => ({
+        id: c.id,
+        restaurantId: c.restaurant_id,
+        fullName: c.full_name,
+        phone: c.phone,
+        preferredOrderType: c.preferred_order_type || 'dine_in',
+        branchId: c.branch_id || undefined,
+        branchName: c.branch_name || undefined,
+        address: c.address || '',
+        totalOrders: Number(c.total_orders || 0),
+        firstOrderDiscountUsed: Boolean(c.first_order_discount_used),
+        favoriteItemIds: Array.isArray(c.favorite_item_ids) ? c.favorite_item_ids : [],
+        lastOrderItems: Array.isArray(c.last_order_items) ? c.last_order_items : [],
+        lastVisitAt: c.last_visit_at || c.created_at || new Date().toISOString(),
+        createdAt: c.created_at || new Date().toISOString(),
+      }));
+      if (mappedCustomers.length > 0) {
+        setAllCustomers([
+          ...mappedCustomers,
+          ...INITIAL_CUSTOMERS.filter((c) => !dbIds.includes(c.restaurantId)),
+        ]);
+      }
+
+      const mappedShifts: WorkShiftRecord[] = (shiftRes.data || []).map((sh: Record<string, any>) => ({
+        id: sh.id,
+        restaurantId: sh.restaurant_id,
+        cashierName: sh.cashier_name,
+        slotName: sh.slot_name || 'الوردية الحالية',
+        openingFloat: Number(sh.opening_float || 0),
+        cashSales: Number(sh.cash_sales || 0),
+        visaSales: Number(sh.visa_sales || 0),
+        expensesTotal: Number(sh.expenses_total || 0),
+        expectedCash: Number(sh.expected_cash || 0),
+        actualCash: sh.actual_cash !== null && sh.actual_cash !== undefined ? Number(sh.actual_cash) : undefined,
+        variance: sh.variance !== null && sh.variance !== undefined ? Number(sh.variance) : undefined,
+        status: sh.status === 'closed' ? 'closed' : 'open',
+        startedAt: sh.started_at || sh.created_at,
+        endedAt: sh.ended_at || undefined,
+      }));
+      if (mappedShifts.length > 0) {
+        setAllShifts([
+          ...mappedShifts,
+          ...INITIAL_SHIFTS.filter((sh) => !dbIds.includes(sh.restaurantId)),
+        ]);
+      }
+
+      const mappedExpenses: DrawerExpense[] = (expRes.data || []).map((ex: Record<string, any>) => ({
+        id: ex.id,
+        restaurantId: ex.restaurant_id,
+        shiftId: ex.shift_id,
+        cashierName: ex.cashier_name,
+        amount: Number(ex.amount || 0),
+        description: ex.description,
+        note: ex.note || '',
+        createdAt: ex.created_at,
+      }));
+      if (mappedExpenses.length > 0) {
+        setAllDrawerExpenses([
+          ...mappedExpenses,
+          ...INITIAL_DRAWER_EXPENSES.filter((ex) => !dbIds.includes(ex.restaurantId)),
+        ]);
+      }
+
+      const mappedOrderItemsByOrder = new Map<string, OrderItem[]>();
+      for (const oi of oiRes.data || []) {
+        const list = mappedOrderItemsByOrder.get(oi.order_id) || [];
+        list.push({
+          id: oi.id,
+          orderId: oi.order_id,
+          menuItemId: oi.menu_item_id || '',
+          nameAr: oi.item_name,
+          nameEn: oi.item_name_en || oi.item_name,
+          sizeName: oi.size_name || undefined,
+          addonNames: Array.isArray(oi.addon_names) ? oi.addon_names : [],
+          quantity: Number(oi.quantity || 1),
+          unitPrice: Number(oi.unit_price || 0),
+          lineTotal: Number(oi.line_total || 0),
+          notes: oi.notes || undefined,
+          stationKey: oi.station_key || 'kitchen',
+          stationNameAr: oi.station_name || 'المطبخ',
+          stationNameEn: oi.station_name || 'Kitchen',
+          prepState: oi.prep_state || 'pending',
+          updatedByName: oi.updated_by_name || undefined,
+        });
+        mappedOrderItemsByOrder.set(oi.order_id, list);
+      }
+
+      const mappedOrders: Order[] = (ordRes.data || []).map((o: Record<string, any>) => ({
+        id: o.id,
+        restaurantId: o.restaurant_id,
+        orderNumber: o.order_number,
+        customerName: o.customer_name || 'ضيف',
+        customerPhone: o.customer_phone || '',
+        orderType: o.order_type || 'dine_in',
+        branchId: o.branch_id || undefined,
+        branchName: o.branch_name || undefined,
+        hallName: o.hall_name || undefined,
+        tableNumber: o.table_number || undefined,
+        deliveryAddress: o.delivery_address || undefined,
+        notes: o.notes || undefined,
+        items: mappedOrderItemsByOrder.get(o.id) || [],
+        subtotal: Number(o.subtotal || 0),
+        serviceCharge: Number(o.service_charge || 0),
+        taxAmount: Number(o.tax_amount || 0),
+        discountAmount: Number(o.discount_amount || 0),
+        promoCode: o.promo_code || undefined,
+        total: Number(o.total || 0),
+        status: o.status || 'pending',
+        shiftId: o.shift_id || undefined,
+        paymentMethod: o.payment_method || undefined,
+        cashPaidAmount: o.cash_paid_amount !== null && o.cash_paid_amount !== undefined ? Number(o.cash_paid_amount) : undefined,
+        visaPaidAmount: o.visa_paid_amount !== null && o.visa_paid_amount !== undefined ? Number(o.visa_paid_amount) : undefined,
+        superAdminUnlocked: Boolean(o.super_admin_unlocked),
+        createdAt: o.created_at,
+      }));
+      if (mappedOrders.length > 0) {
+        setAllOrders([
+          ...mappedOrders,
+          ...INITIAL_ORDERS.filter((o) => !dbIds.includes(o.restaurantId)),
+        ]);
+      }
+
+      const mappedCalls: ServiceCall[] = (scRes.data || []).map((sc: Record<string, any>) => ({
+        id: sc.id,
+        restaurantId: sc.restaurant_id,
+        hallName: sc.hall_name || '',
+        tableNumber: sc.table_number,
+        guestName: sc.guest_name || 'Guest',
+        callType: sc.call_type || 'call_waiter',
+        status: sc.status || 'pending',
+        createdAt: sc.created_at,
+      }));
+      if (mappedCalls.length > 0) {
+        setAllServiceCalls([
+          ...mappedCalls,
+          ...INITIAL_SERVICE_CALLS.filter((sc) => !dbIds.includes(sc.restaurantId)),
         ]);
       }
     } catch {
@@ -816,26 +1132,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       .maybeSingle()
       .then(({ data }) => {
         if (!data) return;
-        setPlatformConfig((prev) => ({
-          ...prev,
-          heroTitleAr: data.hero_title_ar || prev.heroTitleAr,
-          heroTitleEn: data.hero_title_en || prev.heroTitleEn,
-          heroSubtitleAr: data.hero_subtitle_ar || prev.heroSubtitleAr,
-          heroSubtitleEn: data.hero_subtitle_en || prev.heroSubtitleEn,
-          navItems: Array.isArray(data.nav_items) && data.nav_items.length > 0 ? data.nav_items : prev.navItems,
-          dashboardTabs:
+        setPlatformConfig((prev) => {
+          const loadedTabs =
             Array.isArray(data.dashboard_tabs) && data.dashboard_tabs.length > 0
-              ? data.dashboard_tabs
-              : prev.dashboardTabs,
-          landingSections:
-            Array.isArray(data.landing_sections) && data.landing_sections.length > 0
-              ? data.landing_sections
-              : prev.landingSections,
-          themeOrder:
-            Array.isArray(data.theme_order) && data.theme_order.length > 0
-              ? data.theme_order
-              : prev.themeOrder,
-        }));
+              ? (data.dashboard_tabs as PlatformLayoutConfig['dashboardTabs'])
+              : prev.dashboardTabs;
+          const existingIds = new Set(loadedTabs.map((t) => t.id));
+          const mergedTabs = [
+            ...loadedTabs,
+            ...INITIAL_PLATFORM_CONFIG.dashboardTabs.filter((t) => !existingIds.has(t.id)),
+          ];
+          return {
+            ...prev,
+            heroTitleAr: data.hero_title_ar || prev.heroTitleAr,
+            heroTitleEn: data.hero_title_en || prev.heroTitleEn,
+            heroSubtitleAr: data.hero_subtitle_ar || prev.heroSubtitleAr,
+            heroSubtitleEn: data.hero_subtitle_en || prev.heroSubtitleEn,
+            navItems: Array.isArray(data.nav_items) && data.nav_items.length > 0 ? data.nav_items : prev.navItems,
+            dashboardTabs: mergedTabs,
+            landingSections:
+              Array.isArray(data.landing_sections) && data.landing_sections.length > 0
+                ? data.landing_sections
+                : prev.landingSections,
+            themeOrder:
+              Array.isArray(data.theme_order) && data.theme_order.length > 0
+                ? data.theme_order
+                : prev.themeOrder,
+          };
+        });
       });
 
     const { data: listener } = supabase.auth.onAuthStateChange((_evt, session) => {
@@ -1095,6 +1419,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setAllWhatsappMessages((prev) => prev.filter((w) => !DEMO_RESTAURANT_IDS.has(w.restaurantId)));
       setAllPrintJobs((prev) => prev.filter((p) => !DEMO_RESTAURANT_IDS.has(p.restaurantId)));
       setAllServiceCalls((prev) => prev.filter((c) => !DEMO_RESTAURANT_IDS.has(c.restaurantId)));
+      setAllCustomers((prev) => prev.filter((c) => !DEMO_RESTAURANT_IDS.has(c.restaurantId)));
+      setAllMenuOffers((prev) => prev.filter((o) => !DEMO_RESTAURANT_IDS.has(o.restaurantId)));
+      setAllRestaurantPromos((prev) => prev.filter((p) => !DEMO_RESTAURANT_IDS.has(p.restaurantId)));
+      setAllShifts((prev) => prev.filter((s) => !DEMO_RESTAURANT_IDS.has(s.restaurantId)));
+      setAllDrawerExpenses((prev) => prev.filter((e) => !DEMO_RESTAURANT_IDS.has(e.restaurantId)));
     } else {
       setRestaurants((prev) => {
         const existingSlugs = new Set(prev.map((r) => r.slug.toLowerCase()));
@@ -1115,6 +1444,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ]);
       setAllPrintJobs((prev) => [...prev.filter((p) => !DEMO_RESTAURANT_IDS.has(p.restaurantId)), ...INITIAL_PRINT_JOBS]);
       setAllServiceCalls((prev) => [...prev.filter((c) => !DEMO_RESTAURANT_IDS.has(c.restaurantId)), ...INITIAL_SERVICE_CALLS]);
+      setAllCustomers((prev) => [...prev.filter((c) => !DEMO_RESTAURANT_IDS.has(c.restaurantId)), ...INITIAL_CUSTOMERS]);
+      setAllMenuOffers((prev) => [...prev.filter((o) => !DEMO_RESTAURANT_IDS.has(o.restaurantId)), ...INITIAL_MENU_OFFERS]);
+      setAllRestaurantPromos((prev) => [...prev.filter((p) => !DEMO_RESTAURANT_IDS.has(p.restaurantId)), ...INITIAL_RESTAURANT_PROMOS]);
+      setAllShifts((prev) => [...prev.filter((s) => !DEMO_RESTAURANT_IDS.has(s.restaurantId)), ...INITIAL_SHIFTS]);
+      setAllDrawerExpenses((prev) => [...prev.filter((e) => !DEMO_RESTAURANT_IDS.has(e.restaurantId)), ...INITIAL_DRAWER_EXPENSES]);
     }
   }, []);
 
@@ -1122,19 +1456,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (isAuthenticated && !isSuperAdmin && !activeStaffUser) {
       return restaurants.filter(
         (r) =>
-          !DEMO_RESTAURANT_IDS.has(r.id) &&
-          ((authUserId && r.ownerId === authUserId) ||
-            (authEmail && r.ownerEmail.toLowerCase() === authEmail.toLowerCase())),
+          (publicMenuRestId && r.id === publicMenuRestId) ||
+          (!DEMO_RESTAURANT_IDS.has(r.id) &&
+            ((authUserId && r.ownerId === authUserId) ||
+              (authEmail && r.ownerEmail.toLowerCase() === authEmail.toLowerCase()))),
       );
     }
     return restaurants;
-  }, [restaurants, isAuthenticated, isSuperAdmin, activeStaffUser, authUserId, authEmail]);
+  }, [restaurants, isAuthenticated, isSuperAdmin, activeStaffUser, authUserId, authEmail, publicMenuRestId]);
 
   const activeRestaurant = useMemo(
     () =>
+      (publicMenuRestId ? restaurants.find((r) => r.id === publicMenuRestId) : undefined) ||
       scopedRestaurants.find((r) => r.id === activeRestaurantId) ||
       scopedRestaurants[0] || { ...EMPTY_RESTAURANT_PLACEHOLDER, ...placeholderOverride },
-    [scopedRestaurants, activeRestaurantId, placeholderOverride],
+    [publicMenuRestId, restaurants, scopedRestaurants, activeRestaurantId, placeholderOverride],
   );
 
   const stations = useMemo(
@@ -1185,6 +1521,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const serviceCalls = useMemo(
     () => allServiceCalls.filter((c) => c.restaurantId === activeRestaurant.id),
     [allServiceCalls, activeRestaurant.id],
+  );
+  const customers = useMemo(
+    () => allCustomers.filter((c) => c.restaurantId === activeRestaurant.id),
+    [allCustomers, activeRestaurant.id],
+  );
+  const menuOffers = useMemo(
+    () =>
+      allMenuOffers
+        .filter((o) => o.restaurantId === activeRestaurant.id)
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+    [allMenuOffers, activeRestaurant.id],
+  );
+  const restaurantPromos = useMemo(
+    () => allRestaurantPromos.filter((p) => p.restaurantId === activeRestaurant.id),
+    [allRestaurantPromos, activeRestaurant.id],
+  );
+  const shifts = useMemo(
+    () => allShifts.filter((s) => s.restaurantId === activeRestaurant.id),
+    [allShifts, activeRestaurant.id],
+  );
+  const drawerExpenses = useMemo(
+    () => allDrawerExpenses.filter((e) => e.restaurantId === activeRestaurant.id),
+    [allDrawerExpenses, activeRestaurant.id],
   );
 
   const updateRestaurant = useCallback((id: string, patch: Partial<Restaurant>) => {
@@ -1362,16 +1721,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           sort_order: hallToSave.sortOrder,
         }),
         mainBr
-          ? supabase.from('restaurant_branches').insert({
-              id: isUuid(mainBr.id) ? mainBr.id : generateUuid(),
-              restaurant_id: created.id,
-              name_ar: mainBr.nameAr,
-              name_en: mainBr.nameEn,
-              phone: mainBr.phone,
-              address: mainBr.address,
-              is_main: true,
-              is_active: true,
-            })
+          ? supabase
+              .from('restaurant_branches')
+              .insert({
+                id: isUuid(mainBr.id) ? mainBr.id : generateUuid(),
+                restaurant_id: created.id,
+                name_ar: mainBr.nameAr,
+                name_en: mainBr.nameEn,
+                phone: mainBr.phone,
+                address: mainBr.address,
+                menu_slug: mainBr.menuSlug || created.slug,
+                is_main: true,
+                is_active: true,
+              })
+              .then(async (brRes) => {
+                if (
+                  brRes.error &&
+                  (brRes.error.code === 'PGRST204' ||
+                    brRes.error.code === '42703' ||
+                    (brRes.error.message || '').toLowerCase().includes('column'))
+                ) {
+                  await supabase!.from('restaurant_branches').insert({
+                    id: isUuid(mainBr.id) ? mainBr.id : generateUuid(),
+                    restaurant_id: created.id,
+                    name_ar: mainBr.nameAr,
+                    name_en: mainBr.nameEn,
+                    phone: mainBr.phone,
+                    address: mainBr.address,
+                    is_main: true,
+                    is_active: true,
+                  });
+                }
+              })
           : Promise.resolve(),
         supabase
           .from('staff_members')
@@ -1399,7 +1780,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }),
       ]);
 
-      // Phase 2 child records in parallel (tables referencing hall, items referencing category)
+      // Phase 2 child records in parallel (tables referencing hall, items referencing category, welcome offer & promo)
+      const welcomePromoId = generateUuid();
+      const welcomeOfferId = generateUuid();
       await Promise.allSettled([
         supabase.from('restaurant_tables').insert({
           id: tableToSave.id,
@@ -1409,6 +1792,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           seats: tableToSave.seats,
           status: tableToSave.status,
           qr_style_config: tableToSave.qrStyle,
+        }),
+        supabase.from('restaurant_promo_codes').insert({
+          id: welcomePromoId,
+          restaurant_id: created.id,
+          code: 'WELCOME10',
+          promo_type: 'percent',
+          value: 10,
+          min_order: 0,
+          is_active: true,
+        }),
+        supabase.from('menu_offers').insert({
+          id: welcomeOfferId,
+          restaurant_id: created.id,
+          title: 'سجّل الآن واحصل على خصم 10% على أول طلب بكود WELCOME10',
+          title_en: 'Sign up now & get 10% OFF your first order with code WELCOME10',
+          subtitle: 'يسري الخصم فوراً عند إدخال الكود في سلة الطلب',
+          subtitle_en: 'Applies instantly at checkout in your cart',
+          placement: 'top',
+          animation: 'marquee',
+          bg_color: created.primaryColor || '#B45309',
+          text_color: '#FFFFFF',
+          promo_code: 'WELCOME10',
+          discount_percent: 10,
+          is_active: true,
+          sort_order: 1,
         }),
         itemToSave
           ? supabase.from('menu_items').insert({
@@ -1463,6 +1871,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         nameEn: input.mainBranchNameEn?.trim() || 'Main Branch',
         phone: input.whatsappNumber,
         address: input.mainBranchAddress?.trim() || '',
+        menuSlug: cleanSlug,
         isMain: true,
         isActive: true,
         shifts: input.initialShifts?.length ? input.initialShifts : createDefaultWorkShifts(3),
@@ -1533,6 +1942,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           overdueAlertMinutes: 8,
           sortOrder: 2,
         },
+        {
+          id: generateUuid(),
+          restaurantId: restId,
+          stationKey: 'captain',
+          nameAr: 'شاشة الكابتن والصالة',
+          nameEn: 'Hall Captain Screen',
+          color: '#B45309',
+          screenType: 'captain',
+          isActive: true,
+          showPrices: false,
+          thermalPrintMode: 'manual',
+          paperWidth: 80,
+          overdueAlertMinutes: 10,
+          sortOrder: 3,
+        },
       ];
 
       const hallId = generateUuid();
@@ -1567,8 +1991,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         role: 'owner',
         jobTitleAr: 'مالك المطعم (صلاحيات كاملة)',
         jobTitleEn: 'Restaurant Owner (Full Access)',
-        allowedStations: ['kitchen', 'bar'],
-        allowedScreens: ['cashier', 'hall_manager', 'kitchen', 'staff_management', 'menu_editor', 'shift_reports'],
+        allowedStations: ['kitchen', 'bar', 'captain'],
+        allowedScreens: ['cashier', 'captain', 'hall_manager', 'kitchen', 'staff_management', 'menu_editor', 'shift_reports'],
         permissions: { ...FULL_PERMISSIONS },
         isActive: true,
         suspendedType: '',
@@ -1632,6 +2056,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (bundle.itemToSave) {
         setAllMenuItems((prev) => [...prev, bundle.itemToSave!]);
       }
+      setAllRestaurantPromos((prev) => [
+        ...prev,
+        {
+          id: `rpc_boot_${Date.now()}`,
+          restaurantId: bundle.created.id,
+          code: 'WELCOME10',
+          promoType: 'percent',
+          value: 10,
+          minOrder: 0,
+          isActive: true,
+          createdAt: new Date().toISOString(),
+        },
+      ]);
+      setAllMenuOffers((prev) => [
+        ...prev,
+        {
+          id: `off_boot_${Date.now()}`,
+          restaurantId: bundle.created.id,
+          titleAr: 'سجّل الآن واحصل على خصم 10% على أول طلب بكود WELCOME10',
+          titleEn: 'Sign up now & get 10% OFF your first order with code WELCOME10',
+          subtitleAr: 'يسري الخصم فوراً عند إدخال الكود في سلة الطلب',
+          subtitleEn: 'Applies instantly at checkout in your cart',
+          placement: 'top',
+          animation: 'marquee',
+          bgColor: bundle.created.primaryColor || '#B45309',
+          textColor: '#FFFFFF',
+          promoCode: 'WELCOME10',
+          discountPercent: 10,
+          isActive: true,
+          sortOrder: 1,
+        },
+      ]);
     },
     [],
   );
@@ -1913,6 +2369,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             nameAr: localMatch.nameAr,
             nameEn: localMatch.nameEn,
             logoUrl: localMatch.logoUrl,
+            branches: (localMatch.branches || []).map((b) => ({
+              id: b.id,
+              nameAr: b.nameAr,
+              nameEn: b.nameEn,
+              menuSlug: b.menuSlug,
+              isMain: b.isMain,
+              isActive: b.isActive,
+            })),
           },
         };
       }
@@ -1925,6 +2389,41 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           });
           const row = Array.isArray(data) ? data[0] : data;
           if (!error && row?.restaurant_id) {
+            let resolvedBranches: Array<{
+              id: string;
+              nameAr: string;
+              nameEn: string;
+              menuSlug?: string;
+              isMain: boolean;
+              isActive: boolean;
+            }> = Array.isArray(row.branches)
+              ? row.branches.map((b: Record<string, any>) => ({
+                  id: String(b.id || ''),
+                  nameAr: String(b.nameAr || b.name_ar || 'الفرع الرئيسي'),
+                  nameEn: String(b.nameEn || b.name_en || b.nameAr || 'Main Branch'),
+                  menuSlug: b.menuSlug || b.menu_slug || '',
+                  isMain: Boolean(b.isMain ?? b.is_main),
+                  isActive: b.isActive ?? b.is_active ?? true,
+                }))
+              : [];
+
+            if (resolvedBranches.length === 0) {
+              const { data: brRows } = await supabase
+                .from('restaurant_branches')
+                .select('id,name_ar,name_en,menu_slug,is_main,is_active')
+                .eq('restaurant_id', row.restaurant_id);
+              if (brRows && brRows.length > 0) {
+                resolvedBranches = brRows.map((b: Record<string, any>) => ({
+                  id: String(b.id),
+                  nameAr: String(b.name_ar || 'الفرع الرئيسي'),
+                  nameEn: String(b.name_en || b.name_ar || 'Main Branch'),
+                  menuSlug: b.menu_slug || '',
+                  isMain: Boolean(b.is_main),
+                  isActive: b.is_active ?? true,
+                }));
+              }
+            }
+
             return {
               ok: true,
               previewInfo: {
@@ -1936,6 +2435,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 nameAr: row.name_ar,
                 nameEn: row.name_en || row.name_ar,
                 logoUrl: row.logo_url || '/assets/aistudio/soufra_QR_logo_3920b39d.png',
+                branches: resolvedBranches,
               },
             };
           }
@@ -1956,7 +2456,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const loginStaffWithUsername = useCallback(
-    async (restaurantPortalOrSlug: string, username: string, password: string) => {
+    async (
+      restaurantPortalOrSlug: string,
+      username: string,
+      password: string,
+      selectedBranchId?: string,
+    ) => {
       const needle = restaurantPortalOrSlug.trim().toLowerCase();
       const targetRest =
         restaurants.find(
@@ -2008,6 +2513,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               allowedScreens: Array.isArray(row.allowed_screens) ? row.allowed_screens : [],
               permissions: { ...FULL_PERMISSIONS, ...(row.effective_permissions || {}) },
               hallId: row.hall_id || undefined,
+              branchId: row.branch_id || undefined,
+              branchName: row.branch_name || undefined,
               tempPassword: password,
               mustChangePassword: Boolean(row.must_change_password),
               isActive: row.is_active ?? true,
@@ -2041,7 +2548,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               : 'تم إيقاف هذا الحساب من قبل إدارة المنشأة.',
         };
       }
+      if (matchedMember.branchId && selectedBranchId && matchedMember.branchId !== selectedBranchId) {
+        const assignedLabel = matchedMember.branchName || matchedMember.branchId;
+        return {
+          ok: false,
+          error:
+            lang === 'en'
+              ? `This account is restricted to branch "${assignedLabel}". Please select that branch to sign in.`
+              : `هذا الحساب مخصص لفرع "${assignedLabel}" فقط. يرجى اختيار الفرع الصحيح للدخول.`,
+        };
+      }
 
+      const targetBranchId = selectedBranchId || matchedMember.branchId;
+      if (targetBranchId) {
+        setRestaurants((prev) =>
+          prev.map((r) => (r.id === resolvedRestId ? { ...r, activeBranchId: targetBranchId } : r)),
+        );
+      }
+
+      setPublicMenuRestId(null);
       setActiveRestaurantId(resolvedRestId);
       setActiveStaffUserId(matchedMember.id);
       setAuthEmail(matchedMember.email || `${matchedMember.username}@${targetRest.slug}`);
@@ -2095,6 +2620,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       shifts?: WorkShiftConfig[];
     }) => {
       if (!activeRestaurant || activeRestaurant.id === 'empty_placeholder') return null;
+      const baseSlug = normalizeMenuSlug(input.nameEn || '') || normalizeMenuSlug(activeRestaurant.slug) || 'branch';
+      const existingBranchSlugs = new Set(
+        restaurants.flatMap((r) => [
+          r.slug.toLowerCase(),
+          ...(r.branches || []).map((b) => (b.menuSlug || '').toLowerCase()).filter(Boolean),
+        ]),
+      );
+      let candidateSlug =
+        activeRestaurant.branches.length === 0
+          ? activeRestaurant.slug
+          : normalizeMenuSlug(`${activeRestaurant.slug}-${activeRestaurant.branches.length + 1}`) || baseSlug;
+      if (existingBranchSlugs.has(candidateSlug.toLowerCase())) {
+        candidateSlug = `${baseSlug}-${Date.now().toString().slice(-4)}`;
+      }
       const newBranch: RestaurantBranch = {
         id: isUuid(activeRestaurant.id) ? generateUuid() : `br_${Date.now()}`,
         restaurantId: activeRestaurant.id,
@@ -2102,6 +2641,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         nameEn: (input.nameEn || input.nameAr).trim(),
         phone: (input.phone || activeRestaurant.whatsappNumber || '').trim(),
         address: (input.address || '').trim(),
+        menuSlug: candidateSlug,
         isMain: activeRestaurant.branches.length === 0,
         isActive: true,
         shifts: input.shifts?.length ? input.shifts : createDefaultWorkShifts(3),
@@ -2112,7 +2652,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         activeBranchId: newBranch.id,
       });
       if (supabase && isUuid(activeRestaurant.id)) {
-        await supabase.from('restaurant_branches').insert({
+        const baseInsert = {
           id: newBranch.id,
           restaurant_id: activeRestaurant.id,
           name_ar: newBranch.nameAr,
@@ -2121,11 +2661,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           address: newBranch.address,
           is_main: newBranch.isMain,
           is_active: true,
+        };
+        const { error: brErr } = await supabase.from('restaurant_branches').insert({
+          ...baseInsert,
+          menu_slug: candidateSlug,
         });
+        if (
+          brErr &&
+          (brErr.code === 'PGRST204' ||
+            brErr.code === '42703' ||
+            (brErr.message || '').toLowerCase().includes('column'))
+        ) {
+          await supabase.from('restaurant_branches').insert(baseInsert);
+        }
       }
       return newBranch;
     },
-    [activeRestaurant, updateRestaurant],
+    [activeRestaurant, restaurants, updateRestaurant],
   );
 
   const toggleRestaurantBranch = useCallback(
@@ -2174,6 +2726,507 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [activeRestaurant, updateRestaurant],
   );
 
+  const checkMenuSlugAvailability = useCallback(
+    async (rawSlug: string, excludeBranchId?: string, excludeRestaurantId?: string) => {
+      const normalized = normalizeMenuSlug(rawSlug);
+      if (normalized.length < 3) {
+        return {
+          available: false,
+          normalized,
+          reason:
+            lang === 'en'
+              ? 'Link name must be at least 3 English letters/numbers (e.g. shamsawy1).'
+              : 'يجب أن يكون اسم الرابط 3 أحرف إنجليزية أو أرقام على الأقل (مثال: shamsawy1).',
+        };
+      }
+      if (RESERVED_MENU_SLUGS.has(normalized)) {
+        return {
+          available: false,
+          normalized,
+          reason: lang === 'en' ? 'This word is reserved.' : 'هذه الكلمة محجوزة للنظام.',
+        };
+      }
+
+      for (const r of restaurants) {
+        if (r.id !== excludeRestaurantId && r.slug.toLowerCase() === normalized) {
+          return {
+            available: false,
+            normalized,
+            reason:
+              lang === 'en'
+                ? 'This link is already used by another menu.'
+                : 'هذا الرابط مستخدم بالفعل في منيو آخر.',
+          };
+        }
+        for (const b of r.branches || []) {
+          if (b.id !== excludeBranchId && (b.menuSlug || '').toLowerCase() === normalized) {
+            return {
+              available: false,
+              normalized,
+              reason:
+                lang === 'en'
+                  ? 'This link is already assigned to another branch.'
+                  : 'هذا الرابط مخصص لفرع آخر بالفعل.',
+            };
+          }
+        }
+      }
+
+      if (supabase) {
+        try {
+          const { data } = await supabase.rpc('lookup_public_menu_by_slug', { p_slug: normalized });
+          const row = Array.isArray(data) ? data[0] : data;
+          if (row?.restaurant_id) {
+            const isSameBranch = excludeBranchId && row.branch_id === excludeBranchId;
+            const isSameRestRoot =
+              excludeRestaurantId && row.restaurant_id === excludeRestaurantId && !row.branch_id;
+            if (!isSameBranch && !isSameRestRoot) {
+              return {
+                available: false,
+                normalized,
+                reason:
+                  lang === 'en'
+                    ? 'This link is already taken on the platform.'
+                    : 'هذا الرابط محجوز لمنشأة أو فرع آخر على المنصة.',
+              };
+            }
+          }
+        } catch {
+          // ignore if RPC hasn't been deployed yet
+        }
+      }
+
+      return { available: true, normalized };
+    },
+    [lang, restaurants],
+  );
+
+  const updateRestaurantMenuSlug = useCallback(
+    async (restaurantId: string, newSlug: string) => {
+      const check = await checkMenuSlugAvailability(newSlug, undefined, restaurantId);
+      if (!check.available) {
+        return { ok: false, error: check.reason };
+      }
+      const targetRest = restaurants.find((r) => r.id === restaurantId);
+      const mainBr = targetRest?.branches?.find((b) => b.isMain);
+      const updatedBranches = targetRest?.branches?.map((b) =>
+        b.isMain && (!b.menuSlug || b.menuSlug === targetRest.slug)
+          ? { ...b, menuSlug: check.normalized }
+          : b,
+      );
+
+      if (supabase && isUuid(restaurantId)) {
+        const { error } = await supabase
+          .from('restaurants')
+          .update({
+            slug: check.normalized,
+            ...(updatedBranches ? { branches: updatedBranches } : {}),
+          })
+          .eq('id', restaurantId);
+        if (error) {
+          if (error.code === '23505') {
+            return {
+              ok: false,
+              error:
+                lang === 'en'
+                  ? 'This menu link is already in use.'
+                  : 'هذا الرابط مستخدم بالفعل لمنشأة أخرى.',
+            };
+          }
+          return { ok: false, error: error.message };
+        }
+        if (mainBr && isUuid(mainBr.id) && (!mainBr.menuSlug || mainBr.menuSlug === targetRest?.slug)) {
+          await supabase
+            .from('restaurant_branches')
+            .update({ menu_slug: check.normalized })
+            .eq('id', mainBr.id);
+        }
+      }
+
+      setRestaurants((prev) =>
+        prev.map((r) =>
+          r.id === restaurantId
+            ? {
+                ...r,
+                slug: check.normalized,
+                branches: updatedBranches || r.branches,
+              }
+            : r,
+        ),
+      );
+      return { ok: true, slug: check.normalized };
+    },
+    [checkMenuSlugAvailability, lang, restaurants],
+  );
+
+  const updateBranchMenuSlug = useCallback(
+    async (branchId: string, newSlug: string) => {
+      if (!activeRestaurant || activeRestaurant.id === 'empty_placeholder') {
+        return { ok: false, error: lang === 'en' ? 'No active restaurant.' : 'لا توجد منشأة نشطة.' };
+      }
+      const check = await checkMenuSlugAvailability(newSlug, branchId, activeRestaurant.id);
+      if (!check.available) {
+        return { ok: false, error: check.reason };
+      }
+
+      const nextBranches = activeRestaurant.branches.map((b) =>
+        b.id === branchId ? { ...b, menuSlug: check.normalized } : b,
+      );
+
+      if (supabase && isUuid(activeRestaurant.id)) {
+        if (isUuid(branchId)) {
+          const { error: brErr } = await supabase
+            .from('restaurant_branches')
+            .update({ menu_slug: check.normalized })
+            .eq('id', branchId);
+          if (brErr && brErr.code === '23505') {
+            return {
+              ok: false,
+              error:
+                lang === 'en'
+                  ? 'This branch link is already used.'
+                  : 'هذا الرابط مستخدم بالفعل لفرع آخر.',
+            };
+          }
+        }
+        await supabase
+          .from('restaurants')
+          .update({ branches: nextBranches })
+          .eq('id', activeRestaurant.id);
+      }
+
+      setRestaurants((prev) =>
+        prev.map((r) => (r.id === activeRestaurant.id ? { ...r, branches: nextBranches } : r)),
+      );
+      return { ok: true, slug: check.normalized };
+    },
+    [activeRestaurant, checkMenuSlugAvailability, lang],
+  );
+
+  const clearPublicMenuOverride = useCallback(() => {
+    setPublicMenuRestId(null);
+  }, []);
+
+  const resolveMenuBySlug = useCallback(
+    async (rawSlug: string): Promise<{ restaurantId: string; branchId?: string } | null> => {
+      const clean = normalizeMenuSlug(rawSlug) || rawSlug.trim().toLowerCase();
+      if (!clean) return null;
+
+      // 1. Check currently loaded restaurants & branches
+      for (const r of restaurants) {
+        const matchedBranch = (r.branches || []).find(
+          (b) => (b.menuSlug || '').toLowerCase() === clean,
+        );
+        if (matchedBranch) {
+          setPublicMenuRestId(r.id);
+          setActiveRestaurantId(r.id);
+          setRestaurants((prev) =>
+            prev.map((item) =>
+              item.id === r.id ? { ...item, activeBranchId: matchedBranch.id } : item,
+            ),
+          );
+          return { restaurantId: r.id, branchId: matchedBranch.id };
+        }
+        if (r.slug.toLowerCase() === clean) {
+          const mainBr = r.branches?.find((b) => b.isMain) || r.branches?.[0];
+          setPublicMenuRestId(r.id);
+          setActiveRestaurantId(r.id);
+          if (mainBr) {
+            setRestaurants((prev) =>
+              prev.map((item) =>
+                item.id === r.id ? { ...item, activeBranchId: mainBr.id } : item,
+              ),
+            );
+          }
+          return { restaurantId: r.id, branchId: mainBr?.id };
+        }
+      }
+
+      // 2. Query Supabase directly for uncached / fresh visitors
+      if (!supabase) return null;
+      try {
+        let restId: string | null = null;
+        let resolvedBranchId: string | undefined;
+
+        const { data: rpcData, error: rpcErr } = await supabase.rpc('lookup_public_menu_by_slug', {
+          p_slug: clean,
+        });
+        const rpcRow = Array.isArray(rpcData) ? rpcData[0] : rpcData;
+        if (!rpcErr && rpcRow?.restaurant_id) {
+          restId = rpcRow.restaurant_id;
+          resolvedBranchId = rpcRow.branch_id || undefined;
+        }
+
+        if (!restId) {
+          const { data: branchHit } = await supabase
+            .from('restaurant_branches')
+            .select('id, restaurant_id')
+            .ilike('menu_slug', clean)
+            .limit(1);
+          if (branchHit && branchHit[0]?.restaurant_id) {
+            restId = branchHit[0].restaurant_id;
+            resolvedBranchId = branchHit[0].id;
+          }
+        }
+
+        if (!restId) {
+          const { data: restHit } = await supabase
+            .from('restaurants')
+            .select('id')
+            .ilike('slug', clean)
+            .eq('is_suspended', false)
+            .limit(1);
+          if (restHit && restHit[0]?.id) {
+            restId = restHit[0].id;
+          }
+        }
+
+        if (!restId) return null;
+
+        const [rRes, brRes, stRes, catRes, itemRes, offRes, promoRes] = await Promise.all([
+          supabase.from('restaurants').select('*').eq('id', restId).limit(1),
+          supabase.from('restaurant_branches').select('*').eq('restaurant_id', restId),
+          supabase.from('prep_stations').select('*').eq('restaurant_id', restId),
+          supabase.from('menu_categories').select('*').eq('restaurant_id', restId),
+          supabase.from('menu_items').select('*').eq('restaurant_id', restId),
+          supabase.from('menu_offers').select('*').eq('restaurant_id', restId),
+          supabase.from('restaurant_promo_codes').select('*').eq('restaurant_id', restId),
+        ]);
+
+        const r = rRes.data?.[0];
+        if (!r || r.is_suspended) return null;
+
+        const fType: FacilityType =
+          r.facility_type === 'cafe' || r.facility_type === 'restaurant_cafe'
+            ? r.facility_type
+            : 'restaurant';
+        const fPrefix: FacilityPrefix =
+          r.facility_prefix === 'CO' || r.facility_prefix === 'RC' || r.facility_prefix === 'RE'
+            ? r.facility_prefix
+            : getFacilityPrefix(fType);
+        const fSerial = Number(r.facility_serial || 1003);
+        const fCode = r.facility_code || `${fPrefix}-${fSerial}`;
+
+        const jsonBranches: RestaurantBranch[] = Array.isArray(r.branches)
+          ? r.branches.map((b: Record<string, any>, bIdx: number) => ({
+              id: b.id,
+              restaurantId: b.restaurantId || r.id,
+              nameAr: b.nameAr || 'الفرع الرئيسي',
+              nameEn: b.nameEn || b.nameAr || 'Main Branch',
+              phone: b.phone || r.whatsapp_number || '',
+              address: b.address || '',
+              menuSlug:
+                normalizeMenuSlug(b.menuSlug || b.menu_slug || '') ||
+                (b.isMain || bIdx === 0 ? r.slug : `${r.slug}-${bIdx + 1}`),
+              isMain: Boolean(b.isMain),
+              isActive: b.isActive ?? true,
+              shifts: Array.isArray(b.shifts) && b.shifts.length > 0 ? b.shifts : createDefaultWorkShifts(3),
+            }))
+          : [];
+
+        const tableBranches: RestaurantBranch[] = (brRes.data || []).map((b: Record<string, any>, bIdx: number) => {
+          const jb = jsonBranches.find((item) => item.id === b.id || (item.isMain && b.is_main));
+          return {
+            id: b.id,
+            restaurantId: b.restaurant_id,
+            nameAr: b.name_ar,
+            nameEn: b.name_en || b.name_ar,
+            phone: b.phone || '',
+            address: b.address || '',
+            menuSlug:
+              normalizeMenuSlug(b.menu_slug || jb?.menuSlug || '') ||
+              (b.is_main || bIdx === 0 ? r.slug : `${r.slug}-${bIdx + 1}`),
+            isMain: Boolean(b.is_main),
+            isActive: b.is_active ?? true,
+            shifts: jb?.shifts || createDefaultWorkShifts(3),
+          };
+        });
+
+        const finalBranches: RestaurantBranch[] =
+          tableBranches.length > 0
+            ? tableBranches
+            : jsonBranches.length > 0
+              ? jsonBranches
+              : [
+                  {
+                    id: `br_main_${r.id}`,
+                    restaurantId: r.id,
+                    nameAr: 'الفرع الرئيسي',
+                    nameEn: 'Main Branch',
+                    phone: r.whatsapp_number || '',
+                    address: '',
+                    menuSlug: r.slug,
+                    isMain: true,
+                    isActive: true,
+                    shifts: createDefaultWorkShifts(3),
+                  },
+                ];
+
+        const matchedBranch =
+          (resolvedBranchId ? finalBranches.find((b) => b.id === resolvedBranchId) : undefined) ||
+          finalBranches.find((b) => (b.menuSlug || '').toLowerCase() === clean) ||
+          finalBranches.find((b) => b.isMain) ||
+          finalBranches[0];
+
+        const loadedRest: Restaurant = {
+          id: r.id,
+          ownerId: r.owner_id,
+          ownerEmail: r.owner_email || '',
+          slug: r.slug,
+          facilityType: fType,
+          facilityPrefix: fPrefix,
+          facilitySerial: fSerial,
+          facilityCode: fCode,
+          branches: finalBranches,
+          activeBranchId: matchedBranch?.id,
+          nameAr: r.name,
+          nameEn: r.name_en || r.name,
+          taglineAr: r.tagline || 'تجربة طعام رقمية متكاملة',
+          taglineEn: r.tagline_en || 'Signature Digital Dining Experience',
+          whatsappNumber: r.whatsapp_number || '',
+          logoUrl: r.logo_url || '/assets/aistudio/soufra_QR_logo_3920b39d.png',
+          activeTheme: (r.active_theme as BuiltinThemeId) || 'theme-5',
+          primaryColor: r.primary_color || '#D4AF37',
+          colorMode: (r.color_mode as MenuColorMode) || 'auto',
+          menuColumns: ([1, 2, 3].includes(Number(r.menu_columns)) ? Number(r.menu_columns) : 2) as 1 | 2 | 3,
+          taxRate: Number(r.tax_rate ?? 14),
+          serviceCharge: Number(r.service_charge ?? 12),
+          currency: r.currency || 'EGP',
+          isOpen: r.is_open ?? true,
+          isSuspended: false,
+          whatsappConfig: {
+            provider: 'wa_link',
+            sharePhone: r.whatsapp_config?.sharePhone || r.whatsapp_number || '',
+            includeOrderLink: r.whatsapp_config?.includeOrderLink ?? true,
+            includeItemDetails: r.whatsapp_config?.includeItemDetails ?? true,
+          },
+        };
+
+        const stationIdToKey = new Map<string, string>();
+        const mappedStations: PrepStation[] = (stRes.data || []).map((s: Record<string, any>) => {
+          stationIdToKey.set(s.id, s.station_key);
+          return {
+            id: s.id,
+            restaurantId: s.restaurant_id,
+            stationKey: s.station_key,
+            nameAr: s.name,
+            nameEn: s.name_en || s.name,
+            color: s.color || '#0F766E',
+            screenType: s.screen_type === 'captain' ? 'captain' : 'prep',
+            isActive: s.is_active ?? true,
+            showPrices: Boolean(s.show_prices),
+            thermalPrintMode: s.thermal_print_mode || 'auto',
+            paperWidth: s.printer_profile?.paperWidth === 58 ? 58 : 80,
+            overdueAlertMinutes: Number(s.overdue_alert_minutes ?? 15),
+            sortOrder: Number(s.sort_order ?? 0),
+          };
+        });
+
+        const mappedCategories: Category[] = (catRes.data || []).map((c: Record<string, any>) => ({
+          id: c.id,
+          restaurantId: c.restaurant_id,
+          nameAr: c.name,
+          nameEn: c.name_en || c.name,
+          stationKey: stationIdToKey.get(c.station_id || '') || 'kitchen',
+          sortOrder: Number(c.sort_order ?? 0),
+        }));
+
+        const mappedItems: MenuItem[] = (itemRes.data || []).map((m: Record<string, any>) => ({
+          id: m.id,
+          restaurantId: m.restaurant_id,
+          categoryId: m.category_id,
+          nameAr: m.name,
+          nameEn: m.name_en || m.name,
+          descriptionAr: m.description || '',
+          descriptionEn: m.description_en || '',
+          basePrice: Number(m.base_price ?? 0),
+          imageUrl: m.image_url || '/src/assets/images/dish_wagyu_steak_1795708400681.jpg',
+          calories: m.calories ?? undefined,
+          isSpicy: Boolean(m.is_spicy),
+          isAvailable: m.is_available ?? true,
+          disabledBranchIds: Array.isArray(m.disabled_branch_ids) ? m.disabled_branch_ids : [],
+          ordersCount: Number(m.orders_count ?? 0),
+          sizes: Array.isArray(m.sizes) ? m.sizes : [],
+          addons: Array.isArray(m.addons) ? m.addons : [],
+          badge: m.badge === 'trending_week' ? 'best_seller' : m.badge || 'none',
+          stationKey: stationIdToKey.get(m.station_id || '') || 'kitchen',
+          sortOrder: Number(m.sort_order ?? 0),
+        }));
+
+        const mappedOffers: MenuOffer[] = (offRes.data || []).map((o: Record<string, any>) => ({
+          id: o.id,
+          restaurantId: o.restaurant_id,
+          titleAr: o.title,
+          titleEn: o.title_en || o.title,
+          subtitleAr: o.subtitle || '',
+          subtitleEn: o.subtitle_en || o.subtitle || '',
+          placement: o.placement || 'top',
+          animation: o.animation || 'marquee',
+          bgColor: o.bg_color || '#B45309',
+          textColor: o.text_color || '#FFFFFF',
+          promoCode: o.promo_code || '',
+          discountPercent: Number(o.discount_percent || 0),
+          isActive: o.is_active ?? true,
+          sortOrder: Number(o.sort_order ?? 0),
+        }));
+
+        const mappedPromos: RestaurantPromoCode[] = (promoRes.data || []).map((p: Record<string, any>) => ({
+          id: p.id,
+          restaurantId: p.restaurant_id,
+          code: p.code,
+          promoType: p.promo_type || 'percent',
+          value: Number(p.value || 0),
+          minOrder: Number(p.min_order || 0),
+          isActive: p.is_active ?? true,
+          createdAt: p.created_at || new Date().toISOString(),
+        }));
+
+        setRestaurants((prev) =>
+          prev.some((item) => item.id === loadedRest.id)
+            ? prev.map((item) => (item.id === loadedRest.id ? loadedRest : item))
+            : [loadedRest, ...prev],
+        );
+        if (mappedStations.length > 0) {
+          setAllStations((prev) => [
+            ...prev.filter((s) => s.restaurantId !== loadedRest.id),
+            ...mappedStations,
+          ]);
+        }
+        if (mappedCategories.length > 0) {
+          setAllCategories((prev) => [
+            ...prev.filter((c) => c.restaurantId !== loadedRest.id),
+            ...mappedCategories,
+          ]);
+        }
+        if (mappedItems.length > 0) {
+          setAllMenuItems((prev) => [
+            ...prev.filter((m) => m.restaurantId !== loadedRest.id),
+            ...mappedItems,
+          ]);
+        }
+        if (mappedOffers.length > 0) {
+          setAllMenuOffers((prev) => [
+            ...prev.filter((o) => o.restaurantId !== loadedRest.id),
+            ...mappedOffers,
+          ]);
+        }
+        if (mappedPromos.length > 0) {
+          setAllRestaurantPromos((prev) => [
+            ...prev.filter((p) => p.restaurantId !== loadedRest.id),
+            ...mappedPromos,
+          ]);
+        }
+
+        setPublicMenuRestId(loadedRest.id);
+        setActiveRestaurantId(loadedRest.id);
+        return { restaurantId: loadedRest.id, branchId: matchedBranch?.id };
+      } catch {
+        return null;
+      }
+    },
+    [restaurants],
+  );
+
   const resetRestaurantTestData = useCallback(
     async (restaurantId: string, options?: { clearMenuAndLayout?: boolean }) => {
       if (!restaurantId || restaurantId === 'empty_placeholder') {
@@ -2184,6 +3237,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setAllWhatsappMessages((prev) => prev.filter((w) => w.restaurantId !== restaurantId));
       setAllPrintJobs((prev) => prev.filter((p) => p.restaurantId !== restaurantId));
       setAllServiceCalls((prev) => prev.filter((c) => c.restaurantId !== restaurantId));
+      setAllShifts((prev) => prev.filter((s) => s.restaurantId !== restaurantId));
+      setAllDrawerExpenses((prev) => prev.filter((e) => e.restaurantId !== restaurantId));
+      setAllCustomers((prev) => prev.filter((c) => c.restaurantId !== restaurantId));
       setAllTables((prev) =>
         prev.map((t) => (t.restaurantId === restaurantId ? { ...t, status: 'empty' } : t)),
       );
@@ -2333,36 +3389,77 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const id = isUuid(activeRestaurant.id) ? generateUuid() : `item_${Date.now()}`;
       setAllMenuItems((prev) => [
         ...prev,
-        { ...item, id, restaurantId: activeRestaurant.id, ordersCount: 0 },
+        {
+          ...item,
+          disabledBranchIds: item.disabledBranchIds || [],
+          id,
+          restaurantId: activeRestaurant.id,
+          ordersCount: 0,
+        },
       ]);
       if (supabase && isUuid(activeRestaurant.id) && isUuid(item.categoryId)) {
         const st = stations.find((s) => s.stationKey === item.stationKey);
-        supabase
+        const baseInsert = {
+          id,
+          restaurant_id: activeRestaurant.id,
+          category_id: item.categoryId,
+          name: item.nameAr,
+          name_en: item.nameEn,
+          description: item.descriptionAr,
+          description_en: item.descriptionEn,
+          base_price: item.basePrice,
+          image_url: item.imageUrl,
+          is_spicy: item.isSpicy,
+          is_available: item.isAvailable,
+          orders_count: 0,
+          sizes: item.sizes,
+          addons: item.addons,
+          badge: item.badge,
+          station_id: st && isUuid(st.id) ? st.id : null,
+          sort_order: item.sortOrder,
+        };
+        void supabase
           .from('menu_items')
           .insert({
-            id,
-            restaurant_id: activeRestaurant.id,
-            category_id: item.categoryId,
-            name: item.nameAr,
-            name_en: item.nameEn,
-            description: item.descriptionAr,
-            description_en: item.descriptionEn,
-            base_price: item.basePrice,
-            image_url: item.imageUrl,
-            is_spicy: item.isSpicy,
-            is_available: item.isAvailable,
-            orders_count: 0,
-            sizes: item.sizes,
-            addons: item.addons,
-            badge: item.badge,
-            station_id: st && isUuid(st.id) ? st.id : null,
-            sort_order: item.sortOrder,
+            ...baseInsert,
+            disabled_branch_ids: item.disabledBranchIds || [],
           })
-          .then(() => {});
+          .then(({ error }) => {
+            if (
+              error &&
+              (error.code === 'PGRST204' ||
+                error.code === '42703' ||
+                (error.message || '').toLowerCase().includes('column'))
+            ) {
+              void supabase!.from('menu_items').insert(baseInsert);
+            }
+          });
       }
     },
     [activeRestaurant.id, stations],
   );
+
+  const updateMenuItem = useCallback((itemId: string, patch: Partial<MenuItem>) => {
+    setAllMenuItems((prev) => prev.map((m) => (m.id === itemId ? { ...m, ...patch } : m)));
+    if (supabase && isUuid(itemId)) {
+      const dbPatch: Record<string, any> = {};
+      if (patch.nameAr !== undefined) dbPatch.name = patch.nameAr;
+      if (patch.nameEn !== undefined) dbPatch.name_en = patch.nameEn;
+      if (patch.descriptionAr !== undefined) dbPatch.description = patch.descriptionAr;
+      if (patch.descriptionEn !== undefined) dbPatch.description_en = patch.descriptionEn;
+      if (patch.basePrice !== undefined) dbPatch.base_price = patch.basePrice;
+      if (patch.calories !== undefined) dbPatch.calories = patch.calories;
+      if (patch.isSpicy !== undefined) dbPatch.is_spicy = patch.isSpicy;
+      if (patch.isAvailable !== undefined) dbPatch.is_available = patch.isAvailable;
+      if (patch.disabledBranchIds !== undefined) dbPatch.disabled_branch_ids = patch.disabledBranchIds;
+      if (patch.sizes !== undefined) dbPatch.sizes = patch.sizes;
+      if (patch.addons !== undefined) dbPatch.addons = patch.addons;
+      if (patch.badge !== undefined) dbPatch.badge = patch.badge;
+      if (Object.keys(dbPatch).length > 0) {
+        supabase.from('menu_items').update(dbPatch).eq('id', itemId).then(() => {});
+      }
+    }
+  }, []);
 
   const toggleItemAvailability = useCallback((itemId: string) => {
     setAllMenuItems((prev) =>
@@ -2373,6 +3470,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           supabase.from('menu_items').update({ is_available: nextAvail }).eq('id', itemId).then(() => {});
         }
         return { ...m, isAvailable: nextAvail };
+      }),
+    );
+  }, []);
+
+  const toggleItemBranchAvailability = useCallback((itemId: string, branchId: string) => {
+    if (!branchId) return;
+    setAllMenuItems((prev) =>
+      prev.map((m) => {
+        if (m.id !== itemId) return m;
+        const existing = Array.isArray(m.disabledBranchIds) ? m.disabledBranchIds : [];
+        const isDisabled = existing.includes(branchId);
+        const nextDisabled = isDisabled
+          ? existing.filter((id) => id !== branchId)
+          : [...existing, branchId];
+        if (supabase && isUuid(itemId)) {
+          supabase
+            .from('menu_items')
+            .update({ disabled_branch_ids: nextDisabled })
+            .eq('id', itemId)
+            .then(() => {});
+        }
+        return { ...m, disabledBranchIds: nextDisabled };
       }),
     );
   }, []);
@@ -2391,6 +3510,46 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     [stations],
   );
+
+  const addHall = useCallback(
+    (input: { nameAr: string; nameEn?: string; hallType: Hall['hallType']; assignedCaptainName?: string }) => {
+      const id = isUuid(activeRestaurant.id) ? generateUuid() : `hall_${Date.now()}`;
+      const created: Hall = {
+        id,
+        restaurantId: activeRestaurant.id,
+        nameAr: input.nameAr.trim(),
+        nameEn: (input.nameEn || input.nameAr).trim(),
+        hallType: input.hallType,
+        assignedCaptainName: input.assignedCaptainName?.trim() || undefined,
+        sortOrder: halls.length + 1,
+      };
+      setAllHalls((prev) => [...prev, created]);
+      if (supabase && isUuid(activeRestaurant.id)) {
+        supabase
+          .from('halls')
+          .insert({
+            id: created.id,
+            restaurant_id: activeRestaurant.id,
+            name: created.nameAr,
+            name_en: created.nameEn,
+            hall_type: created.hallType,
+            sort_order: created.sortOrder,
+          })
+          .then(() => {});
+      }
+      return created;
+    },
+    [activeRestaurant.id, halls.length],
+  );
+
+  const assignHallCaptain = useCallback((hallId: string, captainName: string) => {
+    setAllHalls((prev) =>
+      prev.map((h) => (h.id === hallId ? { ...h, assignedCaptainName: captainName.trim() || undefined } : h)),
+    );
+    setAllTables((prev) =>
+      prev.map((t) => (t.hallId === hallId ? { ...t, assignedCaptainName: captainName.trim() || undefined } : t)),
+    );
+  }, []);
 
   const addTable = useCallback(
     (input: { hallId: string; tableNumber: string; seats: number }) => {
@@ -2414,6 +3573,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           tableNumber: input.tableNumber,
           seats: input.seats,
           status: 'empty',
+          assignedCaptainName: hall?.assignedCaptainName,
           qrStyle,
         },
       ]);
@@ -2435,6 +3595,73 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [activeRestaurant.id, allHalls, halls],
   );
 
+  const addTablesBatch = useCallback(
+    (input: {
+      hallId: string;
+      prefix: string;
+      fromNum: number;
+      toNum: number;
+      skipNumbers?: number[];
+      seats: number;
+    }) => {
+      const hall = allHalls.find((h) => h.id === input.hallId) || halls[0];
+      const skipSet = new Set(input.skipNumbers || []);
+      const existingNumbers = new Set(
+        tables.map((t) => t.tableNumber.toLowerCase()),
+      );
+      const start = Math.max(1, Math.min(input.fromNum, input.toNum));
+      const end = Math.min(start + 120, Math.max(input.fromNum, input.toNum));
+      const cleanPrefix = input.prefix.trim();
+      const createdTables: RestaurantTable[] = [];
+
+      for (let n = start; n <= end; n++) {
+        if (skipSet.has(n)) continue;
+        const label = cleanPrefix ? `${cleanPrefix}${n}` : `${n}`;
+        if (existingNumbers.has(label.toLowerCase())) continue;
+        existingNumbers.add(label.toLowerCase());
+        createdTables.push({
+          id: isUuid(activeRestaurant.id) ? generateUuid() : `tbl_${Date.now()}_${n}`,
+          restaurantId: activeRestaurant.id,
+          hallId: hall?.id || 'hall_default',
+          hallNameAr: hall?.nameAr || 'الصالة الرئيسية',
+          hallNameEn: hall?.nameEn || 'Main Dining',
+          tableNumber: label,
+          seats: input.seats || 4,
+          status: 'empty',
+          assignedCaptainName: hall?.assignedCaptainName,
+          qrStyle: {
+            dotStyle: 'rounded',
+            cornerStyle: 'extra-rounded',
+            fgColor: '#0F172A',
+            bgColor: '#FFFFFF',
+            includeLogo: true,
+          },
+        });
+      }
+
+      if (createdTables.length === 0) return 0;
+      setAllTables((prev) => [...prev, ...createdTables]);
+      if (supabase && isUuid(activeRestaurant.id)) {
+        supabase
+          .from('restaurant_tables')
+          .insert(
+            createdTables.map((t) => ({
+              id: t.id,
+              restaurant_id: activeRestaurant.id,
+              hall_id: hall && isUuid(hall.id) ? hall.id : null,
+              table_number: t.tableNumber,
+              seats: t.seats,
+              status: 'empty',
+              qr_style_config: t.qrStyle,
+            })),
+          )
+          .then(() => {});
+      }
+      return createdTables.length;
+    },
+    [activeRestaurant.id, allHalls, halls, tables],
+  );
+
   const updateTableQrStyle = useCallback((tableId: string, style: QrStyleConfig) => {
     setAllTables((prev) => prev.map((t) => (t.id === tableId ? { ...t, qrStyle: style } : t)));
     if (supabase && isUuid(tableId)) {
@@ -2444,6 +3671,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateTableStatus = useCallback((tableId: string, status: RestaurantTable['status']) => {
     setAllTables((prev) => prev.map((t) => (t.id === tableId ? { ...t, status } : t)));
+    if (supabase && isUuid(tableId)) {
+      supabase.from('restaurant_tables').update({ status }).eq('id', tableId).then(() => {});
+    }
   }, []);
 
   const addStaffMember = useCallback(
@@ -2482,6 +3712,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           .from('staff_members')
           .insert({
             ...baseStaffInsert,
+            branch_id: created.branchId || '',
+            branch_name: created.branchName || '',
             portal_password: created.tempPassword || '123456',
           })
           .then(({ error }) => {
@@ -2547,6 +3779,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return { ...s, allowedScreens: nextScreens, allowedStations: nextStations };
       }),
     );
+  }, []);
+
+  const updateStaffBranch = useCallback((staffId: string, branchId: string, branchName: string) => {
+    setAllStaff((prev) =>
+      prev.map((s) =>
+        s.id === staffId
+          ? { ...s, branchId: branchId || undefined, branchName: branchName || undefined }
+          : s,
+      ),
+    );
+    if (supabase && isUuid(staffId)) {
+      supabase
+        .from('staff_members')
+        .update({ branch_id: branchId || '', branch_name: branchName || '' })
+        .eq('id', staffId)
+        .then(() => {});
+    }
   }, []);
 
   const toggleStaffSuspension = useCallback((staffId: string) => {
@@ -2642,17 +3891,424 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
   }, []);
 
+  const registerGuestCustomer = useCallback(
+    async (input: {
+      restaurantId: string;
+      fullName: string;
+      phone: string;
+      preferredOrderType: OrderType;
+      address?: string;
+      branchId?: string;
+      branchName?: string;
+    }): Promise<CustomerProfile | null> => {
+      const cleanPhone = input.phone.trim();
+      if (!cleanPhone) return null;
+
+      let mapped: CustomerProfile | null = null;
+      if (supabase && isUuid(input.restaurantId)) {
+        try {
+          const { data } = await supabase.rpc('upsert_guest_customer', {
+            p_rest_id: input.restaurantId,
+            p_full_name: input.fullName.trim(),
+            p_phone: cleanPhone,
+            p_preferred_order_type: input.preferredOrderType,
+            p_address: input.address?.trim() || '',
+            p_increment_orders: false,
+          });
+          const row = Array.isArray(data) ? data[0] : data;
+          if (row?.id) {
+            mapped = {
+              id: row.id,
+              restaurantId: row.restaurant_id,
+              fullName: row.full_name,
+              phone: row.phone,
+              preferredOrderType: row.preferred_order_type || input.preferredOrderType,
+              branchId: input.branchId,
+              branchName: input.branchName,
+              address: row.address || '',
+              totalOrders: Number(row.total_orders || 0),
+              firstOrderDiscountUsed: Boolean(row.first_order_discount_used),
+              favoriteItemIds: Array.isArray(row.favorite_item_ids) ? row.favorite_item_ids : [],
+              lastOrderItems: Array.isArray(row.last_order_items) ? row.last_order_items : [],
+              lastVisitAt: row.last_visit_at || new Date().toISOString(),
+              createdAt: new Date().toISOString(),
+            };
+          }
+        } catch {
+          // fallback to local profile
+        }
+      }
+
+      if (!mapped) {
+        const existing = allCustomers.find(
+          (c) => c.restaurantId === input.restaurantId && c.phone.trim() === cleanPhone,
+        );
+        mapped = existing
+          ? {
+              ...existing,
+              fullName: input.fullName.trim() || existing.fullName,
+              preferredOrderType: input.preferredOrderType,
+              branchId: input.branchId || existing.branchId,
+              branchName: input.branchName || existing.branchName,
+              address: input.address?.trim() || existing.address,
+              lastVisitAt: new Date().toISOString(),
+            }
+          : {
+              id: `cust_${Date.now()}`,
+              restaurantId: input.restaurantId,
+              fullName: input.fullName.trim(),
+              phone: cleanPhone,
+              preferredOrderType: input.preferredOrderType,
+              branchId: input.branchId,
+              branchName: input.branchName,
+              address: input.address?.trim() || '',
+              totalOrders: 0,
+              firstOrderDiscountUsed: false,
+              favoriteItemIds: [],
+              lastOrderItems: [],
+              lastVisitAt: new Date().toISOString(),
+              createdAt: new Date().toISOString(),
+            };
+      }
+
+      setAllCustomers((prev) => {
+        const idx = prev.findIndex(
+          (c) => c.restaurantId === mapped!.restaurantId && c.phone.trim() === cleanPhone,
+        );
+        if (idx >= 0) {
+          return prev.map((c, i) => (i === idx ? mapped! : c));
+        }
+        return [mapped!, ...prev];
+      });
+      return mapped;
+    },
+    [allCustomers],
+  );
+
+  const lookupGuestByPhone = useCallback(
+    async (restaurantId: string, phone: string): Promise<CustomerProfile | null> => {
+      const cleanPhone = phone.trim();
+      if (!cleanPhone) return null;
+
+      if (supabase && isUuid(restaurantId)) {
+        try {
+          const { data } = await supabase.rpc('lookup_guest_profile', {
+            p_rest_id: restaurantId,
+            p_phone: cleanPhone,
+          });
+          const row = Array.isArray(data) ? data[0] : data;
+          if (row?.id) {
+            const profile: CustomerProfile = {
+              id: row.id,
+              restaurantId: row.restaurant_id,
+              fullName: row.full_name,
+              phone: row.phone,
+              preferredOrderType: row.preferred_order_type || 'dine_in',
+              address: row.address || '',
+              totalOrders: Number(row.total_orders || 0),
+              firstOrderDiscountUsed: Boolean(row.first_order_discount_used),
+              favoriteItemIds: Array.isArray(row.favorite_item_ids) ? row.favorite_item_ids : [],
+              lastOrderItems: Array.isArray(row.last_order_items) ? row.last_order_items : [],
+              lastVisitAt: row.last_visit_at || new Date().toISOString(),
+              createdAt: new Date().toISOString(),
+            };
+            setAllCustomers((prev) => {
+              const exists = prev.some((c) => c.id === profile.id);
+              return exists ? prev.map((c) => (c.id === profile.id ? profile : c)) : [profile, ...prev];
+            });
+            return profile;
+          }
+        } catch {
+          // fallback below
+        }
+      }
+
+      return (
+        allCustomers.find(
+          (c) => c.restaurantId === restaurantId && c.phone.trim() === cleanPhone,
+        ) || null
+      );
+    },
+    [allCustomers],
+  );
+
+  const toggleGuestFavorite = useCallback(
+    async (restaurantId: string, phone: string, itemId: string): Promise<string[]> => {
+      const cleanPhone = phone.trim();
+      const existing = allCustomers.find(
+        (c) => c.restaurantId === restaurantId && c.phone.trim() === cleanPhone,
+      );
+      const currentFavs = existing?.favoriteItemIds || [];
+      const nextFavs = currentFavs.includes(itemId)
+        ? currentFavs.filter((id) => id !== itemId)
+        : [...currentFavs, itemId];
+
+      if (existing) {
+        setAllCustomers((prev) =>
+          prev.map((c) => (c.id === existing.id ? { ...c, favoriteItemIds: nextFavs } : c)),
+        );
+      }
+
+      if (supabase && isUuid(restaurantId) && cleanPhone) {
+        void supabase
+          .rpc('upsert_guest_customer', {
+            p_rest_id: restaurantId,
+            p_full_name: existing?.fullName || 'Guest',
+            p_phone: cleanPhone,
+            p_preferred_order_type: existing?.preferredOrderType || 'dine_in',
+            p_address: existing?.address || '',
+            p_favorite_item_ids: nextFavs,
+            p_increment_orders: false,
+          })
+          .then(() => {});
+      }
+      return nextFavs;
+    },
+    [allCustomers],
+  );
+
+  const addMenuOffer = useCallback(
+    (offer: Omit<MenuOffer, 'id' | 'restaurantId' | 'sortOrder'>) => {
+      const id = isUuid(activeRestaurant.id) ? generateUuid() : `off_${Date.now()}`;
+      const created: MenuOffer = {
+        ...offer,
+        id,
+        restaurantId: activeRestaurant.id,
+        sortOrder: menuOffers.length + 1,
+      };
+      setAllMenuOffers((prev) => [created, ...prev]);
+      if (supabase && isUuid(activeRestaurant.id)) {
+        supabase
+          .from('menu_offers')
+          .insert({
+            id: created.id,
+            restaurant_id: activeRestaurant.id,
+            title: created.titleAr,
+            title_en: created.titleEn,
+            subtitle: created.subtitleAr,
+            subtitle_en: created.subtitleEn,
+            placement: created.placement,
+            animation: created.animation,
+            bg_color: created.bgColor,
+            text_color: created.textColor,
+            promo_code: created.promoCode || '',
+            discount_percent: created.discountPercent || 0,
+            is_active: created.isActive,
+            sort_order: created.sortOrder,
+          })
+          .then(() => {});
+      }
+      return created;
+    },
+    [activeRestaurant.id, menuOffers.length],
+  );
+
+  const toggleMenuOffer = useCallback((offerId: string) => {
+    setAllMenuOffers((prev) =>
+      prev.map((o) => {
+        if (o.id !== offerId) return o;
+        const next = !o.isActive;
+        if (supabase && isUuid(offerId)) {
+          supabase.from('menu_offers').update({ is_active: next }).eq('id', offerId).then(() => {});
+        }
+        return { ...o, isActive: next };
+      }),
+    );
+  }, []);
+
+  const deleteMenuOffer = useCallback((offerId: string) => {
+    setAllMenuOffers((prev) => prev.filter((o) => o.id !== offerId));
+    if (supabase && isUuid(offerId)) {
+      supabase.from('menu_offers').delete().eq('id', offerId).then(() => {});
+    }
+  }, []);
+
+  const addRestaurantPromo = useCallback(
+    (promo: Omit<RestaurantPromoCode, 'id' | 'restaurantId' | 'createdAt'>) => {
+      const id = isUuid(activeRestaurant.id) ? generateUuid() : `rpc_${Date.now()}`;
+      const created: RestaurantPromoCode = {
+        ...promo,
+        code: promo.code.trim().toUpperCase(),
+        id,
+        restaurantId: activeRestaurant.id,
+        createdAt: new Date().toISOString(),
+      };
+      setAllRestaurantPromos((prev) => [created, ...prev]);
+      if (supabase && isUuid(activeRestaurant.id)) {
+        supabase
+          .from('restaurant_promo_codes')
+          .insert({
+            id: created.id,
+            restaurant_id: activeRestaurant.id,
+            code: created.code,
+            promo_type: created.promoType,
+            value: created.value,
+            min_order: created.minOrder,
+            is_active: created.isActive,
+          })
+          .then(() => {});
+      }
+      return created;
+    },
+    [activeRestaurant.id],
+  );
+
+  const toggleRestaurantPromo = useCallback((promoId: string) => {
+    setAllRestaurantPromos((prev) =>
+      prev.map((p) => {
+        if (p.id !== promoId) return p;
+        const next = !p.isActive;
+        if (supabase && isUuid(promoId)) {
+          supabase.from('restaurant_promo_codes').update({ is_active: next }).eq('id', promoId).then(() => {});
+        }
+        return { ...p, isActive: next };
+      }),
+    );
+  }, []);
+
+  const deleteRestaurantPromo = useCallback((promoId: string) => {
+    setAllRestaurantPromos((prev) => prev.filter((p) => p.id !== promoId));
+    if (supabase && isUuid(promoId)) {
+      supabase.from('restaurant_promo_codes').delete().eq('id', promoId).then(() => {});
+    }
+  }, []);
+
+  const openShift = useCallback(
+    (input: { cashierName: string; slotName: string; openingFloat: number }) => {
+      const id = isUuid(activeRestaurant.id) ? generateUuid() : `sh_${Date.now()}`;
+      const opening = Math.max(0, Number(input.openingFloat) || 0);
+      const created: WorkShiftRecord = {
+        id,
+        restaurantId: activeRestaurant.id,
+        cashierName: input.cashierName.trim() || 'كاشير',
+        slotName: input.slotName.trim() || 'الوردية الحالية',
+        openingFloat: opening,
+        cashSales: 0,
+        visaSales: 0,
+        expensesTotal: 0,
+        expectedCash: opening,
+        status: 'open',
+        startedAt: new Date().toISOString(),
+      };
+      setAllShifts((prev) => [created, ...prev]);
+      if (supabase && isUuid(activeRestaurant.id)) {
+        supabase
+          .from('shifts')
+          .insert({
+            id: created.id,
+            restaurant_id: activeRestaurant.id,
+            cashier_uid: authUserId || null,
+            cashier_name: created.cashierName,
+            slot_name: created.slotName,
+            opening_float: created.openingFloat,
+            cash_sales: 0,
+            visa_sales: 0,
+            expenses_total: 0,
+            expected_cash: created.openingFloat,
+            status: 'open',
+          })
+          .then(() => {});
+      }
+      return created;
+    },
+    [activeRestaurant.id, authUserId],
+  );
+
+  const closeShift = useCallback((shiftId: string, actualCash: number) => {
+    const cleanActual = Math.max(0, Number(actualCash) || 0);
+    setAllShifts((prev) =>
+      prev.map((sh) => {
+        if (sh.id !== shiftId) return sh;
+        const expected = Number((sh.openingFloat + sh.cashSales - sh.expensesTotal).toFixed(2));
+        const variance = Number((cleanActual - expected).toFixed(2));
+        const endedAt = new Date().toISOString();
+        if (supabase && isUuid(shiftId)) {
+          supabase
+            .from('shifts')
+            .update({
+              expected_cash: expected,
+              actual_cash: cleanActual,
+              variance,
+              status: 'closed',
+              ended_at: endedAt,
+            })
+            .eq('id', shiftId)
+            .then(() => {});
+        }
+        return {
+          ...sh,
+          expectedCash: expected,
+          actualCash: cleanActual,
+          variance,
+          status: 'closed',
+          endedAt,
+        };
+      }),
+    );
+  }, []);
+
+  const addDrawerExpense = useCallback(
+    (input: { shiftId: string; cashierName: string; amount: number; description: string; note?: string }) => {
+      const amount = Math.max(0, Number(input.amount) || 0);
+      if (amount <= 0 || !input.description.trim()) return null;
+      const id = isUuid(activeRestaurant.id) ? generateUuid() : `exp_${Date.now()}`;
+      const created: DrawerExpense = {
+        id,
+        restaurantId: activeRestaurant.id,
+        shiftId: input.shiftId,
+        cashierName: input.cashierName.trim() || 'كاشير',
+        amount,
+        description: input.description.trim(),
+        note: input.note?.trim() || '',
+        createdAt: new Date().toISOString(),
+      };
+      setAllDrawerExpenses((prev) => [created, ...prev]);
+      setAllShifts((prev) =>
+        prev.map((sh) => {
+          if (sh.id !== input.shiftId) return sh;
+          const nextExpenses = Number((sh.expensesTotal + amount).toFixed(2));
+          const nextExpected = Number((sh.openingFloat + sh.cashSales - nextExpenses).toFixed(2));
+          if (supabase && isUuid(sh.id)) {
+            supabase
+              .from('shifts')
+              .update({ expenses_total: nextExpenses, expected_cash: nextExpected })
+              .eq('id', sh.id)
+              .then(() => {});
+          }
+          return { ...sh, expensesTotal: nextExpenses, expectedCash: nextExpected };
+        }),
+      );
+      if (supabase && isUuid(activeRestaurant.id) && isUuid(input.shiftId)) {
+        supabase
+          .from('drawer_expenses')
+          .insert({
+            id: created.id,
+            restaurant_id: activeRestaurant.id,
+            shift_id: input.shiftId,
+            cashier_uid: authUserId || null,
+            cashier_name: created.cashierName,
+            amount: created.amount,
+            description: created.description,
+            note: created.note || '',
+          })
+          .then(() => {});
+      }
+      return created;
+    },
+    [activeRestaurant.id, authUserId],
+  );
+
   const submitOrder = useCallback(
     async (input: SubmitOrderInput) => {
       const rest = restaurants.find((r) => r.id === input.restaurantId) || activeRestaurant;
       const restStations = allStations.filter((s) => s.restaurantId === rest.id);
-      const orderId = `ord_${Date.now()}`;
+      const orderId = isUuid(rest.id) ? generateUuid() : `ord_${Date.now()}`;
       const orderNumber = `SF-${Math.floor(1050 + Math.random() * 8900)}`;
 
       const orderItems: OrderItem[] = input.items.map((entry, idx) => {
         const st = restStations.find((s) => s.stationKey === entry.menuItem.stationKey);
         return {
-          id: `oi_${Date.now()}_${idx}`,
+          id: isUuid(rest.id) ? generateUuid() : `oi_${Date.now()}_${idx}`,
           orderId,
           menuItemId: entry.menuItem.id,
           nameAr: entry.menuItem.nameAr,
@@ -2671,10 +4327,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
 
       const subtotal = orderItems.reduce((sum, i) => sum + i.lineTotal, 0);
+      const discountAmount = Math.min(subtotal, Math.max(0, Number(input.discountAmount || 0)));
+      const discountedBase = Math.max(0, subtotal - discountAmount);
       const serviceCharge =
-        input.orderType === 'dine_in' ? Number(((subtotal * rest.serviceCharge) / 100).toFixed(2)) : 0;
-      const taxAmount = Number(((subtotal * rest.taxRate) / 100).toFixed(2));
-      const total = Number((subtotal + serviceCharge + taxAmount).toFixed(2));
+        input.orderType === 'dine_in' ? Number(((discountedBase * rest.serviceCharge) / 100).toFixed(2)) : 0;
+      const taxAmount = Number(((discountedBase * rest.taxRate) / 100).toFixed(2));
+      const total = Number((discountedBase + serviceCharge + taxAmount).toFixed(2));
+      const openShiftForRest = allShifts.find((sh) => sh.restaurantId === rest.id && sh.status === 'open');
+
+      const resolvedBranch =
+        (input.branchId
+          ? rest.branches?.find((b) => b.id === input.branchId)
+          : rest.branches?.find((b) => b.id === rest.activeBranchId)) || rest.branches?.[0];
+      const resolvedBranchId = input.branchId || resolvedBranch?.id;
+      const resolvedBranchName =
+        input.branchName || (resolvedBranch ? (lang === 'en' ? resolvedBranch.nameEn : resolvedBranch.nameAr) : undefined);
 
       const newOrder: Order = {
         id: orderId,
@@ -2683,6 +4350,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         customerName: input.customerName || (lang === 'ar' ? 'ضيف الطاولة' : 'Table Guest'),
         customerPhone: input.customerPhone || rest.whatsappNumber,
         orderType: input.orderType,
+        branchId: resolvedBranchId,
+        branchName: resolvedBranchName,
         hallName: input.hallName,
         tableNumber: input.tableNumber,
         deliveryAddress: input.deliveryAddress,
@@ -2691,13 +4360,148 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         subtotal,
         serviceCharge,
         taxAmount,
-        discountAmount: 0,
+        discountAmount,
+        promoCode: input.promoCode?.trim().toUpperCase() || undefined,
         total,
         status: 'pending',
+        shiftId: openShiftForRest?.id,
         createdAt: new Date().toISOString(),
       };
 
       setAllOrders((prev) => [newOrder, ...prev]);
+
+      // Save customer snapshot & last order items for 1-click Reorder Last Order
+      const cleanCustPhone = (input.customerPhone || '').trim();
+      const orderSnapshots: CustomerOrderItemSnapshot[] = orderItems.map((oi) => ({
+        menuItemId: oi.menuItemId,
+        nameAr: oi.nameAr,
+        nameEn: oi.nameEn,
+        quantity: oi.quantity,
+        unitPrice: oi.unitPrice,
+        sizeName: oi.sizeName,
+        addonNames: oi.addonNames,
+      }));
+      if (cleanCustPhone && cleanCustPhone !== rest.whatsappNumber) {
+        setAllCustomers((prev) => {
+          const foundIdx = prev.findIndex(
+            (c) => c.restaurantId === rest.id && c.phone.trim() === cleanCustPhone,
+          );
+          if (foundIdx >= 0) {
+            return prev.map((c, idx) =>
+              idx === foundIdx
+                ? {
+                    ...c,
+                    fullName: newOrder.customerName,
+                    preferredOrderType: newOrder.orderType,
+                    branchId: resolvedBranchId || c.branchId,
+                    branchName: resolvedBranchName || c.branchName,
+                    address: newOrder.deliveryAddress || c.address,
+                    totalOrders: c.totalOrders + 1,
+                    firstOrderDiscountUsed: true,
+                    lastOrderItems: orderSnapshots,
+                    lastVisitAt: new Date().toISOString(),
+                  }
+                : c,
+            );
+          }
+          return [
+            {
+              id: `cust_${Date.now()}`,
+              restaurantId: rest.id,
+              fullName: newOrder.customerName,
+              phone: cleanCustPhone,
+              preferredOrderType: newOrder.orderType,
+              branchId: resolvedBranchId,
+              branchName: resolvedBranchName,
+              address: newOrder.deliveryAddress || '',
+              totalOrders: 1,
+              firstOrderDiscountUsed: true,
+              favoriteItemIds: [],
+              lastOrderItems: orderSnapshots,
+              lastVisitAt: new Date().toISOString(),
+              createdAt: new Date().toISOString(),
+            },
+            ...prev,
+          ];
+        });
+      }
+
+      if (supabase && isUuid(rest.id)) {
+        const baseOrderInsert = {
+          id: newOrder.id,
+          restaurant_id: rest.id,
+          order_number: newOrder.orderNumber,
+          customer_name: newOrder.customerName,
+          customer_phone: newOrder.customerPhone,
+          order_type: newOrder.orderType,
+          hall_name: newOrder.hallName || '',
+          table_number: newOrder.tableNumber || '',
+          delivery_address: newOrder.deliveryAddress || '',
+          notes: newOrder.notes || '',
+          subtotal: newOrder.subtotal,
+          service_charge: newOrder.serviceCharge,
+          discount_amount: newOrder.discountAmount,
+          promo_code: newOrder.promoCode || '',
+          tax_amount: newOrder.taxAmount,
+          total: newOrder.total,
+          status: 'pending',
+          shift_id: openShiftForRest && isUuid(openShiftForRest.id) ? openShiftForRest.id : null,
+        };
+        const orderInsertPromise = supabase
+          .from('orders')
+          .insert({
+            ...baseOrderInsert,
+            branch_id: resolvedBranchId || '',
+            branch_name: resolvedBranchName || '',
+          })
+          .then(async (firstRes) => {
+            if (
+              firstRes.error &&
+              (firstRes.error.code === 'PGRST204' ||
+                firstRes.error.code === '42703' ||
+                (firstRes.error.message || '').toLowerCase().includes('column'))
+            ) {
+              return supabase!.from('orders').insert(baseOrderInsert);
+            }
+            return firstRes;
+          });
+        void orderInsertPromise.then(async ({ error }) => {
+          if (!error && orderItems.length > 0) {
+            await supabase!.from('order_items').insert(
+              orderItems.map((oi) => ({
+                id: oi.id,
+                order_id: newOrder.id,
+                restaurant_id: rest.id,
+                menu_item_id: isUuid(oi.menuItemId) ? oi.menuItemId : null,
+                station_key: oi.stationKey,
+                station_name: oi.stationNameAr,
+                item_name: oi.nameAr,
+                item_name_en: oi.nameEn,
+                size_name: oi.sizeName || '',
+                addon_names: oi.addonNames,
+                quantity: oi.quantity,
+                unit_price: oi.unitPrice,
+                line_total: oi.lineTotal,
+                notes: oi.notes || '',
+                prep_state: 'pending',
+              })),
+            );
+          }
+        });
+        if (cleanCustPhone && cleanCustPhone !== rest.whatsappNumber) {
+          void supabase
+            .rpc('upsert_guest_customer', {
+              p_rest_id: rest.id,
+              p_full_name: newOrder.customerName,
+              p_phone: cleanCustPhone,
+              p_preferred_order_type: newOrder.orderType,
+              p_address: newOrder.deliveryAddress || '',
+              p_last_order_items: orderSnapshots,
+              p_increment_orders: true,
+            })
+            .then(() => {});
+        }
+      }
 
       const uniqueStations = Array.from(new Set(orderItems.map((i) => i.stationKey)));
       for (const sk of uniqueStations) {
@@ -2723,7 +4527,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       return newOrder;
     },
-    [activeRestaurant, allStations, enqueueThermalPrintJob, lang, restaurants, sendWhatsAppMessage],
+    [activeRestaurant, allShifts, allStations, enqueueThermalPrintJob, lang, restaurants, sendWhatsAppMessage],
   );
 
   const advanceOrderItemPrepState = useCallback(
@@ -2741,6 +4545,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               : anyPreparing || updatedItems.some((i) => i.prepState === 'ready')
                 ? 'preparing'
                 : 'pending';
+          if (supabase && isUuid(orderItemId)) {
+            supabase
+              .from('order_items')
+              .update({ prep_state: nextState, updated_by_name: actorName })
+              .eq('id', orderItemId)
+              .then(() => {});
+            supabase.from('orders').update({ status: nextOrderStatus }).eq('id', orderId).then(() => {});
+          }
           return { ...order, items: updatedItems, status: nextOrderStatus };
         }),
       );
@@ -2748,20 +4560,92 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  const settleOrder = useCallback((orderId: string, method: PaymentMethod) => {
-    setAllOrders((prev) =>
-      prev.map((o) =>
-        o.id === orderId
-          ? {
-              ...o,
-              status: 'completed',
-              paymentMethod: method,
-              items: o.items.map((i) => ({ ...i, prepState: 'served' })),
+  const settleOrder = useCallback(
+    (
+      orderId: string,
+      method: PaymentMethod,
+      splitDetails?: { cashAmount?: number; visaAmount?: number },
+    ) => {
+      const targetOrder = allOrders.find((o) => o.id === orderId);
+      if (!targetOrder) return;
+      const wasCompleted = targetOrder.status === 'completed';
+
+      let cashPaid = 0;
+      let visaPaid = 0;
+      if (method === 'cash') {
+        cashPaid = targetOrder.total;
+      } else if (method === 'visa') {
+        visaPaid = targetOrder.total;
+      } else {
+        cashPaid = Math.min(targetOrder.total, Math.max(0, Number(splitDetails?.cashAmount ?? targetOrder.total / 2)));
+        visaPaid = Number((targetOrder.total - cashPaid).toFixed(2));
+      }
+
+      const openShiftForRest =
+        allShifts.find((sh) => sh.id === targetOrder.shiftId && sh.status === 'open') ||
+        allShifts.find((sh) => sh.restaurantId === targetOrder.restaurantId && sh.status === 'open');
+
+      setAllOrders((prev) =>
+        prev.map((o) =>
+          o.id === orderId
+            ? {
+                ...o,
+                status: 'completed',
+                paymentMethod: method,
+                cashPaidAmount: cashPaid,
+                visaPaidAmount: visaPaid,
+                shiftId: openShiftForRest?.id || o.shiftId,
+                items: o.items.map((i) => ({ ...i, prepState: 'served' })),
+              }
+            : o,
+        ),
+      );
+
+      if (supabase && isUuid(orderId)) {
+        supabase
+          .from('orders')
+          .update({
+            status: 'completed',
+            payment_method: method,
+            cash_paid_amount: cashPaid,
+            visa_paid_amount: visaPaid,
+            shift_id: openShiftForRest && isUuid(openShiftForRest.id) ? openShiftForRest.id : null,
+            closed_at: new Date().toISOString(),
+          })
+          .eq('id', orderId)
+          .then(() => {});
+      }
+
+      if (!wasCompleted && openShiftForRest) {
+        setAllShifts((prev) =>
+          prev.map((sh) => {
+            if (sh.id !== openShiftForRest.id) return sh;
+            const nextCash = Number((sh.cashSales + cashPaid).toFixed(2));
+            const nextVisa = Number((sh.visaSales + visaPaid).toFixed(2));
+            const nextExpected = Number((sh.openingFloat + nextCash - sh.expensesTotal).toFixed(2));
+            if (supabase && isUuid(sh.id)) {
+              supabase
+                .from('shifts')
+                .update({
+                  cash_sales: nextCash,
+                  visa_sales: nextVisa,
+                  expected_cash: nextExpected,
+                })
+                .eq('id', sh.id)
+                .then(() => {});
             }
-          : o,
-      ),
-    );
-  }, []);
+            return {
+              ...sh,
+              cashSales: nextCash,
+              visaSales: nextVisa,
+              expectedCash: nextExpected,
+            };
+          }),
+        );
+      }
+    },
+    [allOrders, allShifts],
+  );
 
   const unlockClosedOrderAsSuperAdmin = useCallback(
     (orderId: string) => {
@@ -2777,15 +4661,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const createServiceCall = useCallback(
     (call: Omit<ServiceCall, 'id' | 'status' | 'createdAt'>) => {
+      const id = isUuid(call.restaurantId) ? generateUuid() : `sc_${Date.now()}`;
       setAllServiceCalls((prev) => [
         {
           ...call,
-          id: `sc_${Date.now()}`,
+          id,
           status: 'pending',
           createdAt: new Date().toISOString(),
         },
         ...prev,
       ]);
+      if (supabase && isUuid(call.restaurantId)) {
+        supabase
+          .from('service_calls')
+          .insert({
+            id,
+            restaurant_id: call.restaurantId,
+            hall_name: call.hallName,
+            table_number: call.tableNumber,
+            guest_name: call.guestName,
+            call_type: call.callType,
+            status: 'pending',
+          })
+          .then(() => {});
+      }
     },
     [],
   );
@@ -2794,6 +4693,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setAllServiceCalls((prev) =>
       prev.map((c) => (c.id === callId ? { ...c, status: 'resolved' } : c)),
     );
+    if (supabase && isUuid(callId)) {
+      supabase.from('service_calls').update({ status: 'resolved' }).eq('id', callId).then(() => {});
+    }
   }, []);
 
   const togglePlatformPromo = useCallback((promoId: string) => {
@@ -2850,12 +4752,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     printJobs,
     serviceCalls,
     platformPromos,
+    customers,
+    menuOffers,
+    restaurantPromos,
+    shifts,
+    drawerExpenses,
     updateRestaurant,
     createRestaurant,
     addRestaurantBranch,
     toggleRestaurantBranch,
     setActiveBranchId,
     updateBranchShifts,
+    checkMenuSlugAvailability,
+    updateRestaurantMenuSlug,
+    updateBranchMenuSlug,
+    resolveMenuBySlug,
+    clearPublicMenuOverride,
     resetRestaurantTestData,
     updateThemeSettings,
     updateWhatsappConfig,
@@ -2864,15 +4776,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     deletePrepStation,
     addCategory,
     addMenuItem,
+    updateMenuItem,
     toggleItemAvailability,
+    toggleItemBranchAvailability,
     updateItemStation,
+    addHall,
+    assignHallCaptain,
     addTable,
+    addTablesBatch,
     updateTableQrStyle,
     updateTableStatus,
     addStaffMember,
     toggleStaffPermission,
     toggleStaffScreen,
+    updateStaffBranch,
     toggleStaffSuspension,
+    registerGuestCustomer,
+    lookupGuestByPhone,
+    toggleGuestFavorite,
+    addMenuOffer,
+    toggleMenuOffer,
+    deleteMenuOffer,
+    addRestaurantPromo,
+    toggleRestaurantPromo,
+    deleteRestaurantPromo,
+    openShift,
+    closeShift,
+    addDrawerExpense,
     submitOrder,
     advanceOrderItemPrepState,
     settleOrder,

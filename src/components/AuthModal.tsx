@@ -204,7 +204,16 @@ export function AuthModal({
     nameAr: string;
     nameEn: string;
     logoUrl: string;
+    branches?: Array<{
+      id: string;
+      nameAr: string;
+      nameEn: string;
+      menuSlug?: string;
+      isMain: boolean;
+      isActive: boolean;
+    }>;
   } | null>(null);
+  const [selectedStaffBranchId, setSelectedStaffBranchId] = useState('');
   const [staffUsername, setStaffUsername] = useState(initialPortalUsername || '');
   const [staffPassword, setStaffPassword] = useState('');
   const [showStaffPassword, setShowStaffPassword] = useState(false);
@@ -223,6 +232,8 @@ export function AuthModal({
   const [gsiReady, setGsiReady] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [copiedGrantSql, setCopiedGrantSql] = useState(false);
+  const [showGoogleHelp, setShowGoogleHelp] = useState(false);
+  const [copiedHelpKey, setCopiedHelpKey] = useState<'cid' | 'origin' | 'cb' | ''>('');
 
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
   const accountModeRef = useRef(accountMode);
@@ -289,13 +300,16 @@ export function AuthModal({
           (r.facilityCode && r.facilityCode.toUpperCase() === upper),
       );
       if (localMatch) {
+        const activeBranches = (localMatch.branches || []).filter((b) => b.isActive !== false);
         setVerifiedFacility({
           slug: localMatch.slug,
           facilityCode: localMatch.facilityCode || localMatch.slug,
           nameAr: localMatch.nameAr,
           nameEn: localMatch.nameEn,
           logoUrl: localMatch.logoUrl,
+          branches: activeBranches,
         });
+        setSelectedStaffBranchId(activeBranches[0]?.id || '');
         if (localMatch.facilityPrefix) setStaffPrefix(localMatch.facilityPrefix);
         if (localMatch.facilitySerial) setStaffSerialInput(String(localMatch.facilitySerial));
       } else if (matchCode) {
@@ -305,13 +319,16 @@ export function AuthModal({
         setStaffSerialInput(matchCode[2]);
         void verifyFacilityByCode(pfx, ser).then((res) => {
           if (res.ok && res.previewInfo) {
+            const activeBranches = (res.previewInfo.branches || []).filter((b) => b.isActive !== false);
             setVerifiedFacility({
               slug: res.previewInfo.slug,
               facilityCode: res.previewInfo.facilityCode,
               nameAr: res.previewInfo.nameAr,
               nameEn: res.previewInfo.nameEn,
               logoUrl: res.previewInfo.logoUrl,
+              branches: activeBranches,
             });
+            setSelectedStaffBranchId(activeBranches[0]?.id || '');
           }
         });
       }
@@ -686,13 +703,16 @@ export function AuthModal({
         );
         return;
       }
+      const activeBranches = (res.previewInfo.branches || []).filter((b) => b.isActive !== false);
       setVerifiedFacility({
         slug: res.previewInfo.slug,
         facilityCode: res.previewInfo.facilityCode,
         nameAr: res.previewInfo.nameAr,
         nameEn: res.previewInfo.nameEn,
         logoUrl: res.previewInfo.logoUrl,
+        branches: activeBranches,
       });
+      setSelectedStaffBranchId(activeBranches[0]?.id || '');
       setPortalSlug(res.previewInfo.facilityCode || res.previewInfo.slug);
     } finally {
       setVerifyingFacility(false);
@@ -713,7 +733,12 @@ export function AuthModal({
     setError('');
     setLoading(true);
     try {
-      const res = await loginStaffWithUsername(targetPortal, staffUsername, staffPassword);
+      const res = await loginStaffWithUsername(
+        targetPortal,
+        staffUsername,
+        staffPassword,
+        selectedStaffBranchId || undefined,
+      );
       if (!res.ok || !res.staff) {
         setError(res.error || (isEn ? 'Invalid credentials' : 'بيانات الدخول غير صحيحة'));
         return;
@@ -834,6 +859,82 @@ export function AuthModal({
               </span>
             </button>
           ))}
+
+        {supabaseReady && (
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={() => setShowGoogleHelp((v) => !v)}
+              className="w-full text-center text-[11px] font-medium text-slate-500 hover:text-amber-600 dark:hover:text-amber-400 underline"
+            >
+              {isEn
+                ? 'Seeing Google 401 invalid_client? View exact Client ID & Origins'
+                : 'يظهر خطأ 401 invalid_client أو تم الحظر؟ اعرض بيانات الربط الدقيقة'}
+            </button>
+
+            {(showGoogleHelp || /google|origin|invalid_client|حظر/i.test(error)) && (
+              <div className="mt-2 p-3 rounded-xl border border-amber-500/40 bg-amber-500/5 text-[11px] space-y-2 text-start">
+                <div className="font-bold text-amber-700 dark:text-amber-300">
+                  {isEn
+                    ? 'Active Google OAuth Client configured in Supabase:'
+                    : 'بيانات عميل جوجل الفعلي الذي يستخدمه التطبيق الآن:'}
+                </div>
+                {([
+                  {
+                    key: 'cid' as const,
+                    label: 'Client ID',
+                    val:
+                      googleClientId ||
+                      '657936855795-607vfahi45ksd4h0mo5m7kb0ugtuftia.apps.googleusercontent.com',
+                  },
+                  {
+                    key: 'origin' as const,
+                    label: 'JavaScript Origin',
+                    val: typeof window !== 'undefined' ? window.location.origin : '',
+                  },
+                  {
+                    key: 'cb' as const,
+                    label: 'Redirect URI',
+                    val: 'https://nqittyufcmylatplnhki.supabase.co/auth/v1/callback',
+                  },
+                ]).map((row) => (
+                  <div
+                    key={row.key}
+                    className="flex items-center justify-between gap-2 p-1.5 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800"
+                    dir="ltr"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[10px] text-slate-400 font-semibold">{row.label}</div>
+                      <div className="font-mono text-[10px] text-slate-800 dark:text-slate-200 truncate">
+                        {row.val}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(row.val);
+                          setCopiedHelpKey(row.key);
+                          setTimeout(() => setCopiedHelpKey(''), 2000);
+                        } catch {
+                          // ignore
+                        }
+                      }}
+                      className="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 text-[10px] font-semibold inline-flex items-center gap-1 shrink-0"
+                    >
+                      {copiedHelpKey === row.key ? (
+                        <Check className="w-3 h-3 text-emerald-500" />
+                      ) : (
+                        <Copy className="w-3 h-3" />
+                      )}
+                      <span>{copiedHelpKey === row.key ? 'Copied' : 'Copy'}</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     );
   };
@@ -1593,6 +1694,7 @@ export function AuthModal({
                       type="button"
                       onClick={() => {
                         setVerifiedFacility(null);
+                        setSelectedStaffBranchId('');
                         setError('');
                       }}
                       className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 underline shrink-0"
@@ -1600,6 +1702,29 @@ export function AuthModal({
                       {isEn ? 'Change' : 'تغيير المنشأة'}
                     </button>
                   </div>
+
+                  {verifiedFacility.branches && verifiedFacility.branches.length > 0 && (
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                        {isEn ? 'Select Branch' : 'اختر الفرع'}
+                      </label>
+                      <div className="relative">
+                        <MapPin className="w-4 h-4 text-amber-500 absolute top-3 start-3 pointer-events-none" />
+                        <select
+                          value={selectedStaffBranchId}
+                          onChange={(e) => setSelectedStaffBranchId(e.target.value)}
+                          className="w-full ps-9 pe-3 py-2.5 text-xs font-semibold rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                        >
+                          {verifiedFacility.branches.map((br) => (
+                            <option key={br.id} value={br.id}>
+                              {isEn ? br.nameEn : br.nameAr}
+                              {br.isMain ? (isEn ? ' (Main)' : ' (الرئيسي)') : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  )}
 
                   <div className="relative">
                     <User className="w-4 h-4 text-slate-400 absolute top-3 start-3" />

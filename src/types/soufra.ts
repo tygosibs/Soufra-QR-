@@ -91,6 +91,7 @@ export interface Hall {
   nameAr: string;
   nameEn: string;
   hallType: 'indoor' | 'outdoor' | 'vip';
+  assignedCaptainName?: string;
   sortOrder: number;
 }
 
@@ -129,6 +130,8 @@ export interface StaffMember {
   allowedScreens: string[];
   permissions: EffectivePermissions;
   hallId?: string;
+  branchId?: string;
+  branchName?: string;
   tempPassword?: string;
   inviteCode?: string;
   mustChangePassword?: boolean;
@@ -172,6 +175,7 @@ export interface MenuItem {
   calories?: number;
   isSpicy: boolean;
   isAvailable: boolean;
+  disabledBranchIds?: string[];
   ordersCount: number;
   sizes: ItemSize[];
   addons: ItemAddon[];
@@ -206,6 +210,8 @@ export interface Order {
   customerName: string;
   customerPhone: string;
   orderType: OrderType;
+  branchId?: string;
+  branchName?: string;
   hallName?: string;
   tableNumber?: string;
   deliveryAddress?: string;
@@ -215,10 +221,97 @@ export interface Order {
   serviceCharge: number;
   taxAmount: number;
   discountAmount: number;
+  promoCode?: string;
   total: number;
   status: OrderStatus;
+  shiftId?: string;
   paymentMethod?: PaymentMethod;
+  cashPaidAmount?: number;
+  visaPaidAmount?: number;
   superAdminUnlocked?: boolean;
+  createdAt: string;
+}
+
+export interface CustomerOrderItemSnapshot {
+  menuItemId: string;
+  nameAr: string;
+  nameEn: string;
+  quantity: number;
+  unitPrice: number;
+  sizeName?: string;
+  addonNames: string[];
+}
+
+export interface CustomerProfile {
+  id: string;
+  restaurantId: string;
+  fullName: string;
+  phone: string;
+  preferredOrderType: OrderType;
+  branchId?: string;
+  branchName?: string;
+  address: string;
+  totalOrders: number;
+  firstOrderDiscountUsed: boolean;
+  favoriteItemIds: string[];
+  lastOrderItems: CustomerOrderItemSnapshot[];
+  lastVisitAt: string;
+  createdAt: string;
+}
+
+export interface MenuOffer {
+  id: string;
+  restaurantId: string;
+  titleAr: string;
+  titleEn: string;
+  subtitleAr: string;
+  subtitleEn: string;
+  placement: 'top' | 'above_grid' | 'below_grid' | 'floating' | 'popup_welcome';
+  animation: 'static' | 'marquee' | 'orbit' | 'bounce' | 'fade';
+  bgColor: string;
+  textColor: string;
+  promoCode?: string;
+  discountPercent?: number;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface RestaurantPromoCode {
+  id: string;
+  restaurantId: string;
+  code: string;
+  promoType: 'percent' | 'fixed' | 'free_delivery' | 'waive_service';
+  value: number;
+  minOrder: number;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface WorkShiftRecord {
+  id: string;
+  restaurantId: string;
+  cashierName: string;
+  slotName: string;
+  openingFloat: number;
+  cashSales: number;
+  visaSales: number;
+  expensesTotal: number;
+  expectedCash: number;
+  actualCash?: number;
+  variance?: number;
+  status: 'open' | 'closed';
+  startedAt: string;
+  endedAt?: string;
+}
+
+export interface DrawerExpense {
+  id: string;
+  restaurantId: string;
+  shiftId: string;
+  cashierName: string;
+  amount: number;
+  description: string;
+  note?: string;
   createdAt: string;
 }
 
@@ -293,6 +386,7 @@ export interface RestaurantBranch {
   nameEn: string;
   phone: string;
   address: string;
+  menuSlug?: string;
   isMain: boolean;
   isActive: boolean;
   shifts?: WorkShiftConfig[];
@@ -346,7 +440,17 @@ export interface NavButtonConfig {
 }
 
 export interface DashboardTabConfig {
-  id: 'analytics' | 'whatsapp' | 'printer' | 'stations' | 'menu' | 'tables_qr' | 'staff' | 'themes';
+  id:
+    | 'analytics'
+    | 'pos_cashier'
+    | 'customers'
+    | 'whatsapp'
+    | 'printer'
+    | 'stations'
+    | 'menu'
+    | 'tables_qr'
+    | 'staff'
+    | 'themes';
   labelAr: string;
   labelEn: string;
   visible: boolean;

@@ -41,7 +41,7 @@ export function StationsScreensTab() {
       color: '#D97706',
       screenType,
       isActive: true,
-      showPrices: screenType === 'captain',
+      showPrices: false,
       thermalPrintMode: 'auto',
       paperWidth,
       overdueAlertMinutes: 15,

@@ -247,16 +247,20 @@ CREATE TABLE IF NOT EXISTS public.restaurant_branches (
   name_en text DEFAULT '',
   phone text DEFAULT '',
   address text DEFAULT '',
+  menu_slug text DEFAULT '',
   is_main boolean NOT NULL DEFAULT false,
   is_active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE public.restaurant_branches ADD COLUMN IF NOT EXISTS menu_slug text DEFAULT '';
+
 CREATE INDEX IF NOT EXISTS idx_restaurants_owner ON public.restaurants(owner_id);
 CREATE INDEX IF NOT EXISTS idx_restaurants_slug ON public.restaurants(slug);
 CREATE INDEX IF NOT EXISTS idx_restaurants_facility_code ON public.restaurants(facility_code);
 CREATE INDEX IF NOT EXISTS idx_restaurant_branches_rest ON public.restaurant_branches(restaurant_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_restaurant_branches_menu_slug ON public.restaurant_branches (lower(menu_slug)) WHERE menu_slug IS NOT NULL AND menu_slug <> '';
 
 CREATE TABLE IF NOT EXISTS public.custom_themes (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -382,6 +386,8 @@ ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS allowed_stations text[
 ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS effective_permissions jsonb NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS default_screen text NOT NULL DEFAULT 'kitchen';
 ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS hall_id uuid;
+ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS branch_id text DEFAULT '';
+ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS branch_name text DEFAULT '';
 ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS invite_code text DEFAULT '';
 ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS must_change_password boolean NOT NULL DEFAULT true;
 ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS portal_password text NOT NULL DEFAULT '123456';
@@ -487,6 +493,7 @@ ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS badge text NOT NULL DEFAU
 ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS is_bogo boolean NOT NULL DEFAULT false;
 ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS orders_count integer NOT NULL DEFAULT 0;
 ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS station_ids uuid[] NOT NULL DEFAULT ARRAY[]::uuid[];
+ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS disabled_branch_ids text[] NOT NULL DEFAULT ARRAY[]::text[];
 
 CREATE INDEX IF NOT EXISTS idx_menu_items_rest_cat ON public.menu_items(restaurant_id, category_id);
 
@@ -497,14 +504,19 @@ CREATE TABLE IF NOT EXISTS public.menu_offers (
   title_en text DEFAULT '',
   subtitle text DEFAULT '',
   subtitle_en text DEFAULT '',
-  placement text NOT NULL DEFAULT 'top' CHECK (placement IN ('top', 'above_grid', 'below_grid', 'floating')),
+  placement text NOT NULL DEFAULT 'top' CHECK (placement IN ('top', 'above_grid', 'below_grid', 'floating', 'popup_welcome')),
   animation text NOT NULL DEFAULT 'marquee' CHECK (animation IN ('static', 'marquee', 'orbit', 'bounce', 'fade')),
   bg_color text DEFAULT '#0F172A',
   text_color text DEFAULT '#FFFFFF',
+  promo_code text DEFAULT '',
+  discount_percent numeric(5, 2) DEFAULT 0,
   is_active boolean NOT NULL DEFAULT true,
   sort_order integer NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.menu_offers ADD COLUMN IF NOT EXISTS promo_code text DEFAULT '';
+ALTER TABLE public.menu_offers ADD COLUMN IF NOT EXISTS discount_percent numeric(5, 2) DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS public.restaurant_promo_codes (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -535,11 +547,18 @@ CREATE TABLE IF NOT EXISTS public.customers (
   total_orders integer NOT NULL DEFAULT 0,
   loyalty_cycle_orders integer NOT NULL DEFAULT 0,
   first_order_discount_used boolean NOT NULL DEFAULT false,
+  favorite_item_ids text[] NOT NULL DEFAULT ARRAY[]::text[],
+  last_order_items jsonb NOT NULL DEFAULT '[]'::jsonb,
   last_visit_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (restaurant_id, phone)
 );
+
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS favorite_item_ids text[] NOT NULL DEFAULT ARRAY[]::text[];
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS last_order_items jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS branch_id text DEFAULT '';
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS branch_name text DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS public.table_sessions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -642,6 +661,8 @@ CREATE TABLE IF NOT EXISTS public.orders (
 );
 
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS session_id uuid;
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS branch_id text DEFAULT '';
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS branch_name text DEFAULT '';
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS cash_paid_amount numeric(10, 2) DEFAULT 0;
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS visa_paid_amount numeric(10, 2) DEFAULT 0;
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS adjustment_history jsonb NOT NULL DEFAULT '[]'::jsonb;
@@ -844,7 +865,10 @@ BEGIN
         'lookup_facility_by_code',
         'verify_staff_portal_credentials',
         'update_staff_portal_password',
-        'claim_staff_invite'
+        'claim_staff_invite',
+        'upsert_guest_customer',
+        'lookup_guest_profile',
+        'lookup_public_menu_by_slug'
       )
   LOOP
     EXECUTE format('DROP FUNCTION IF EXISTS public.%I(%s) CASCADE;', fn.proname, fn.args);
@@ -852,7 +876,7 @@ BEGIN
 END;
 $$;
 
--- Public helper so a restaurant-specific staff QR/link (?portal=RE-1001 or ?portal=<slug>) displays branding before login
+-- Public helper so a restaurant-specific staff QR/link (?portal=RE-1001 or ?portal=<slug>) displays branding + branches before login
 DROP FUNCTION IF EXISTS public.get_staff_portal_info(text);
 CREATE OR REPLACE FUNCTION public.get_staff_portal_info(p_slug text)
 RETURNS TABLE (
@@ -863,21 +887,49 @@ RETURNS TABLE (
   facility_serial integer,
   name_ar text,
   name_en text,
-  logo_url text
+  logo_url text,
+  branches jsonb
 )
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
-  SELECT r.id, r.slug, r.facility_code, r.facility_prefix, r.facility_serial, r.name, r.name_en, r.logo_url
+  SELECT
+    r.id,
+    r.slug,
+    r.facility_code,
+    r.facility_prefix,
+    r.facility_serial,
+    r.name,
+    r.name_en,
+    r.logo_url,
+    coalesce(
+      (
+        SELECT jsonb_agg(
+          jsonb_build_object(
+            'id', rb.id::text,
+            'nameAr', rb.name_ar,
+            'nameEn', coalesce(nullif(rb.name_en, ''), rb.name_ar),
+            'menuSlug', coalesce(rb.menu_slug, ''),
+            'isMain', rb.is_main,
+            'isActive', rb.is_active
+          )
+          ORDER BY rb.is_main DESC, rb.created_at ASC
+        )
+        FROM public.restaurant_branches rb
+        WHERE rb.restaurant_id = r.id
+      ),
+      r.branches,
+      '[]'::jsonb
+    ) AS branches
   FROM public.restaurants r
   WHERE (lower(r.slug) = lower(p_slug) OR lower(coalesce(r.facility_code, '')) = lower(p_slug))
     AND r.is_suspended = false
   LIMIT 1;
 $$;
 
--- Verify facility by Prefix (RE / CO / RC) + Serial Number for Staff Portal 2-step lookup
+-- Verify facility by Prefix (RE / CO / RC) + Serial Number for Staff Portal 2-step lookup (includes branches)
 DROP FUNCTION IF EXISTS public.lookup_facility_by_code(text, integer);
 CREATE OR REPLACE FUNCTION public.lookup_facility_by_code(p_prefix text, p_serial integer)
 RETURNS TABLE (
@@ -888,14 +940,42 @@ RETURNS TABLE (
   facility_serial integer,
   name_ar text,
   name_en text,
-  logo_url text
+  logo_url text,
+  branches jsonb
 )
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
-  SELECT r.id, r.slug, r.facility_code, r.facility_prefix, r.facility_serial, r.name, r.name_en, r.logo_url
+  SELECT
+    r.id,
+    r.slug,
+    r.facility_code,
+    r.facility_prefix,
+    r.facility_serial,
+    r.name,
+    r.name_en,
+    r.logo_url,
+    coalesce(
+      (
+        SELECT jsonb_agg(
+          jsonb_build_object(
+            'id', rb.id::text,
+            'nameAr', rb.name_ar,
+            'nameEn', coalesce(nullif(rb.name_en, ''), rb.name_ar),
+            'menuSlug', coalesce(rb.menu_slug, ''),
+            'isMain', rb.is_main,
+            'isActive', rb.is_active
+          )
+          ORDER BY rb.is_main DESC, rb.created_at ASC
+        )
+        FROM public.restaurant_branches rb
+        WHERE rb.restaurant_id = r.id
+      ),
+      r.branches,
+      '[]'::jsonb
+    ) AS branches
   FROM public.restaurants r
   WHERE upper(coalesce(r.facility_prefix, '')) = upper(trim(p_prefix))
     AND r.facility_serial = p_serial
@@ -923,6 +1003,8 @@ RETURNS TABLE (
   allowed_screens text[],
   effective_permissions jsonb,
   hall_id uuid,
+  branch_id text,
+  branch_name text,
   must_change_password boolean,
   is_active boolean,
   suspended_type text
@@ -945,6 +1027,8 @@ AS $$
     s.allowed_screens,
     s.effective_permissions,
     s.hall_id,
+    coalesce(s.branch_id, ''),
+    coalesce(s.branch_name, ''),
     s.must_change_password,
     s.is_active,
     s.suspended_type
@@ -954,6 +1038,51 @@ AS $$
     AND r.is_suspended = false
     AND lower(s.username) = lower(trim(p_username))
     AND coalesce(nullif(s.portal_password, ''), '123456') = p_password
+  LIMIT 1;
+$$;
+
+-- Public menu short-link resolver (/m/<slug> or ?menu=<slug>) checking both branch menu_slug and restaurant slug
+DROP FUNCTION IF EXISTS public.lookup_public_menu_by_slug(text);
+CREATE OR REPLACE FUNCTION public.lookup_public_menu_by_slug(p_slug text)
+RETURNS TABLE (
+  restaurant_id uuid,
+  branch_id text,
+  matched_slug text,
+  matched_by text
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    rb.restaurant_id,
+    rb.id::text AS branch_id,
+    rb.menu_slug AS matched_slug,
+    'branch_table'::text AS matched_by
+  FROM public.restaurant_branches rb
+  JOIN public.restaurants r ON r.id = rb.restaurant_id
+  WHERE lower(coalesce(rb.menu_slug, '')) = lower(trim(p_slug))
+    AND r.is_suspended = false
+  UNION ALL
+  SELECT
+    r.id AS restaurant_id,
+    coalesce(b ->> 'id', '') AS branch_id,
+    coalesce(b ->> 'menuSlug', '') AS matched_slug,
+    'branch_json'::text AS matched_by
+  FROM public.restaurants r
+  CROSS JOIN LATERAL jsonb_array_elements(coalesce(r.branches, '[]'::jsonb)) AS b
+  WHERE lower(coalesce(b ->> 'menuSlug', '')) = lower(trim(p_slug))
+    AND r.is_suspended = false
+  UNION ALL
+  SELECT
+    r.id AS restaurant_id,
+    ''::text AS branch_id,
+    r.slug AS matched_slug,
+    'restaurant'::text AS matched_by
+  FROM public.restaurants r
+  WHERE lower(r.slug) = lower(trim(p_slug))
+    AND r.is_suspended = false
   LIMIT 1;
 $$;
 
@@ -1046,12 +1175,114 @@ AS $$
   );
 $$;
 
+CREATE OR REPLACE FUNCTION public.upsert_guest_customer(
+  p_rest_id uuid,
+  p_full_name text,
+  p_phone text,
+  p_preferred_order_type text DEFAULT 'dine_in',
+  p_address text DEFAULT '',
+  p_favorite_item_ids text[] DEFAULT NULL,
+  p_last_order_items jsonb DEFAULT NULL,
+  p_increment_orders boolean DEFAULT false
+)
+RETURNS TABLE (
+  id uuid,
+  restaurant_id uuid,
+  full_name text,
+  phone text,
+  preferred_order_type text,
+  address text,
+  total_orders integer,
+  first_order_discount_used boolean,
+  favorite_item_ids text[],
+  last_order_items jsonb,
+  last_visit_at timestamptz
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_type text := CASE WHEN p_preferred_order_type IN ('dine_in', 'delivery', 'pickup') THEN p_preferred_order_type ELSE 'dine_in' END;
+  v_phone text := trim(coalesce(p_phone, ''));
+BEGIN
+  IF v_phone = '' THEN
+    RETURN;
+  END IF;
+
+  INSERT INTO public.customers (
+    restaurant_id, full_name, phone, preferred_order_type, address,
+    total_orders, favorite_item_ids, last_order_items, last_visit_at
+  )
+  VALUES (
+    p_rest_id,
+    coalesce(nullif(trim(p_full_name), ''), 'Guest'),
+    v_phone,
+    v_type,
+    coalesce(p_address, ''),
+    CASE WHEN p_increment_orders THEN 1 ELSE 0 END,
+    coalesce(p_favorite_item_ids, ARRAY[]::text[]),
+    coalesce(p_last_order_items, '[]'::jsonb),
+    now()
+  )
+  ON CONFLICT (restaurant_id, phone) DO UPDATE SET
+    full_name = coalesce(nullif(trim(EXCLUDED.full_name), ''), public.customers.full_name),
+    preferred_order_type = v_type,
+    address = CASE WHEN coalesce(EXCLUDED.address, '') <> '' THEN EXCLUDED.address ELSE public.customers.address END,
+    total_orders = CASE WHEN p_increment_orders THEN public.customers.total_orders + 1 ELSE public.customers.total_orders END,
+    first_order_discount_used = CASE WHEN p_increment_orders AND public.customers.total_orders = 0 THEN true ELSE public.customers.first_order_discount_used END,
+    favorite_item_ids = coalesce(p_favorite_item_ids, public.customers.favorite_item_ids),
+    last_order_items = coalesce(p_last_order_items, public.customers.last_order_items),
+    last_visit_at = now();
+
+  RETURN QUERY
+  SELECT
+    c.id, c.restaurant_id, c.full_name, c.phone, c.preferred_order_type,
+    c.address, c.total_orders, c.first_order_discount_used,
+    c.favorite_item_ids, c.last_order_items, c.last_visit_at
+  FROM public.customers c
+  WHERE c.restaurant_id = p_rest_id AND c.phone = v_phone
+  LIMIT 1;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.lookup_guest_profile(p_rest_id uuid, p_phone text)
+RETURNS TABLE (
+  id uuid,
+  restaurant_id uuid,
+  full_name text,
+  phone text,
+  preferred_order_type text,
+  address text,
+  total_orders integer,
+  first_order_discount_used boolean,
+  favorite_item_ids text[],
+  last_order_items jsonb,
+  last_visit_at timestamptz
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    c.id, c.restaurant_id, c.full_name, c.phone, c.preferred_order_type,
+    c.address, c.total_orders, c.first_order_discount_used,
+    c.favorite_item_ids, c.last_order_items, c.last_visit_at
+  FROM public.customers c
+  WHERE c.restaurant_id = p_rest_id AND trim(c.phone) = trim(p_phone)
+  LIMIT 1;
+$$;
+
 GRANT EXECUTE ON FUNCTION public.get_staff_portal_info(text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.lookup_facility_by_code(text, integer) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.verify_staff_portal_credentials(text, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.lookup_public_menu_by_slug(text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.update_staff_portal_password(uuid, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_staff_invite(text, text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.can_guest_insert_order_item(uuid, uuid) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.upsert_guest_customer(uuid, text, text, text, text, text[], jsonb, boolean) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.lookup_guest_profile(uuid, text) TO anon, authenticated;
 
 -- ============================================================================
 -- 12. UPDATED_AT TRIGGERS

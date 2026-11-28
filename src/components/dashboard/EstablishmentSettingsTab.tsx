@@ -13,8 +13,10 @@ import {
   RotateCcw,
   Trash2,
   AlertTriangle,
+  Link2,
+  Pencil,
 } from 'lucide-react';
-import { createDefaultWorkShifts, useApp } from '../../contexts/AppContext';
+import { createDefaultWorkShifts, normalizeMenuSlug, useApp } from '../../contexts/AppContext';
 import { WorkShiftConfig } from '../../types/soufra';
 
 export function EstablishmentSettingsTab() {
@@ -26,6 +28,7 @@ export function EstablishmentSettingsTab() {
     toggleRestaurantBranch,
     setActiveBranchId,
     updateBranchShifts,
+    updateBranchMenuSlug,
     resetRestaurantTestData,
   } = useApp();
   const isEn = lang === 'en';
@@ -64,6 +67,11 @@ export function EstablishmentSettingsTab() {
   const [branchShiftCount, setBranchShiftCount] = useState<1 | 2 | 3>(3);
   const [addingBranch, setAddingBranch] = useState(false);
   const [branchNotice, setBranchNotice] = useState('');
+  const [editingBranchSlugId, setEditingBranchSlugId] = useState<string>('');
+  const [editingBranchSlugVal, setEditingBranchSlugVal] = useState<string>('');
+  const [branchSlugBusy, setBranchSlugBusy] = useState(false);
+  const [branchSlugFeedback, setBranchSlugFeedback] = useState<{ branchId: string; ok: boolean; text: string } | null>(null);
+  const [copiedBranchSlugId, setCopiedBranchSlugId] = useState<string>('');
 
   // Reset Test Data confirmation state
   const [resetConfirmMode, setResetConfirmMode] = useState<'none' | 'sales_only' | 'full_wipe'>('none');
@@ -442,6 +450,9 @@ export function EstablishmentSettingsTab() {
           {branches.map((branch) => {
             const isSelected = activeRestaurant.activeBranchId === branch.id;
             const bShifts = branch.shifts || [];
+            const effectiveBranchSlug = branch.menuSlug || activeRestaurant.slug;
+            const isEditingSlug = editingBranchSlugId === branch.id;
+
             return (
               <div
                 key={branch.id}
@@ -484,6 +495,113 @@ export function EstablishmentSettingsTab() {
                       {bShifts.length || 3}{' '}
                       {isEn ? 'work shifts configured' : 'ورديات عمل محددة'}
                     </span>
+                  </div>
+
+                  {/* Branch Short Menu Link + Inline Editor */}
+                  <div className="pt-2 mt-1 border-t border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                    {isEditingSlug ? (
+                      <div className="flex items-center gap-1.5" dir="ltr">
+                        <span className="text-[11px] font-mono text-slate-500 shrink-0">/m/</span>
+                        <input
+                          type="text"
+                          value={editingBranchSlugVal}
+                          onChange={(e) =>
+                            setEditingBranchSlugVal(normalizeMenuSlug(e.target.value))
+                          }
+                          className="flex-1 min-w-0 px-2 py-1 text-[11px] font-mono rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                        />
+                        <button
+                          type="button"
+                          disabled={branchSlugBusy || !editingBranchSlugVal}
+                          onClick={async () => {
+                            setBranchSlugBusy(true);
+                            try {
+                              const res = await updateBranchMenuSlug(branch.id, editingBranchSlugVal);
+                              if (res.ok && res.slug) {
+                                setEditingBranchSlugId('');
+                                setBranchSlugFeedback({
+                                  branchId: branch.id,
+                                  ok: true,
+                                  text: isEn ? `Saved /m/${res.slug}` : `تم حفظ /m/${res.slug} ✓`,
+                                });
+                              } else {
+                                setBranchSlugFeedback({
+                                  branchId: branch.id,
+                                  ok: false,
+                                  text: res.error || (isEn ? 'Error' : 'تعذر الحفظ'),
+                                });
+                              }
+                            } finally {
+                              setBranchSlugBusy(false);
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded bg-emerald-600 text-white text-[11px] font-bold"
+                        >
+                          {isEn ? 'Save' : 'حفظ'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingBranchSlugId('')}
+                          className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 text-[11px]"
+                        >
+                          {isEn ? 'Cancel' : 'إلغاء'}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <div className="flex items-center gap-1.5 min-w-0 font-mono text-slate-600 dark:text-slate-300 truncate" dir="ltr">
+                          <Link2 className="w-3 h-3 text-amber-500 shrink-0" />
+                          <span className="truncate">/m/{effectiveBranchSlug}</span>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await navigator.clipboard.writeText(
+                                  `${window.location.origin}/m/${encodeURIComponent(effectiveBranchSlug)}`,
+                                );
+                                setCopiedBranchSlugId(branch.id);
+                                setTimeout(() => setCopiedBranchSlugId(''), 2000);
+                              } catch {
+                                // ignore
+                              }
+                            }}
+                            className="p-1 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                            title={isEn ? 'Copy branch menu URL' : 'نسخ رابط منيو الفرع'}
+                          >
+                            {copiedBranchSlugId === branch.id ? (
+                              <Check className="w-3 h-3 text-emerald-500" />
+                            ) : (
+                              <Copy className="w-3 h-3" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingBranchSlugId(branch.id);
+                              setEditingBranchSlugVal(effectiveBranchSlug);
+                              setBranchSlugFeedback(null);
+                            }}
+                            className="p-1 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                            title={isEn ? 'Edit branch link slug' : 'تعديل رابط منيو الفرع'}
+                          >
+                            <Pencil className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {branchSlugFeedback && branchSlugFeedback.branchId === branch.id && (
+                      <div
+                        className={`text-[11px] font-semibold ${
+                          branchSlugFeedback.ok
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-500'
+                        }`}
+                      >
+                        {branchSlugFeedback.text}
+                      </div>
+                    )}
                   </div>
                 </div>
 

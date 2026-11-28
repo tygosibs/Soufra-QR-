@@ -1,4 +1,4 @@
-import { Home, Languages, LogOut, Menu, Moon, Settings, Sun, UtensilsCrossed, QrCode, ShieldCheck } from 'lucide-react';
+import { Home, Languages, Menu, Moon, Settings, Sun, UtensilsCrossed, QrCode, ShieldCheck } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { AppLang } from '../types/soufra';
 
@@ -32,7 +32,6 @@ export function TopNav({
     activeStaffUser,
     isSuperAdmin,
     isAuthenticated,
-    signOutSupabase,
   } = useApp();
   const isEn = lang === 'en';
 
@@ -215,17 +214,6 @@ export function TopNav({
               className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             >
               {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
-
-            {/* Sign Out Icon */}
-            <button
-              type="button"
-              onClick={() => void signOutSupabase()}
-              title={isEn ? 'Sign Out' : 'تسجيل الخروج'}
-              aria-label={isEn ? 'Sign Out' : 'تسجيل الخروج'}
-              className="p-2 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 transition-colors"
-            >
-              <LogOut className="w-4 h-4" />
             </button>
           </div>
         </div>

@@ -1,18 +1,23 @@
 import {
   Category,
+  CustomerProfile,
+  DrawerExpense,
   EffectivePermissions,
   Hall,
   MenuItem,
+  MenuOffer,
   Order,
   PlatformLayoutConfig,
   PlatformPromo,
   PrepStation,
   Restaurant,
+  RestaurantPromoCode,
   RestaurantTable,
   ServiceCall,
   StaffMember,
   ThermalPrintJob,
   WhatsAppMessage,
+  WorkShiftRecord,
 } from '../types/soufra';
 
 export const FULL_PERMISSIONS: EffectivePermissions = {
@@ -95,6 +100,7 @@ export const INITIAL_RESTAURANTS: Restaurant[] = [
         nameEn: 'Main Branch — Zamalek',
         phone: '201098765432',
         address: 'شارع 26 يوليو، الزمالك',
+        menuSlug: 'saffron-zamalek',
         isMain: true,
         isActive: true,
       },
@@ -105,6 +111,7 @@ export const INITIAL_RESTAURANTS: Restaurant[] = [
         nameEn: 'New Cairo Branch',
         phone: '201098765499',
         address: 'كايرو فيستيفال سيتي، التجمع',
+        menuSlug: 'saffron-cairo',
         isMain: false,
         isActive: true,
       },
@@ -149,6 +156,7 @@ export const INITIAL_RESTAURANTS: Restaurant[] = [
         nameEn: 'Main Branch — Maadi',
         phone: '201122334455',
         address: 'شارع 9، المعادي',
+        menuSlug: 'smoke-maadi',
         isMain: true,
         isActive: true,
       },
@@ -273,9 +281,9 @@ export const INITIAL_STATIONS: PrepStation[] = [
 ];
 
 export const INITIAL_HALLS: Hall[] = [
-  { id: 'hall_saffron_main', restaurantId: 'rest_saffron', nameAr: 'الصالة الرئيسية', nameEn: 'Main Dining', hallType: 'indoor', sortOrder: 1 },
-  { id: 'hall_saffron_vip', restaurantId: 'rest_saffron', nameAr: 'تراس VIP', nameEn: 'VIP Terrace', hallType: 'vip', sortOrder: 2 },
-  { id: 'hall_smash_main', restaurantId: 'rest_smash', nameAr: 'صالة السماش', nameEn: 'Smash Hall', hallType: 'indoor', sortOrder: 1 },
+  { id: 'hall_saffron_main', restaurantId: 'rest_saffron', nameAr: 'الصالة الرئيسية', nameEn: 'Main Dining', hallType: 'indoor', assignedCaptainName: 'كريم طارق', sortOrder: 1 },
+  { id: 'hall_saffron_vip', restaurantId: 'rest_saffron', nameAr: 'تراس VIP', nameEn: 'VIP Terrace', hallType: 'vip', assignedCaptainName: 'نور الهدى', sortOrder: 2 },
+  { id: 'hall_smash_main', restaurantId: 'rest_smash', nameAr: 'صالة السماش', nameEn: 'Smash Hall', hallType: 'indoor', assignedCaptainName: 'مصطفى عادل', sortOrder: 1 },
 ];
 
 export const INITIAL_TABLES: RestaurantTable[] = [
@@ -997,6 +1005,193 @@ export const WEEKLY_ANALYTICS_SERIES = [
   { dayAr: 'الجمعة', dayEn: 'Fri', sent: 312, delivered: 308, read: 289, replies: 94, orders: 265, revenue: 79400 },
 ];
 
+export const INITIAL_CUSTOMERS: CustomerProfile[] = [
+  {
+    id: 'cust_s_1',
+    restaurantId: 'rest_saffron',
+    fullName: 'سيف الرحمن',
+    phone: '201012345678',
+    preferredOrderType: 'dine_in',
+    address: 'الزمالك',
+    totalOrders: 4,
+    firstOrderDiscountUsed: true,
+    favoriteItemIds: ['item_s_1', 'item_s_5'],
+    lastOrderItems: [
+      {
+        menuItemId: 'item_s_1',
+        nameAr: 'ريب آي واغيو مشوي',
+        nameEn: 'Charcoal Wagyu Ribeye',
+        quantity: 1,
+        unitPrice: 890,
+        sizeName: '250g Classic',
+        addonNames: [],
+      },
+      {
+        menuItemId: 'item_s_5',
+        nameAr: 'آيس لاتيه بالزعفران',
+        nameEn: 'Iced Saffron Latte',
+        quantity: 2,
+        unitPrice: 115,
+        addonNames: [],
+      },
+    ],
+    lastVisitAt: new Date(Date.now() - 25 * 60 * 1000).toISOString(),
+    createdAt: new Date(Date.now() - 10 * 86400 * 1000).toISOString(),
+  },
+  {
+    id: 'cust_s_2',
+    restaurantId: 'rest_saffron',
+    fullName: 'مريم الخولي',
+    phone: '201099887711',
+    preferredOrderType: 'delivery',
+    address: 'الزمالك، شارع البرازيل، عمارة 14',
+    totalOrders: 2,
+    firstOrderDiscountUsed: true,
+    favoriteItemIds: ['item_s_3'],
+    lastOrderItems: [
+      {
+        menuItemId: 'item_s_3',
+        nameAr: 'دبل سماش تشيز برجر',
+        nameEn: 'Double Smash Signature',
+        quantity: 2,
+        unitPrice: 285,
+        addonNames: [],
+      },
+    ],
+    lastVisitAt: new Date(Date.now() - 4 * 60 * 1000).toISOString(),
+    createdAt: new Date(Date.now() - 5 * 86400 * 1000).toISOString(),
+  },
+];
+
+export const INITIAL_MENU_OFFERS: MenuOffer[] = [
+  {
+    id: 'off_s_1',
+    restaurantId: 'rest_saffron',
+    titleAr: 'سجّل الآن واحصل على خصم 10% على أول طلب بكود WELCOME10',
+    titleEn: 'Sign up now & get 10% OFF your first order with code WELCOME10',
+    subtitleAr: 'يسري الخصم فوراً في السلة للطلبات داخل الصالة والاستلام والدليفري',
+    subtitleEn: 'Instant discount in cart for dine-in, pickup & delivery orders',
+    placement: 'top',
+    animation: 'marquee',
+    bgColor: '#B45309',
+    textColor: '#FFFFFF',
+    promoCode: 'WELCOME10',
+    discountPercent: 10,
+    isActive: true,
+    sortOrder: 1,
+  },
+  {
+    id: 'off_s_2',
+    restaurantId: 'rest_saffron',
+    titleAr: 'عرض الغداء الملكي — تالياتيلي بالترافل + آيس لاتيه بالزعفران',
+    titleEn: 'Royal Lunch Duo — Black Truffle Pasta + Saffron Latte',
+    subtitleAr: 'اطلب مباشرة من الطاولة الآن واستمتع بتجهيز سريع',
+    subtitleEn: 'Order directly from your table for priority kitchen prep',
+    placement: 'above_grid',
+    animation: 'fade',
+    bgColor: '#0F172A',
+    textColor: '#FDE68A',
+    promoCode: 'SAFFRON15',
+    discountPercent: 15,
+    isActive: true,
+    sortOrder: 2,
+  },
+  {
+    id: 'off_m_1',
+    restaurantId: 'rest_smash',
+    titleAr: 'سجّل بياناتك الآن واحصل على خصم 10% لأول طلب بكود WELCOME10',
+    titleEn: 'Register now for 10% OFF your first order — code WELCOME10',
+    subtitleAr: 'على السماش برجر وبيتزا فرن الحطب',
+    subtitleEn: 'Valid on Smash Burgers & Wood-Fired Pizza',
+    placement: 'top',
+    animation: 'marquee',
+    bgColor: '#D97706',
+    textColor: '#0F172A',
+    promoCode: 'WELCOME10',
+    discountPercent: 10,
+    isActive: true,
+    sortOrder: 1,
+  },
+];
+
+export const INITIAL_RESTAURANT_PROMOS: RestaurantPromoCode[] = [
+  {
+    id: 'rpc_s_1',
+    restaurantId: 'rest_saffron',
+    code: 'WELCOME10',
+    promoType: 'percent',
+    value: 10,
+    minOrder: 0,
+    isActive: true,
+    createdAt: new Date(Date.now() - 14 * 86400 * 1000).toISOString(),
+  },
+  {
+    id: 'rpc_s_2',
+    restaurantId: 'rest_saffron',
+    code: 'SAFFRON15',
+    promoType: 'percent',
+    value: 15,
+    minOrder: 400,
+    isActive: true,
+    createdAt: new Date(Date.now() - 7 * 86400 * 1000).toISOString(),
+  },
+  {
+    id: 'rpc_m_1',
+    restaurantId: 'rest_smash',
+    code: 'WELCOME10',
+    promoType: 'percent',
+    value: 10,
+    minOrder: 0,
+    isActive: true,
+    createdAt: new Date(Date.now() - 7 * 86400 * 1000).toISOString(),
+  },
+];
+
+export const INITIAL_SHIFTS: WorkShiftRecord[] = [
+  {
+    id: 'sh_s_open',
+    restaurantId: 'rest_saffron',
+    cashierName: 'ياسمين نبيل',
+    slotName: 'الوردية الصباحية',
+    openingFloat: 1500,
+    cashSales: 1240,
+    visaSales: 617.4,
+    expensesTotal: 185,
+    expectedCash: 2555,
+    status: 'open',
+    startedAt: new Date(Date.now() - 4 * 3600 * 1000).toISOString(),
+  },
+  {
+    id: 'sh_s_prev',
+    restaurantId: 'rest_saffron',
+    cashierName: 'أحمد المنصور',
+    slotName: 'الوردية المسائية (أمس)',
+    openingFloat: 1500,
+    cashSales: 5820,
+    visaSales: 4390,
+    expensesTotal: 320,
+    expectedCash: 7000,
+    actualCash: 7000,
+    variance: 0,
+    status: 'closed',
+    startedAt: new Date(Date.now() - 28 * 3600 * 1000).toISOString(),
+    endedAt: new Date(Date.now() - 20 * 3600 * 1000).toISOString(),
+  },
+];
+
+export const INITIAL_DRAWER_EXPENSES: DrawerExpense[] = [
+  {
+    id: 'exp_s_1',
+    restaurantId: 'rest_saffron',
+    shiftId: 'sh_s_open',
+    cashierName: 'ياسمين نبيل',
+    amount: 185,
+    description: 'شراء ثلج ومستلزمات بار طوارئ',
+    note: 'فاتورة نقدية',
+    createdAt: new Date(Date.now() - 90 * 60 * 1000).toISOString(),
+  },
+];
+
 export const INITIAL_PLATFORM_CONFIG: PlatformLayoutConfig = {
   heroTitleAr: 'حوّل مسح كود الطاولة إلى طلب فوري، توزيع دقيق على المطبخ، ومشاركة عبر واتساب',
   heroTitleEn: 'Turn Every Table Scan Into Instant Orders, Kitchen Precision & WhatsApp Sharing',
@@ -1015,6 +1210,8 @@ export const INITIAL_PLATFORM_CONFIG: PlatformLayoutConfig = {
   ],
   dashboardTabs: [
     { id: 'analytics', labelAr: 'التحليلات والتقارير PDF', labelEn: 'Analytics & PDF', visible: true },
+    { id: 'pos_cashier', labelAr: 'الكاشير وطلبات الكابتن', labelEn: 'Cashier & Captain POS', visible: true },
+    { id: 'customers', labelAr: 'العملاء والعروض والخصومات', labelEn: 'Customers & Offers', visible: true },
     { id: 'whatsapp', labelAr: 'مشاركة واتساب', labelEn: 'WhatsApp Share', visible: true },
     { id: 'printer', labelAr: 'الطباعة الحرارية', labelEn: 'Thermal Print', visible: true },
     { id: 'stations', labelAr: 'شاشات الأقسام', labelEn: 'Kitchen Screens', visible: true },

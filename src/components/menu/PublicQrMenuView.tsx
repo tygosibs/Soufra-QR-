@@ -1,10 +1,33 @@
-import { useMemo, useState } from 'react';
-import { ShoppingBag, Bell, CheckCircle2, Send, X, ExternalLink, Sun, Moon, MapPin } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ShoppingBag,
+  Bell,
+  CheckCircle2,
+  Send,
+  X,
+  ExternalLink,
+  Sun,
+  Moon,
+  MapPin,
+  Copy,
+  Check,
+  UserPlus,
+  LogOut,
+  Heart,
+  RotateCcw,
+  Tag,
+  Flame,
+  Minus,
+  Plus,
+  CreditCard,
+  UtensilsCrossed,
+} from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
 import { useApp } from '../../contexts/AppContext';
 import { INITIAL_CATEGORIES, INITIAL_MENU_ITEMS } from '../../data/seedStore';
 import { MENU_THEMES } from '../../data/themes';
 import { buildWhatsAppReceiptText, buildWhatsAppShareUrl } from '../../lib/thermalPrinter';
-import { BuiltinThemeId, MenuItem, OrderType } from '../../types/soufra';
+import { BuiltinThemeId, CustomerProfile, MenuItem, OrderType } from '../../types/soufra';
 import { CartEntry, MenuThemeLayouts } from './MenuThemeLayouts';
 
 interface PublicQrMenuViewProps {
@@ -23,6 +46,12 @@ export function PublicQrMenuView({
     activeRestaurant,
     categories: tenantCategories,
     menuItems: tenantMenuItems,
+    customers,
+    menuOffers,
+    restaurantPromos,
+    registerGuestCustomer,
+    lookupGuestByPhone,
+    toggleGuestFavorite,
     submitOrder,
     createServiceCall,
     updateThemeSettings,
@@ -30,33 +59,88 @@ export function PublicQrMenuView({
   } = useApp();
   const isEn = lang === 'en';
 
+  const isDemoRestaurant =
+    activeRestaurant.id === 'empty_placeholder' ||
+    activeRestaurant.id === 'rest_saffron' ||
+    activeRestaurant.id === 'rest_smash';
+
   const categories =
     tenantCategories.length > 0
       ? tenantCategories
-      : INITIAL_CATEGORIES.filter((c) => c.restaurantId === 'rest_saffron');
+      : isDemoRestaurant
+        ? INITIAL_CATEGORIES.filter((c) => c.restaurantId === 'rest_saffron')
+        : [];
   const menuItems =
     tenantMenuItems.length > 0
       ? tenantMenuItems
-      : INITIAL_MENU_ITEMS.filter((m) => m.restaurantId === 'rest_saffron');
+      : isDemoRestaurant
+        ? INITIAL_MENU_ITEMS.filter((m) => m.restaurantId === 'rest_saffron')
+        : [];
 
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [cart, setCart] = useState<CartEntry[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [modalItem, setModalItem] = useState<MenuItem | null>(null);
+  const [modalImageFailed, setModalImageFailed] = useState(false);
   const [selectedSizeIdx, setSelectedSizeIdx] = useState<number>(0);
   const [selectedAddons, setSelectedAddons] = useState<number[]>([]);
+  const [modalQty, setModalQty] = useState<number>(1);
   const [itemNotes, setItemNotes] = useState('');
 
+  // Guest session state persisted locally per restaurant
+  const [guestProfile, setGuestProfile] = useState<CustomerProfile | null>(null);
+  const [guestModalOpen, setGuestModalOpen] = useState(false);
+  const [guestModalTab, setGuestModalTab] = useState<'register' | 'login'>('register');
+  const [guestFormName, setGuestFormName] = useState('');
+  const [guestFormPhone, setGuestFormPhone] = useState('');
+  const [guestFormOrderType, setGuestFormOrderType] = useState<OrderType>('dine_in');
+  const [guestFormAddress, setGuestFormAddress] = useState('');
+  const [guestAuthBusy, setGuestAuthBusy] = useState(false);
+  const [guestAuthError, setGuestAuthError] = useState('');
+
+  // Checkout state
   const [orderType, setOrderType] = useState<OrderType>('dine_in');
   const [tableNumber, setTableNumber] = useState(initialTable);
   const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('201012345678');
+  const [customerPhone, setCustomerPhone] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [promoInput, setPromoInput] = useState('');
+  const [appliedPromoCode, setAppliedPromoCode] = useState('');
+  const [promoFeedback, setPromoFeedback] = useState('');
+  const [welcomeDismissed, setWelcomeDismissed] = useState(false);
+  const [copiedMenuLink, setCopiedMenuLink] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [placedOrderNumber, setPlacedOrderNumber] = useState<string>('');
   const [placedShareUrl, setPlacedShareUrl] = useState<string>('');
   const [serviceToast, setServiceToast] = useState<string>('');
+
+  const guestStorageKey = `soufra_guest_${activeRestaurant.id}`;
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(guestStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as CustomerProfile;
+        if (parsed && parsed.phone) {
+          const matchedFromState = customers.find(
+            (c) => c.phone.replace(/\D/g, '') === parsed.phone.replace(/\D/g, ''),
+          );
+          const resolved = matchedFromState || parsed;
+          setGuestProfile(resolved);
+          setCustomerName(resolved.fullName);
+          setCustomerPhone(resolved.phone);
+          setOrderType(resolved.preferredOrderType || 'dine_in');
+          setDeliveryAddress(resolved.address || '');
+          return;
+        }
+      }
+      setGuestProfile(null);
+    } catch {
+      setGuestProfile(null);
+    }
+  }, [guestStorageKey, customers]);
 
   const activeThemeMeta =
     MENU_THEMES.find((t) => t.id === activeRestaurant.activeTheme) || MENU_THEMES[0];
@@ -84,27 +168,118 @@ export function PublicQrMenuView({
     activeRestaurant.branches?.[0];
 
   const availableItems = useMemo(
-    () => menuItems.filter((item) => item.isAvailable),
-    [menuItems],
+    () =>
+      menuItems.filter(
+        (item) =>
+          item.isAvailable &&
+          !(activeBranch && item.disabledBranchIds?.includes(activeBranch.id)),
+      ),
+    [menuItems, activeBranch],
   );
 
   const visibleItems = useMemo(() => {
     return availableItems.filter((item) => {
+      if (favoritesOnly && guestProfile) {
+        if (!guestProfile.favoriteItemIds.includes(item.id)) return false;
+      }
       if (selectedCategory !== 'all' && item.categoryId !== selectedCategory) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         return (
           item.nameAr.toLowerCase().includes(q) ||
           item.nameEn.toLowerCase().includes(q) ||
+          item.descriptionAr.toLowerCase().includes(q) ||
           item.descriptionEn.toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [availableItems, searchQuery, selectedCategory]);
+  }, [availableItems, favoritesOnly, guestProfile, searchQuery, selectedCategory]);
+
+  const activeOffers = useMemo(() => menuOffers.filter((o) => o.isActive), [menuOffers]);
+  const topOffers = activeOffers.filter((o) => o.placement === 'top');
+  const aboveGridOffers = activeOffers.filter((o) => o.placement === 'above_grid');
+  const belowGridOffers = activeOffers.filter((o) => o.placement === 'below_grid');
+  const welcomePopupOffer = activeOffers.find((o) => o.placement === 'popup_welcome');
 
   const cartCount = cart.reduce((s, c) => s + c.quantity, 0);
   const cartSubtotal = cart.reduce((s, c) => s + c.unitPrice * c.quantity, 0);
+
+  const appliedPromoRecord = useMemo(() => {
+    if (!appliedPromoCode) return null;
+    return (
+      restaurantPromos.find(
+        (p) => p.isActive && p.code.toUpperCase() === appliedPromoCode.toUpperCase(),
+      ) || null
+    );
+  }, [appliedPromoCode, restaurantPromos]);
+
+  const serviceChargeAmount = useMemo(() => {
+    if (orderType !== 'dine_in') return 0;
+    if (appliedPromoRecord?.promoType === 'waive_service') return 0;
+    return (cartSubtotal * (activeRestaurant.serviceCharge || 0)) / 100;
+  }, [activeRestaurant.serviceCharge, appliedPromoRecord, cartSubtotal, orderType]);
+
+  const discountAmount = useMemo(() => {
+    if (!appliedPromoRecord || cartSubtotal <= 0) return 0;
+    if (cartSubtotal < (appliedPromoRecord.minOrder || 0)) return 0;
+    if (appliedPromoRecord.promoType === 'percent') {
+      return (cartSubtotal * appliedPromoRecord.value) / 100;
+    }
+    if (appliedPromoRecord.promoType === 'fixed') {
+      return Math.min(cartSubtotal, appliedPromoRecord.value);
+    }
+    return 0;
+  }, [appliedPromoRecord, cartSubtotal]);
+
+  const taxAmount = useMemo(() => {
+    const taxable = Math.max(0, cartSubtotal - discountAmount);
+    return (taxable * (activeRestaurant.taxRate || 0)) / 100;
+  }, [activeRestaurant.taxRate, cartSubtotal, discountAmount]);
+
+  const finalCartTotal = Math.max(0, cartSubtotal + serviceChargeAmount + taxAmount - discountAmount);
+
+  const shareMenuUrl = useMemo(() => {
+    if (typeof window === 'undefined') return '';
+    const targetSlug = activeBranch?.menuSlug || activeRestaurant.slug;
+    return `${window.location.origin}/m/${encodeURIComponent(targetSlug)}`;
+  }, [activeBranch?.menuSlug, activeRestaurant.slug]);
+
+  const handleCopyMenuLink = async () => {
+    if (!shareMenuUrl) return;
+    try {
+      await navigator.clipboard.writeText(shareMenuUrl);
+      setCopiedMenuLink(true);
+      setTimeout(() => setCopiedMenuLink(false), 2500);
+    } catch {
+      // ignore clipboard fallback
+    }
+  };
+
+  const applyPromoCodeString = (rawCode: string) => {
+    const clean = rawCode.trim().toUpperCase();
+    if (!clean) return;
+    const found = restaurantPromos.find((p) => p.isActive && p.code.toUpperCase() === clean);
+    if (!found) {
+      setPromoFeedback(isEn ? 'Invalid or inactive promo code.' : 'كود الخصم غير صحيح أو غير مفعل.');
+      return;
+    }
+    if (cartSubtotal > 0 && cartSubtotal < found.minOrder) {
+      setPromoFeedback(
+        isEn
+          ? `Minimum order ${found.minOrder} ${activeRestaurant.currency} required.`
+          : `الحد الأدنى لتطبيق الكود هو ${found.minOrder} ${activeRestaurant.currency}.`,
+      );
+      return;
+    }
+    setAppliedPromoCode(found.code);
+    setPromoInput(found.code);
+    setPromoFeedback(
+      isEn
+        ? `Promo ${found.code} applied!`
+        : `تم تطبيق كود الخصم ${found.code} بنجاح ✓`,
+    );
+  };
 
   const quickAddToCart = (item: MenuItem) => {
     const key = `${item.id}_default`;
@@ -135,28 +310,225 @@ export function PublicQrMenuView({
     );
   };
 
+  const updateCartEntryQty = (key: string, delta: number) => {
+    setCart((prev) =>
+      prev
+        .map((e) => (e.key === key ? { ...e, quantity: e.quantity + delta } : e))
+        .filter((e) => e.quantity > 0),
+    );
+  };
+
   const openCustomizeModal = (item: MenuItem) => {
     setModalItem(item);
+    setModalImageFailed(false);
     setSelectedSizeIdx(0);
     setSelectedAddons([]);
+    setModalQty(1);
     setItemNotes('');
   };
+
+  const modalComputedUnitPrice = useMemo(() => {
+    if (!modalItem) return 0;
+    const size = modalItem.sizes[selectedSizeIdx];
+    const addons = selectedAddons.map((idx) => modalItem.addons[idx]).filter(Boolean);
+    return (size ? size.price : modalItem.basePrice) + addons.reduce((s, a) => s + a.price, 0);
+  }, [modalItem, selectedAddons, selectedSizeIdx]);
 
   const confirmModalAdd = () => {
     if (!modalItem) return;
     const size = modalItem.sizes[selectedSizeIdx];
     const addons = selectedAddons.map((idx) => modalItem.addons[idx]).filter(Boolean);
-    const unitPrice =
-      (size ? size.price : modalItem.basePrice) + addons.reduce((s, a) => s + a.price, 0);
+    const unitPrice = modalComputedUnitPrice;
     const sizeName = size ? (isEn ? size.nameEn : size.nameAr) : undefined;
     const addonNames = addons.map((a) => (isEn ? a.nameEn : a.nameAr));
     const key = `${modalItem.id}_${sizeName || 'std'}_${addonNames.join(',')}_${itemNotes}`;
 
-    setCart((prev) => [
-      ...prev,
-      { key, item: modalItem, sizeName, addonNames, unitPrice, quantity: 1, notes: itemNotes },
-    ]);
+    setCart((prev) => {
+      const existing = prev.find((e) => e.key === key);
+      if (existing) {
+        return prev.map((e) =>
+          e.key === key ? { ...e, quantity: e.quantity + modalQty } : e,
+        );
+      }
+      return [
+        ...prev,
+        {
+          key,
+          item: modalItem,
+          sizeName,
+          addonNames,
+          unitPrice,
+          quantity: modalQty,
+          notes: itemNotes,
+        },
+      ];
+    });
     setModalItem(null);
+  };
+
+  const handleToggleFavorite = async (itemId: string) => {
+    if (!guestProfile) {
+      setGuestModalTab('register');
+      setGuestModalOpen(true);
+      setServiceToast(
+        isEn
+          ? 'Sign in or register as a guest to save favorites!'
+          : 'سجّل اسمك ورقمك لحفظ أطباقك المفضلة والرجوع إليها في أي زيارة!',
+      );
+      setTimeout(() => setServiceToast(''), 3500);
+      return;
+    }
+    const nextFavs = await toggleGuestFavorite(
+      activeRestaurant.id,
+      guestProfile.phone,
+      itemId,
+    );
+    const updated = { ...guestProfile, favoriteItemIds: nextFavs };
+    setGuestProfile(updated);
+    try {
+      localStorage.setItem(guestStorageKey, JSON.stringify(updated));
+    } catch {
+      // ignore storage error
+    }
+  };
+
+  const handleReorderLastOrder = () => {
+    if (!guestProfile || guestProfile.lastOrderItems.length === 0) return;
+    const addedEntries: CartEntry[] = [];
+    for (const snap of guestProfile.lastOrderItems) {
+      const liveItem =
+        availableItems.find((m) => m.id === snap.menuItemId) ||
+        availableItems.find((m) => m.nameAr === snap.nameAr || m.nameEn === snap.nameEn);
+      if (!liveItem) continue;
+      addedEntries.push({
+        key: `${liveItem.id}_${snap.sizeName || 'std'}_${(snap.addonNames || []).join(',')}_reorder`,
+        item: liveItem,
+        sizeName: snap.sizeName,
+        addonNames: snap.addonNames || [],
+        unitPrice: snap.unitPrice || liveItem.basePrice,
+        quantity: snap.quantity || 1,
+      });
+    }
+    if (addedEntries.length === 0) {
+      setServiceToast(
+        isEn
+          ? 'Previous dishes are currently unavailable on the menu.'
+          : 'أصناف طلبك السابق غير متوفرة حالياً في المنيو.',
+      );
+      setTimeout(() => setServiceToast(''), 3000);
+      return;
+    }
+    setCart(addedEntries);
+    setCartOpen(true);
+    setServiceToast(
+      isEn
+        ? 'Loaded your previous order into the cart!'
+        : 'تم تجهيز نفس طلبك السابق في السلة بنقرة واحدة!',
+    );
+    setTimeout(() => setServiceToast(''), 3000);
+  };
+
+  const handleGuestRegisterSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!guestFormName.trim() || !guestFormPhone.trim()) {
+      setGuestAuthError(
+        isEn ? 'Please enter your name and phone number.' : 'يرجى كتابة الاسم ورقم الهاتف.',
+      );
+      return;
+    }
+    setGuestAuthBusy(true);
+    setGuestAuthError('');
+    try {
+      const profile = await registerGuestCustomer({
+        restaurantId: activeRestaurant.id,
+        fullName: guestFormName.trim(),
+        phone: guestFormPhone.trim(),
+        preferredOrderType: guestFormOrderType,
+        address: guestFormAddress.trim(),
+        branchId: activeBranch?.id,
+        branchName: activeBranch ? (isEn ? activeBranch.nameEn : activeBranch.nameAr) : undefined,
+      });
+      if (profile) {
+        setGuestProfile(profile);
+        setCustomerName(profile.fullName);
+        setCustomerPhone(profile.phone);
+        setOrderType(profile.preferredOrderType);
+        setDeliveryAddress(profile.address || '');
+        try {
+          localStorage.setItem(guestStorageKey, JSON.stringify(profile));
+        } catch {
+          // ignore
+        }
+        if (!profile.firstOrderDiscountUsed) {
+          const welcomePromo = restaurantPromos.find(
+            (p) => p.isActive && p.code.toUpperCase() === 'WELCOME10',
+          );
+          if (welcomePromo) {
+            setAppliedPromoCode(welcomePromo.code);
+            setPromoInput(welcomePromo.code);
+          }
+        }
+        setGuestModalOpen(false);
+        setServiceToast(
+          isEn
+            ? `Welcome ${profile.fullName}! Your guest profile is active.`
+            : `أهلاً بك يا ${profile.fullName}! تم تسجيل دخولك بنجاح.`,
+        );
+        setTimeout(() => setServiceToast(''), 3500);
+      }
+    } finally {
+      setGuestAuthBusy(false);
+    }
+  };
+
+  const handleGuestLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!guestFormPhone.trim()) {
+      setGuestAuthError(isEn ? 'Enter your phone number.' : 'أدخل رقم الهاتف المسجل.');
+      return;
+    }
+    setGuestAuthBusy(true);
+    setGuestAuthError('');
+    try {
+      const found = await lookupGuestByPhone(activeRestaurant.id, guestFormPhone.trim());
+      if (!found) {
+        setGuestAuthError(
+          isEn
+            ? 'Phone number not registered yet. Switch to Quick Sign Up tab!'
+            : 'هذا الرقم غير مسجل لدينا بعد. اضغط على تبويب "تسجيل عميل جديد" للتسجيل في ثوانٍ!',
+        );
+        return;
+      }
+      setGuestProfile(found);
+      setCustomerName(found.fullName);
+      setCustomerPhone(found.phone);
+      setOrderType(found.preferredOrderType);
+      setDeliveryAddress(found.address || '');
+      try {
+        localStorage.setItem(guestStorageKey, JSON.stringify(found));
+      } catch {
+        // ignore
+      }
+      setGuestModalOpen(false);
+      setServiceToast(
+        isEn
+          ? `Welcome back ${found.fullName}!`
+          : `أهلاً بعودتك ${found.fullName}! تم استعادة بياناتك ومفضلاتك.`,
+      );
+      setTimeout(() => setServiceToast(''), 3500);
+    } finally {
+      setGuestAuthBusy(false);
+    }
+  };
+
+  const handleGuestSignOut = () => {
+    setGuestProfile(null);
+    setFavoritesOnly(false);
+    try {
+      localStorage.removeItem(guestStorageKey);
+    } catch {
+      // ignore
+    }
   };
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
@@ -164,14 +536,20 @@ export function PublicQrMenuView({
     if (cart.length === 0) return;
     setSubmitting(true);
     try {
+      const finalName = customerName.trim() || guestProfile?.fullName || (isEn ? 'Table Guest' : 'ضيف الطاولة');
+      const finalPhone = customerPhone.trim() || guestProfile?.phone || '';
       const order = await submitOrder({
         restaurantId: activeRestaurant.id,
-        customerName: customerName.trim() || (isEn ? 'Table Guest' : 'ضيف الطاولة'),
-        customerPhone: customerPhone.trim(),
+        customerName: finalName,
+        customerPhone: finalPhone,
         orderType,
+        branchId: activeBranch?.id,
+        branchName: activeBranch ? (isEn ? activeBranch.nameEn : activeBranch.nameAr) : undefined,
         hallName: orderType === 'dine_in' ? initialHall : undefined,
         tableNumber: orderType === 'dine_in' ? tableNumber : undefined,
         deliveryAddress: orderType === 'delivery' ? deliveryAddress : undefined,
+        discountAmount,
+        promoCode: appliedPromoRecord?.code,
         items: cart.map((c) => ({
           menuItem: c.item,
           quantity: c.quantity,
@@ -181,26 +559,51 @@ export function PublicQrMenuView({
           notes: c.notes,
         })),
       });
+
+      if (guestProfile) {
+        const updatedGuest: CustomerProfile = {
+          ...guestProfile,
+          totalOrders: guestProfile.totalOrders + 1,
+          firstOrderDiscountUsed: true,
+          lastOrderItems: cart.map((c) => ({
+            menuItemId: c.item.id,
+            nameAr: c.item.nameAr,
+            nameEn: c.item.nameEn,
+            quantity: c.quantity,
+            unitPrice: c.unitPrice,
+            sizeName: c.sizeName,
+            addonNames: c.addonNames,
+          })),
+          lastVisitAt: new Date().toISOString(),
+        };
+        setGuestProfile(updatedGuest);
+        try {
+          localStorage.setItem(guestStorageKey, JSON.stringify(updatedGuest));
+        } catch {
+          // ignore
+        }
+      }
+
       const targetPhone =
         activeRestaurant.whatsappConfig.sharePhone || activeRestaurant.whatsappNumber || '';
-      const receiptText = buildWhatsAppReceiptText(restSafeOrder(order), order, lang);
+      const receiptText = buildWhatsAppReceiptText(activeRestaurant, order, lang);
       setPlacedShareUrl(buildWhatsAppShareUrl(targetPhone, receiptText));
       setPlacedOrderNumber(order.orderNumber);
       setCart([]);
       setCartOpen(false);
+      setAppliedPromoCode('');
+      setPromoFeedback('');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const restSafeOrder = (_order: unknown) => activeRestaurant;
-
-  const triggerServiceCall = (type: 'call_waiter' | 'request_bill_card') => {
+  const triggerServiceCall = (type: 'call_waiter' | 'request_bill_cash' | 'request_bill_card') => {
     createServiceCall({
       restaurantId: activeRestaurant.id,
       hallName: initialHall,
       tableNumber,
-      guestName: customerName || (isEn ? 'Guest' : 'ضيف'),
+      guestName: customerName || guestProfile?.fullName || (isEn ? 'Guest' : 'ضيف'),
       callType: type,
     });
     setServiceToast(
@@ -208,11 +611,69 @@ export function PublicQrMenuView({
         ? isEn
           ? `Waiter notified for Table ${tableNumber}`
           : `تم استدعاء الكابتن لطاولة ${tableNumber}`
-        : isEn
-          ? `Bill requested for Table ${tableNumber}`
-          : `تم طلب الشيك لطاولة ${tableNumber}`,
+        : type === 'request_bill_cash'
+          ? isEn
+            ? `Cash bill requested for Table ${tableNumber}`
+            : `تم طلب الشيك (كاش) لطاولة ${tableNumber}`
+          : isEn
+            ? `Card machine & bill requested for Table ${tableNumber}`
+            : `تم طلب الشيك + ماكينة الفيزا لطاولة ${tableNumber}`,
     );
     setTimeout(() => setServiceToast(''), 3500);
+  };
+
+  const renderOfferCard = (offer: typeof activeOffers[number]) => {
+    const title = isEn ? offer.titleEn : offer.titleAr;
+    const sub = isEn ? offer.subtitleEn : offer.subtitleAr;
+    return (
+      <motion.div
+        key={offer.id}
+        initial={{ opacity: 0, y: 8 }}
+        animate={{
+          opacity: 1,
+          y: offer.animation === 'bounce' ? [0, -4, 0] : 0,
+        }}
+        transition={
+          offer.animation === 'bounce'
+            ? { duration: 2.2, repeat: Infinity, ease: 'easeInOut' }
+            : { duration: 0.35 }
+        }
+        className="rounded-xl px-4 py-2.5 overflow-hidden flex flex-wrap items-center justify-between gap-3 shadow-sm"
+        style={{ backgroundColor: offer.bgColor, color: offer.textColor }}
+      >
+        {offer.animation === 'marquee' ? (
+          <div className="flex-1 min-w-[200px] overflow-hidden">
+            <div className="animate-soufra-marquee gap-8 text-xs font-bold">
+              <span>
+                {title} {sub ? `— ${sub}` : ''}
+              </span>
+              <span>
+                {title} {sub ? `— ${sub}` : ''}
+              </span>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-0.5">
+            <div className="text-xs font-bold">{title}</div>
+            {sub && <div className="text-[11px] opacity-90">{sub}</div>}
+          </div>
+        )}
+
+        {offer.promoCode && (
+          <button
+            type="button"
+            onClick={() => {
+              applyPromoCodeString(offer.promoCode || '');
+              setCartOpen(true);
+            }}
+            className="px-3 py-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-[11px] font-mono font-bold inline-flex items-center gap-1.5 shrink-0"
+          >
+            <Tag className="w-3.5 h-3.5" />
+            <span>{offer.promoCode}</span>
+          </button>
+        )}
+      </motion.div>
+    );
   };
 
   return (
@@ -229,8 +690,51 @@ export function PublicQrMenuView({
         color: isDarkView ? '#F8FAFC' : '#0F172A',
       }}
     >
-      <div className="max-w-5xl mx-auto px-4 pt-6 space-y-5">
-        {/* Restaurant Header + Live Theme Switcher */}
+      <div className="max-w-5xl mx-auto px-4 pt-5 space-y-4">
+        {/* Top Placement Animated Offers */}
+        {topOffers.length > 0 && <div className="space-y-2">{topOffers.map(renderOfferCard)}</div>}
+
+        {/* Dismissible Welcome Promo Card */}
+        {welcomePopupOffer && !welcomeDismissed && !appliedPromoCode && (
+          <div
+            className="p-4 rounded-2xl border border-amber-500/40 shadow-sm flex flex-wrap items-center justify-between gap-3"
+            style={{ backgroundColor: welcomePopupOffer.bgColor, color: welcomePopupOffer.textColor }}
+          >
+            <div>
+              <div className="text-sm font-bold">
+                {isEn ? welcomePopupOffer.titleEn : welcomePopupOffer.titleAr}
+              </div>
+              <div className="text-xs opacity-90">
+                {isEn ? welcomePopupOffer.subtitleEn : welcomePopupOffer.subtitleAr}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {welcomePopupOffer.promoCode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    applyPromoCodeString(welcomePopupOffer.promoCode || '');
+                    setWelcomeDismissed(true);
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-white text-slate-900 text-xs font-bold hover:opacity-90"
+                >
+                  {isEn
+                    ? `Activate ${welcomePopupOffer.promoCode}`
+                    : `تفعيل خصم ${welcomePopupOffer.promoCode}`}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setWelcomeDismissed(true)}
+                className="p-1.5 rounded-lg bg-black/20 hover:bg-black/30"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Restaurant Header + Live Theme Switcher + Copy Link */}
         <div
           className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl border border-black/10 dark:border-white/10 shadow-sm"
           style={{
@@ -246,8 +750,9 @@ export function PublicQrMenuView({
         >
           <div className="flex items-center gap-3.5">
             <img
-              src={activeRestaurant.logoUrl}
+              src={activeRestaurant.logoUrl || '/assets/aistudio/soufra_QR_logo_3920b39d.png'}
               alt={activeRestaurant.nameEn}
+              referrerPolicy="no-referrer"
               className="w-14 h-14 rounded-xl object-cover shrink-0"
             />
             <div>
@@ -280,10 +785,36 @@ export function PublicQrMenuView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCopyMenuLink}
+              title={isEn ? 'Copy shareable menu link' : 'نسخ رابط المنيو للمشاركة'}
+              className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-300/40 hover:opacity-80 flex items-center gap-1.5"
+            >
+              {copiedMenuLink ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedMenuLink ? (isEn ? 'Link Copied' : 'تم النسخ') : isEn ? 'Menu Link' : 'نسخ الرابط'}</span>
+            </button>
+
             {activeRestaurant.branches && activeRestaurant.branches.length > 1 && (
               <select
                 value={activeBranch?.id || ''}
-                onChange={(e) => setActiveBranchId(e.target.value)}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setActiveBranchId(nextId);
+                  const nextBr = activeRestaurant.branches?.find((b) => b.id === nextId);
+                  if (
+                    typeof window !== 'undefined' &&
+                    nextBr?.menuSlug &&
+                    /^\/m\/[^/?#]+/i.test(window.location.pathname)
+                  ) {
+                    const search = window.location.search || '';
+                    window.history.replaceState(
+                      {},
+                      '',
+                      `/m/${encodeURIComponent(nextBr.menuSlug)}${search}`,
+                    );
+                  }
+                }}
                 aria-label="Branch selector"
                 className="px-2.5 py-2 text-xs rounded-lg border border-slate-300/40 bg-black/5 dark:bg-white/10 font-medium"
               >
@@ -369,6 +900,15 @@ export function PublicQrMenuView({
 
             <button
               type="button"
+              onClick={() => triggerServiceCall('request_bill_card')}
+              className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-300/40 hover:opacity-80 hidden md:flex items-center gap-1.5"
+            >
+              <CreditCard className="w-3.5 h-3.5" />
+              <span>{isEn ? 'Request Bill' : 'طلب الشيك'}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setCartOpen(true)}
               className="px-4 py-2 text-xs font-semibold rounded-lg text-white flex items-center gap-2 shadow-sm"
               style={{ backgroundColor: accentColor }}
@@ -381,9 +921,100 @@ export function PublicQrMenuView({
           </div>
         </div>
 
+        {/* Customer Session Bar: Guest Sign-In / Favorites / 1-Click Reorder Last Order */}
+        <div className="p-3.5 rounded-2xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 flex flex-wrap items-center justify-between gap-3 text-xs">
+          {guestProfile ? (
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                <div>
+                  <span className="font-bold">
+                    {isEn ? `Welcome, ${guestProfile.fullName}` : `أهلاً، ${guestProfile.fullName}`}
+                  </span>
+                  <span className="mx-2 opacity-40">·</span>
+                  <span className="font-mono opacity-80" dir="ltr">
+                    {guestProfile.phone}
+                  </span>
+                  <span className="mx-2 opacity-40">·</span>
+                  <span className="opacity-80 tabular-nums">
+                    {guestProfile.totalOrders} {isEn ? 'orders' : 'طلبات'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFavoritesOnly((prev) => !prev)}
+                  className={`px-3 py-1.5 rounded-lg border font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                    favoritesOnly
+                      ? 'bg-rose-500 border-rose-500 text-white'
+                      : 'border-slate-300/40 hover:opacity-80'
+                  }`}
+                >
+                  <Heart className={`w-3.5 h-3.5 ${favoritesOnly ? 'fill-white' : 'text-rose-500'}`} />
+                  <span className="tabular-nums">
+                    {isEn ? 'Favorites' : 'المفضلة'} ({guestProfile.favoriteItemIds.length})
+                  </span>
+                </button>
+
+                {guestProfile.lastOrderItems.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleReorderLastOrder}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700 inline-flex items-center gap-1.5"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>
+                      {isEn
+                        ? `Reorder Last Order (${guestProfile.lastOrderItems.length})`
+                        : `تحب تطلب نفس الطلب اللي فات؟ (${guestProfile.lastOrderItems.length})`}
+                    </span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleGuestSignOut}
+                  className="p-1.5 rounded-lg border border-slate-300/40 opacity-75 hover:opacity-100"
+                  title={isEn ? 'Sign out guest' : 'تسجيل خروج العميل'}
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-2 opacity-90">
+                <UserPlus className="w-4 h-4 shrink-0" style={{ color: accentColor }} />
+                <span>
+                  {isEn
+                    ? 'Register your name & phone to unlock your first-order promo, save favorite dishes, and reorder in 1 click.'
+                    : 'سجّل اسمك ورقمك للحصول على كود خصم الطلب الأول WELCOME10 وحفظ مفضلاتك وطلبك السابق بنقرة واحدة.'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setGuestModalTab('register');
+                  setGuestModalOpen(true);
+                }}
+                className="px-3.5 py-2 rounded-lg text-white font-semibold shrink-0 hover:opacity-90"
+                style={{ backgroundColor: accentColor }}
+              >
+                {isEn ? 'Guest Sign In / Register' : 'دخول / تسجيل العميل'}
+              </button>
+            </>
+          )}
+        </div>
+
+        {/* Above Grid Animated Offers */}
+        {aboveGridOffers.length > 0 && (
+          <div className="space-y-2">{aboveGridOffers.map(renderOfferCard)}</div>
+        )}
+
         {serviceToast && (
           <div className="p-3 rounded-xl bg-emerald-600 text-white text-xs font-medium flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4" />
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{serviceToast}</span>
           </div>
         )}
@@ -422,115 +1053,393 @@ export function PublicQrMenuView({
         )}
 
         {/* Distinct Theme Layout Renderer */}
-        <MenuThemeLayouts
-          themeId={activeRestaurant.activeTheme}
-          restaurant={activeRestaurant}
-          categories={categories}
-          items={visibleItems}
-          allItems={availableItems}
-          selectedCategory={selectedCategory}
-          onSelectCategory={setSelectedCategory}
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          cart={cart}
-          cartCount={cartCount}
-          cartSubtotal={cartSubtotal}
-          onQuickAdd={quickAddToCart}
-          onQuickDecrement={decrementQuickCart}
-          onOpenCustomize={openCustomizeModal}
-          onOpenCart={() => setCartOpen(true)}
-          isEn={isEn}
-          isRtl={isRtl}
-        />
+        {availableItems.length === 0 ? (
+          <div className="p-10 rounded-2xl border border-slate-200 dark:border-slate-800 text-center space-y-2">
+            <UtensilsCrossed className="w-8 h-8 mx-auto opacity-50" />
+            <div className="text-sm font-bold">
+              {isEn ? 'No dishes added to this menu yet' : 'لم يتم إضافة أصناف لهذا المنيو بعد'}
+            </div>
+            <p className="text-xs opacity-70">
+              {isEn
+                ? 'Open Menu Management from the owner dashboard to add categories and dishes.'
+                : 'افتح تبويب إدارة المنيو من لوحة الإدارة لإضافة التصنيفات والأطباق الخاصة بك.'}
+            </p>
+          </div>
+        ) : (
+          <MenuThemeLayouts
+            themeId={activeRestaurant.activeTheme}
+            restaurant={activeRestaurant}
+            categories={categories}
+            items={visibleItems}
+            allItems={availableItems}
+            selectedCategory={selectedCategory}
+            onSelectCategory={setSelectedCategory}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            cart={cart}
+            cartCount={cartCount}
+            cartSubtotal={cartSubtotal}
+            onQuickAdd={quickAddToCart}
+            onQuickDecrement={decrementQuickCart}
+            onOpenCustomize={openCustomizeModal}
+            onOpenCart={() => setCartOpen(true)}
+            favoriteIds={guestProfile?.favoriteItemIds || []}
+            onToggleFavorite={(id) => void handleToggleFavorite(id)}
+            isEn={isEn}
+            isRtl={isRtl}
+          />
+        )}
+
+        {/* Below Grid Animated Offers */}
+        {belowGridOffers.length > 0 && (
+          <div className="space-y-2">{belowGridOffers.map(renderOfferCard)}</div>
+        )}
       </div>
 
-      {/* Item Customization Modal */}
-      {modalItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+      {/* Rich Dish Preview & Customization Modal */}
+      <AnimatePresence>
+        {modalItem && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+            onClick={() => setModalItem(null)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 12 }}
+              transition={{ duration: 0.2 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-800 overflow-hidden shadow-2xl max-h-[90vh] flex flex-col"
+            >
+              {/* Dish Full Header Photo + Close + Favorite */}
+              <div className="relative h-52 bg-slate-200 dark:bg-slate-800 shrink-0">
+                {!modalImageFailed && modalItem.imageUrl ? (
+                  <img
+                    src={modalItem.imageUrl}
+                    alt={isEn ? modalItem.nameEn : modalItem.nameAr}
+                    referrerPolicy="no-referrer"
+                    onError={() => setModalImageFailed(true)}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-amber-500/20 to-slate-900 text-amber-500">
+                    <UtensilsCrossed className="w-10 h-10" />
+                  </div>
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/30" />
+
+                <div className="absolute top-3 inset-x-3 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleFavorite(modalItem.id)}
+                    className="p-2 rounded-lg bg-black/50 text-white hover:bg-black/70 transition-colors"
+                    aria-label={isEn ? 'Toggle favorite' : 'إضافة للمفضلة'}
+                  >
+                    <Heart
+                      className={`w-4 h-4 ${
+                        guestProfile?.favoriteItemIds.includes(modalItem.id)
+                          ? 'fill-rose-500 text-rose-500'
+                          : 'text-white'
+                      }`}
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModalItem(null)}
+                    className="p-2 rounded-lg bg-black/50 text-white hover:bg-black/70 transition-colors"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="absolute bottom-3 inset-x-4 text-white">
+                  <div className="text-lg font-bold leading-snug">
+                    {isEn ? modalItem.nameEn : modalItem.nameAr}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] opacity-90 mt-0.5 tabular-nums">
+                    <span className="font-mono font-bold text-amber-400">
+                      {modalItem.basePrice} {activeRestaurant.currency}
+                    </span>
+                    {modalItem.calories && (
+                      <span>· {modalItem.calories} {isEn ? 'kcal' : 'سعرة'}</span>
+                    )}
+                    {modalItem.isSpicy && (
+                      <span className="inline-flex items-center gap-0.5 text-rose-300">
+                        · <Flame className="w-3 h-3" /> {isEn ? 'Spicy' : 'حار'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-5 space-y-4 overflow-y-auto">
+                {(modalItem.descriptionAr || modalItem.descriptionEn) && (
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    {isEn ? modalItem.descriptionEn : modalItem.descriptionAr}
+                  </p>
+                )}
+
+                {modalItem.sizes.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="text-xs font-semibold text-slate-500">
+                      {isEn ? 'Choose Size' : 'اختر الحجم'}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {modalItem.sizes.map((sz, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => setSelectedSizeIdx(idx)}
+                          className={`p-2.5 text-xs rounded-lg border text-start transition-colors ${
+                            selectedSizeIdx === idx
+                              ? 'border-amber-500 bg-amber-500/10 font-semibold'
+                              : 'border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          <div>{isEn ? sz.nameEn : sz.nameAr}</div>
+                          <div className="font-mono text-amber-600 dark:text-amber-400 tabular-nums">
+                            {sz.price} {activeRestaurant.currency}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {modalItem.addons.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="text-xs font-semibold text-slate-500">
+                      {isEn ? 'Optional Addons' : 'إضافات اختيارية'}
+                    </div>
+                    {modalItem.addons.map((ad, idx) => (
+                      <label
+                        key={idx}
+                        className="flex items-center justify-between text-xs p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer"
+                      >
+                        <span>{isEn ? ad.nameEn : ad.nameAr}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono tabular-nums">
+                            +{ad.price} {activeRestaurant.currency}
+                          </span>
+                          <input
+                            type="checkbox"
+                            checked={selectedAddons.includes(idx)}
+                            onChange={(e) =>
+                              setSelectedAddons((prev) =>
+                                e.target.checked ? [...prev, idx] : prev.filter((i) => i !== idx),
+                              )
+                            }
+                          />
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                )}
+
+                <input
+                  type="text"
+                  value={itemNotes}
+                  onChange={(e) => setItemNotes(e.target.value)}
+                  placeholder={isEn ? 'Kitchen note (optional)...' : 'ملاحظة للمطبخ (اختياري)...'}
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                />
+
+                {/* Quantity Stepper + Confirm CTA */}
+                <div className="flex items-center gap-3 pt-1">
+                  <div className="flex items-center rounded-xl border border-slate-300 dark:border-slate-700 overflow-hidden shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setModalQty((q) => Math.max(1, q - 1))}
+                      className="p-2.5 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <Minus className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="px-3 text-xs font-mono font-bold tabular-nums">{modalQty}</span>
+                    <button
+                      type="button"
+                      onClick={() => setModalQty((q) => q + 1)}
+                      className="p-2.5 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={confirmModalAdd}
+                    className="flex-1 py-2.5 px-4 text-xs font-bold rounded-xl text-white hover:opacity-90 tabular-nums"
+                    style={{ backgroundColor: accentColor }}
+                  >
+                    {isEn
+                      ? `Add (${modalQty}) · ${(modalComputedUnitPrice * modalQty).toFixed(2)} ${activeRestaurant.currency}`
+                      : `إضافة (${modalQty}) · ${(modalComputedUnitPrice * modalQty).toFixed(2)} ${activeRestaurant.currency}`}
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Guest Sign-In & Quick Registration Modal */}
+      {guestModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          onClick={() => setGuestModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-2xl"
+          >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold">
-                {isEn ? modalItem.nameEn : modalItem.nameAr}
+                {isEn ? 'Guest Account & Benefits' : 'حساب العميل والمزايا الحصرية'}
               </h3>
               <button
                 type="button"
-                onClick={() => setModalItem(null)}
+                onClick={() => setGuestModalOpen(false)}
                 className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {modalItem.sizes.length > 0 && (
-              <div className="space-y-2">
-                <div className="text-xs font-semibold text-slate-500">
-                  {isEn ? 'Choose Size' : 'اختر الحجم'}
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {modalItem.sizes.map((sz, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setSelectedSizeIdx(idx)}
-                      className={`p-2.5 text-xs rounded-lg border text-start ${
-                        selectedSizeIdx === idx
-                          ? 'border-amber-500 bg-amber-500/10 font-semibold'
-                          : 'border-slate-200 dark:border-slate-700'
-                      }`}
-                    >
-                      <div>{isEn ? sz.nameEn : sz.nameAr}</div>
-                      <div className="font-mono text-amber-600 dark:text-amber-400">
-                        {sz.price} {activeRestaurant.currency}
-                      </div>
-                    </button>
-                  ))}
-                </div>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setGuestModalTab('register');
+                  setGuestAuthError('');
+                }}
+                className={`py-2 rounded-lg border font-semibold ${
+                  guestModalTab === 'register'
+                    ? 'border-amber-500 bg-amber-500 text-slate-950'
+                    : 'border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                {isEn ? 'Quick Sign Up' : 'تسجيل عميل جديد'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setGuestModalTab('login');
+                  setGuestAuthError('');
+                }}
+                className={`py-2 rounded-lg border font-semibold ${
+                  guestModalTab === 'login'
+                    ? 'border-amber-500 bg-amber-500 text-slate-950'
+                    : 'border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                {isEn ? 'Sign In by Phone' : 'دخول برقم الموبايل'}
+              </button>
+            </div>
+
+            {guestAuthError && (
+              <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs">
+                {guestAuthError}
               </div>
             )}
 
-            {modalItem.addons.length > 0 && (
-              <div className="space-y-2">
-                <div className="text-xs font-semibold text-slate-500">
-                  {isEn ? 'Optional Addons' : 'إضافات اختيارية'}
+            {guestModalTab === 'register' ? (
+              <form onSubmit={handleGuestRegisterSubmit} className="space-y-3 text-xs">
+                <div>
+                  <label className="block text-slate-500 mb-1">{isEn ? 'Full Name' : 'الاسم بالكامل'}</label>
+                  <input
+                    type="text"
+                    required
+                    value={guestFormName}
+                    onChange={(e) => setGuestFormName(e.target.value)}
+                    placeholder={isEn ? 'Ahmed Mohamed' : 'مثال: أحمد محمد'}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                  />
                 </div>
-                {modalItem.addons.map((ad, idx) => (
-                  <label
-                    key={idx}
-                    className="flex items-center justify-between text-xs p-2 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer"
-                  >
-                    <span>{isEn ? ad.nameEn : ad.nameAr}</span>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono">+{ad.price}</span>
-                      <input
-                        type="checkbox"
-                        checked={selectedAddons.includes(idx)}
-                        onChange={(e) =>
-                          setSelectedAddons((prev) =>
-                            e.target.checked ? [...prev, idx] : prev.filter((i) => i !== idx),
-                          )
-                        }
-                      />
-                    </div>
-                  </label>
-                ))}
-              </div>
+                <div>
+                  <label className="block text-slate-500 mb-1">{isEn ? 'Mobile / WhatsApp' : 'رقم الموبايل / واتساب'}</label>
+                  <input
+                    type="tel"
+                    required
+                    value={guestFormPhone}
+                    onChange={(e) => setGuestFormPhone(e.target.value)}
+                    placeholder="01012345678"
+                    dir="ltr"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-500 mb-1">{isEn ? 'Preferred Order Type' : 'نوع الطلب المفضل'}</label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(['dine_in', 'pickup', 'delivery'] as const).map((ot) => (
+                      <button
+                        key={ot}
+                        type="button"
+                        onClick={() => setGuestFormOrderType(ot)}
+                        className={`py-2 rounded-lg border font-medium ${
+                          guestFormOrderType === ot
+                            ? 'border-amber-500 bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                            : 'border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        {ot === 'dine_in' ? (isEn ? 'Dine In' : 'صالة') : ot === 'pickup' ? (isEn ? 'Pickup' : 'استلام') : isEn ? 'Delivery' : 'دليفري'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {guestFormOrderType === 'delivery' && (
+                  <div>
+                    <label className="block text-slate-500 mb-1">{isEn ? 'Delivery Address' : 'عنوان التوصيل'}</label>
+                    <input
+                      type="text"
+                      value={guestFormAddress}
+                      onChange={(e) => setGuestFormAddress(e.target.value)}
+                      placeholder={isEn ? 'Street, Building, Apt' : 'الشارع، العمارة، الدور...'}
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                    />
+                  </div>
+                )}
+                <button
+                  type="submit"
+                  disabled={guestAuthBusy}
+                  className="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700"
+                >
+                  {guestAuthBusy
+                    ? isEn
+                      ? 'Saving...'
+                      : 'جارٍ الحفظ...'
+                    : isEn
+                      ? 'Register & Claim WELCOME10'
+                      : 'تسجيل الحساب وتفعيل خصم الطلب الأول'}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleGuestLoginSubmit} className="space-y-3 text-xs">
+                <div>
+                  <label className="block text-slate-500 mb-1">{isEn ? 'Registered Phone Number' : 'رقم الموبايل المسجل'}</label>
+                  <input
+                    type="tel"
+                    required
+                    value={guestFormPhone}
+                    onChange={(e) => setGuestFormPhone(e.target.value)}
+                    placeholder="01012345678"
+                    dir="ltr"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={guestAuthBusy}
+                  className="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 font-bold hover:opacity-90"
+                >
+                  {guestAuthBusy
+                    ? isEn
+                      ? 'Looking up...'
+                      : 'جارٍ البحث...'
+                    : isEn
+                      ? 'Sign In & Load Last Order'
+                      : 'دخول واستعادة المفضلة والطلب السابق'}
+                </button>
+              </form>
             )}
-
-            <input
-              type="text"
-              value={itemNotes}
-              onChange={(e) => setItemNotes(e.target.value)}
-              placeholder={isEn ? 'Kitchen note...' : 'ملاحظة للمطبخ...'}
-              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
-            />
-
-            <button
-              type="button"
-              onClick={confirmModalAdd}
-              className="w-full py-2.5 text-xs font-semibold rounded-lg bg-amber-500 text-slate-950 hover:opacity-90"
-            >
-              {isEn ? 'Add to Cart' : 'إضافة للطلب'}
-            </button>
           </div>
         </div>
       )}
@@ -562,19 +1471,46 @@ export function PublicQrMenuView({
                   {cart.map((entry) => (
                     <div
                       key={entry.key}
-                      className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800 text-xs"
+                      className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800 text-xs"
                     >
-                      <div>
-                        <div className="font-semibold">
-                          {entry.quantity}x {isEn ? entry.item.nameEn : entry.item.nameAr}
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold truncate">
+                          {isEn ? entry.item.nameEn : entry.item.nameAr}
                         </div>
-                        {entry.sizeName && (
-                          <div className="text-slate-500">{entry.sizeName}</div>
+                        {(entry.sizeName || entry.addonNames.length > 0) && (
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {[entry.sizeName, ...entry.addonNames].filter(Boolean).join(' · ')}
+                          </div>
+                        )}
+                        {entry.notes && (
+                          <div className="text-[11px] text-amber-600 dark:text-amber-400">
+                            * {entry.notes}
+                          </div>
                         )}
                       </div>
-                      <span className="font-mono font-semibold tabular-nums">
-                        {(entry.unitPrice * entry.quantity).toFixed(2)}
-                      </span>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center rounded border border-slate-200 dark:border-slate-700">
+                          <button
+                            type="button"
+                            onClick={() => updateCartEntryQty(entry.key, -1)}
+                            className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span className="px-2 font-mono font-bold tabular-nums">{entry.quantity}</span>
+                          <button
+                            type="button"
+                            onClick={() => updateCartEntryQty(entry.key, 1)}
+                            className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+                        <span className="font-mono font-semibold tabular-nums w-16 text-end">
+                          {(entry.unitPrice * entry.quantity).toFixed(2)}
+                        </span>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -586,6 +1522,32 @@ export function PublicQrMenuView({
                 onSubmit={handlePlaceOrder}
                 className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3"
               >
+                {/* Promo Code Input */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={promoInput}
+                      onChange={(e) => setPromoInput(e.target.value)}
+                      placeholder={isEn ? 'Promo code (e.g. WELCOME10)' : 'كود الخصم (مثال: WELCOME10)'}
+                      dir="ltr"
+                      className="flex-1 px-3 py-2 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 uppercase"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => applyPromoCodeString(promoInput)}
+                      className="px-3 py-2 text-xs font-bold rounded-lg bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950"
+                    >
+                      {isEn ? 'Apply' : 'تطبيق'}
+                    </button>
+                  </div>
+                  {promoFeedback && (
+                    <div className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                      {promoFeedback}
+                    </div>
+                  )}
+                </div>
+
                 <div className="grid grid-cols-3 gap-1.5 text-xs">
                   {(['dine_in', 'pickup', 'delivery'] as const).map((ot) => (
                     <button
@@ -651,11 +1613,46 @@ export function PublicQrMenuView({
                   />
                 </div>
 
-                <div className="flex items-center justify-between text-sm font-bold pt-1">
-                  <span>{isEn ? 'Subtotal' : 'الإجمالي الفرعي'}</span>
-                  <span className="font-mono tabular-nums">
-                    {cartSubtotal.toFixed(2)} {activeRestaurant.currency}
-                  </span>
+                {/* Price Breakdown */}
+                <div className="space-y-1 text-xs pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div className="flex justify-between text-slate-500">
+                    <span>{isEn ? 'Subtotal' : 'المجموع الفرعي'}</span>
+                    <span className="font-mono tabular-nums">
+                      {cartSubtotal.toFixed(2)} {activeRestaurant.currency}
+                    </span>
+                  </div>
+                  {serviceChargeAmount > 0 && (
+                    <div className="flex justify-between text-slate-500">
+                      <span>{isEn ? `Service (${activeRestaurant.serviceCharge}%)` : `الخدمة (${activeRestaurant.serviceCharge}%)`}</span>
+                      <span className="font-mono tabular-nums">
+                        {serviceChargeAmount.toFixed(2)} {activeRestaurant.currency}
+                      </span>
+                    </div>
+                  )}
+                  {taxAmount > 0 && (
+                    <div className="flex justify-between text-slate-500">
+                      <span>{isEn ? `VAT (${activeRestaurant.taxRate}%)` : `الضريبة (${activeRestaurant.taxRate}%)`}</span>
+                      <span className="font-mono tabular-nums">
+                        {taxAmount.toFixed(2)} {activeRestaurant.currency}
+                      </span>
+                    </div>
+                  )}
+                  {discountAmount > 0 && (
+                    <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
+                      <span>
+                        {isEn ? `Discount (${appliedPromoRecord?.code})` : `الخصم (${appliedPromoRecord?.code})`}
+                      </span>
+                      <span className="font-mono tabular-nums">
+                        -{discountAmount.toFixed(2)} {activeRestaurant.currency}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between text-sm font-bold pt-1">
+                    <span>{isEn ? 'Total' : 'الإجمالي النهائي'}</span>
+                    <span className="font-mono tabular-nums">
+                      {finalCartTotal.toFixed(2)} {activeRestaurant.currency}
+                    </span>
+                  </div>
                 </div>
 
                 <button

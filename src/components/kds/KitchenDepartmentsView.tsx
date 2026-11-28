@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { BellRing, CheckCircle2, Printer, MessageSquare, CreditCard, Banknote } from 'lucide-react';
+import { BellRing, CheckCircle2, Printer, MessageSquare, CreditCard, Banknote, Split } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import {
   buildCustomerReceiptTicket,
@@ -55,6 +55,8 @@ export function KitchenDepartmentsView() {
   );
   const [ticketModal, setTicketModal] = useState<FormattedTicket | null>(null);
   const [toast, setToast] = useState<string>('');
+  const [splittingOrderId, setSplittingOrderId] = useState<string | null>(null);
+  const [splitCashInput, setSplitCashInput] = useState('');
 
   const filteredOrders = useMemo(() => {
     const allowedKeys = new Set(visibleStations.map((s) => s.stationKey));
@@ -328,23 +330,63 @@ export function KitchenDepartmentsView() {
               </div>
 
               {order.status !== 'completed' ? (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => settleOrder(order.id, 'cash')}
-                    className="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-900 text-white dark:bg-slate-800 hover:opacity-90 flex items-center gap-1"
-                  >
-                    <Banknote className="w-3.5 h-3.5" />
-                    <span>{isEn ? 'Cash' : 'كاش'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => settleOrder(order.id, 'visa')}
-                    className="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-amber-500 text-slate-950 hover:opacity-90 flex items-center gap-1"
-                  >
-                    <CreditCard className="w-3.5 h-3.5" />
-                    <span>{isEn ? 'Visa' : 'فيزا'}</span>
-                  </button>
+                <div className="flex flex-col gap-2 w-full sm:w-auto">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => settleOrder(order.id, 'cash')}
+                      className="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-900 text-white dark:bg-slate-800 hover:opacity-90 flex items-center gap-1"
+                    >
+                      <Banknote className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'Cash' : 'كاش'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => settleOrder(order.id, 'visa')}
+                      className="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-amber-500 text-slate-950 hover:opacity-90 flex items-center gap-1"
+                    >
+                      <CreditCard className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'Visa' : 'فيزا'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSplittingOrderId(splittingOrderId === order.id ? null : order.id);
+                        setSplitCashInput(String(Math.round(order.total / 2)));
+                      }}
+                      className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-white dark:hover:bg-slate-800 flex items-center gap-1"
+                    >
+                      <Split className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'Split' : 'مقسم'}</span>
+                    </button>
+                  </div>
+                  {splittingOrderId === order.id && (
+                    <div className="flex items-center gap-1.5 text-[11px]">
+                      <input
+                        type="number"
+                        min={0}
+                        max={order.total}
+                        value={splitCashInput}
+                        onChange={(e) => setSplitCashInput(e.target.value)}
+                        className="w-20 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                      />
+                      <span className="font-mono text-slate-500">
+                        + {Math.max(0, order.total - (Number(splitCashInput) || 0)).toFixed(0)} Visa
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const cashAmt = Math.min(order.total, Math.max(0, Number(splitCashInput) || 0));
+                          const visaAmt = Math.max(0, order.total - cashAmt);
+                          settleOrder(order.id, 'split', { cashAmount: cashAmt, visaAmount: visaAmt });
+                          setSplittingOrderId(null);
+                        }}
+                        className="px-2 py-1 rounded bg-emerald-600 text-white font-bold"
+                      >
+                        {isEn ? 'OK' : 'تأكيد'}
+                      </button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <span className="text-xs font-mono font-bold tabular-nums text-slate-700 dark:text-slate-300">

@@ -11,6 +11,7 @@ import {
   Clock,
   Crown,
   Flame,
+  Heart,
   Home,
   LayoutGrid,
   Minus,
@@ -51,6 +52,8 @@ interface MenuThemeLayoutsProps {
   onQuickDecrement: (itemId: string) => void;
   onOpenCustomize: (item: MenuItem) => void;
   onOpenCart: () => void;
+  favoriteIds?: string[];
+  onToggleFavorite?: (itemId: string) => void;
   isEn: boolean;
   isRtl: boolean;
 }
@@ -72,6 +75,8 @@ export function MenuThemeLayouts({
   onQuickDecrement,
   onOpenCustomize,
   onOpenCart,
+  favoriteIds = [],
+  onToggleFavorite,
   isEn,
   isRtl,
 }: MenuThemeLayoutsProps) {
@@ -207,13 +212,16 @@ export function MenuThemeLayouts({
           <div className={`grid ${gridColsClass} gap-2.5`}>
             {items.map((item) => {
               const qty = getQty(item.id);
+              const isFav = favoriteIds.includes(item.id);
               return (
                 <motion.div
                   key={item.id}
                   layout
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className={`rounded-xl p-2.5 shadow-sm flex items-center gap-3 ${
+                  whileHover={{ y: -2 }}
+                  onClick={() => onOpenCustomize(item)}
+                  className={`cursor-pointer rounded-xl p-2.5 shadow-sm flex items-center gap-3 ${
                     forceDark ? 'bg-[#1F2C34] text-slate-100' : 'bg-white text-[#111B21]'
                   }`}
                 >
@@ -224,8 +232,23 @@ export function MenuThemeLayouts({
                     className="w-16 h-16 rounded-lg object-cover shrink-0"
                   />
                   <div className="flex-1 min-w-0">
-                    <div className="text-xs font-bold truncate">
-                      {isEn ? item.nameEn : item.nameAr}
+                    <div className="flex items-center justify-between gap-1">
+                      <div className="text-xs font-bold truncate">
+                        {isEn ? item.nameEn : item.nameAr}
+                      </div>
+                      {onToggleFavorite && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleFavorite(item.id);
+                          }}
+                          className="p-1 rounded-full hover:bg-black/10 shrink-0"
+                          aria-label="Favorite"
+                        >
+                          <Heart className={`w-3.5 h-3.5 ${isFav ? 'fill-rose-500 text-rose-500' : 'opacity-50'}`} />
+                        </button>
+                      )}
                     </div>
                     <div className={`text-[11px] line-clamp-1 ${forceDark ? 'text-slate-300' : 'text-slate-500'}`}>
                       {isEn ? item.descriptionEn : item.descriptionAr}
@@ -240,7 +263,10 @@ export function MenuThemeLayouts({
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => onOpenCustomize(item)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenCustomize(item);
+                          }}
                           className={`px-2 py-1 text-[10px] rounded font-medium ${
                             forceDark
                               ? 'bg-slate-800 text-slate-200 hover:bg-slate-700'
@@ -251,7 +277,10 @@ export function MenuThemeLayouts({
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleChatAdd(item)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleChatAdd(item);
+                          }}
                           className="px-2.5 py-1 text-[11px] rounded-full text-white font-bold flex items-center gap-1"
                           style={{ backgroundColor: waAccent }}
                         >
@@ -388,7 +417,8 @@ export function MenuThemeLayouts({
                   animate={{ opacity: 1, rotate: 0, scale: 1 }}
                   exit={{ opacity: 0, rotate: 12, scale: 0.9 }}
                   transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-                  className="w-48 h-48 sm:w-56 sm:h-56 rounded-full p-2 bg-white shadow-2xl border-4 border-slate-100 overflow-hidden"
+                  onClick={() => onOpenCustomize(activeWheelItem)}
+                  className="cursor-pointer w-48 h-48 sm:w-56 sm:h-56 rounded-full p-2 bg-white shadow-2xl border-4 border-slate-100 overflow-hidden"
                 >
                   <img
                     src={activeWheelItem.imageUrl}
@@ -490,16 +520,17 @@ export function MenuThemeLayouts({
               src={activeReelItem.imageUrl}
               alt={isEn ? activeReelItem.nameEn : activeReelItem.nameAr}
               referrerPolicy="no-referrer"
+              onClick={() => onOpenCustomize(activeReelItem)}
               initial={{ opacity: 0.4, scale: 1.06 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0.3 }}
               transition={{ duration: 0.35 }}
-              className="absolute inset-0 w-full h-full object-cover"
+              className="cursor-pointer absolute inset-0 w-full h-full object-cover"
             />
           </AnimatePresence>
 
           {/* Scrim */}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/35 to-black/60" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/95 via-black/35 to-black/60" />
 
           {/* Top Stories Progress Bars */}
           <div className="relative z-10 p-4 space-y-3">
@@ -663,53 +694,74 @@ export function MenuThemeLayouts({
         </div>
 
         <div className={cols > 1 ? `grid ${gridColsClass} gap-4` : forceDark ? 'divide-y divide-stone-800' : 'divide-y divide-[#E6DDD0]'}>
-          {items.map((item) => (
-            <motion.div
-              key={item.id}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className={`py-4 flex items-center justify-between gap-4 ${
-                cols > 1
-                  ? `px-3 rounded-xl border ${
-                      forceDark ? 'border-stone-800 bg-stone-900/50' : 'border-[#E6DDD0] bg-white/60'
-                    }`
-                  : ''
-              }`}
-            >
-              <div className="flex items-center gap-4 min-w-0">
-                <img
-                  src={item.imageUrl}
-                  alt={isEn ? item.nameEn : item.nameAr}
-                  referrerPolicy="no-referrer"
-                  className={`w-16 h-16 rounded-full object-cover border shrink-0 ${
-                    forceDark ? 'border-stone-700' : 'border-[#E6DDD0]'
-                  }`}
-                />
-                <div className="min-w-0">
-                  <div className="text-sm font-bold truncate">
-                    {isEn ? item.nameEn : item.nameAr}
+          {items.map((item) => {
+            const isFav = favoriteIds.includes(item.id);
+            return (
+              <motion.div
+                key={item.id}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                whileHover={{ x: isRtl ? -3 : 3 }}
+                onClick={() => onOpenCustomize(item)}
+                className={`cursor-pointer py-4 flex items-center justify-between gap-4 ${
+                  cols > 1
+                    ? `px-3 rounded-xl border ${
+                        forceDark ? 'border-stone-800 bg-stone-900/50' : 'border-[#E6DDD0] bg-white/60'
+                      }`
+                    : ''
+                }`}
+              >
+                <div className="flex items-center gap-4 min-w-0">
+                  <img
+                    src={item.imageUrl}
+                    alt={isEn ? item.nameEn : item.nameAr}
+                    referrerPolicy="no-referrer"
+                    className={`w-16 h-16 rounded-full object-cover border shrink-0 ${
+                      forceDark ? 'border-stone-700' : 'border-[#E6DDD0]'
+                    }`}
+                  />
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold truncate">
+                      {isEn ? item.nameEn : item.nameAr}
+                    </div>
+                    <p className={`text-xs line-clamp-2 mt-0.5 ${forceDark ? 'text-stone-400' : 'text-[#7D6356]'}`}>
+                      {isEn ? item.descriptionEn : item.descriptionAr}
+                    </p>
                   </div>
-                  <p className={`text-xs line-clamp-2 mt-0.5 ${forceDark ? 'text-stone-400' : 'text-[#7D6356]'}`}>
-                    {isEn ? item.descriptionEn : item.descriptionAr}
-                  </p>
                 </div>
-              </div>
 
-              <div className="flex items-center gap-3 shrink-0">
-                <span className="text-sm font-bold font-mono tabular-nums">
-                  {item.basePrice} {restaurant.currency}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onQuickAdd(item)}
-                  className="w-8 h-8 rounded-full text-white flex items-center justify-center hover:opacity-90"
-                  style={{ backgroundColor: cafeAccent }}
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
-              </div>
-            </motion.div>
-          ))}
+                <div className="flex items-center gap-2.5 shrink-0">
+                  {onToggleFavorite && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleFavorite(item.id);
+                      }}
+                      className="p-1.5 rounded-full hover:bg-black/10"
+                      aria-label="Favorite"
+                    >
+                      <Heart className={`w-4 h-4 ${isFav ? 'fill-rose-500 text-rose-500' : 'opacity-50'}`} />
+                    </button>
+                  )}
+                  <span className="text-sm font-bold font-mono tabular-nums">
+                    {item.basePrice} {restaurant.currency}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onQuickAdd(item);
+                    }}
+                    className="w-8 h-8 rounded-full text-white flex items-center justify-center hover:opacity-90"
+                    style={{ backgroundColor: cafeAccent }}
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </div>
+              </motion.div>
+            );
+          })}
         </div>
       </div>
     );
@@ -759,24 +811,39 @@ export function MenuThemeLayouts({
         <div className={`grid ${gridColsClass} gap-4`}>
           {items.map((item, idx) => {
             const isHeroTile = cols >= 2 && (idx === 0 || item.badge === 'best_seller');
+            const isFav = favoriteIds.includes(item.id);
             return (
               <motion.div
                 key={item.id}
                 layout
                 whileHover={{ y: -3 }}
-                className={`rounded-2xl overflow-hidden border shadow-sm flex flex-col justify-between ${
+                onClick={() => onOpenCustomize(item)}
+                className={`cursor-pointer rounded-2xl overflow-hidden border shadow-sm flex flex-col justify-between ${
                   forceDark
                     ? 'bg-slate-900 text-white border-slate-800'
                     : 'bg-white text-slate-900 border-slate-200'
                 } ${isHeroTile ? 'md:col-span-2' : ''}`}
               >
-                <div className={`${isHeroTile ? 'h-60' : 'h-40'} overflow-hidden`}>
+                <div className={`${isHeroTile ? 'h-60' : 'h-40'} overflow-hidden relative`}>
                   <img
                     src={item.imageUrl}
                     alt={isEn ? item.nameEn : item.nameAr}
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"
                   />
+                  {onToggleFavorite && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleFavorite(item.id);
+                      }}
+                      className="absolute top-2.5 end-2.5 w-8 h-8 rounded-full bg-black/45 backdrop-blur flex items-center justify-center text-white"
+                      aria-label="Favorite"
+                    >
+                      <Heart className={`w-4 h-4 ${isFav ? 'fill-rose-500 text-rose-500' : 'text-white'}`} />
+                    </button>
+                  )}
                 </div>
                 <div className="p-4 flex items-center justify-between gap-3">
                   <div>
@@ -789,7 +856,10 @@ export function MenuThemeLayouts({
                   </div>
                   <button
                     type="button"
-                    onClick={() => onQuickAdd(item)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onQuickAdd(item);
+                    }}
                     className="px-3.5 py-2 rounded-xl text-white text-xs font-bold shrink-0 font-mono tabular-nums"
                     style={{ backgroundColor: bentoAccent }}
                   >
@@ -864,9 +934,11 @@ export function MenuThemeLayouts({
             {items.map((item) => {
               const qty = getQty(item.id);
               return (
-                <div
+                <motion.div
                   key={item.id}
-                  className={`p-3 rounded-xl border flex flex-col justify-between gap-3 ${
+                  whileHover={{ scale: 1.015 }}
+                  onClick={() => onOpenCustomize(item)}
+                  className={`cursor-pointer p-3 rounded-xl border flex flex-col justify-between gap-3 ${
                     forceDark
                       ? 'border-slate-800 bg-slate-950'
                       : 'border-slate-200 bg-slate-50'
@@ -895,7 +967,10 @@ export function MenuThemeLayouts({
                   <div className="flex items-center justify-between gap-2">
                     <button
                       type="button"
-                      onClick={() => onOpenCustomize(item)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenCustomize(item);
+                      }}
                       className={`text-[11px] underline ${
                         forceDark ? 'text-slate-400' : 'text-slate-600'
                       }`}
@@ -908,7 +983,10 @@ export function MenuThemeLayouts({
                         <>
                           <button
                             type="button"
-                            onClick={() => onQuickDecrement(item.id)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onQuickDecrement(item.id);
+                            }}
                             className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold ${
                               forceDark
                                 ? 'bg-slate-800 text-white'
@@ -922,7 +1000,10 @@ export function MenuThemeLayouts({
                       )}
                       <button
                         type="button"
-                        onClick={() => onQuickAdd(item)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onQuickAdd(item);
+                        }}
                         className="w-8 h-8 rounded-lg text-white flex items-center justify-center font-bold"
                         style={{ backgroundColor: kioskAccent }}
                       >
@@ -930,7 +1011,7 @@ export function MenuThemeLayouts({
                       </button>
                     </div>
                   </div>
-                </div>
+                </motion.div>
               );
             })}
           </div>
@@ -1008,9 +1089,11 @@ export function MenuThemeLayouts({
 
         <div className={`grid ${gridColsClass} gap-4`}>
           {items.map((item) => (
-            <div
+            <motion.div
               key={item.id}
-              className={`p-3 rounded-2xl border shadow-sm flex items-center gap-3.5 ${
+              whileHover={{ y: -2 }}
+              onClick={() => onOpenCustomize(item)}
+              className={`cursor-pointer p-3 rounded-2xl border shadow-sm flex items-center gap-3.5 ${
                 forceDark
                   ? 'bg-slate-900 text-white border-slate-800'
                   : 'bg-white text-slate-900 border-slate-200'
@@ -1035,7 +1118,10 @@ export function MenuThemeLayouts({
                   </span>
                   <button
                     type="button"
-                    onClick={() => onQuickAdd(item)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onQuickAdd(item);
+                    }}
                     className="px-3 py-1.5 rounded-lg text-white text-xs font-semibold"
                     style={{ backgroundColor: restaurant.primaryColor || '#0F172A' }}
                   >
@@ -1043,7 +1129,7 @@ export function MenuThemeLayouts({
                   </button>
                 </div>
               </div>
-            </div>
+            </motion.div>
           ))}
         </div>
 
@@ -1138,7 +1224,8 @@ export function MenuThemeLayouts({
               key={item.id}
               layout
               whileHover={{ y: -3 }}
-              className={`rounded-xl border p-3.5 flex gap-4 items-center ${
+              onClick={() => onOpenCustomize(item)}
+              className={`cursor-pointer rounded-xl border p-3.5 flex gap-4 items-center ${
                 forceLight ? 'bg-white' : 'bg-[#181C25]'
               }`}
               style={{ borderColor: `${goldAccent}4D` }}
@@ -1173,7 +1260,10 @@ export function MenuThemeLayouts({
                 <div className="pt-1 flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => onQuickAdd(item)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onQuickAdd(item);
+                    }}
                     className="px-3 py-1 text-[#12151C] text-[11px] font-bold rounded hover:opacity-90"
                     style={{ backgroundColor: goldAccent }}
                   >
@@ -1181,7 +1271,10 @@ export function MenuThemeLayouts({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onOpenCustomize(item)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenCustomize(item);
+                    }}
                     className="text-[11px] underline"
                     style={{ color: goldAccent }}
                   >
@@ -1275,7 +1368,8 @@ export function MenuThemeLayouts({
                 <motion.div
                   key={`spot-${it.id}`}
                   whileHover={{ scale: 1.02 }}
-                  className="relative h-36 rounded-2xl overflow-hidden border"
+                  onClick={() => onOpenCustomize(it)}
+                  className="cursor-pointer relative h-36 rounded-2xl overflow-hidden border"
                   style={{ borderColor: `${flameAccent}4D` }}
                 >
                   <img
@@ -1296,7 +1390,10 @@ export function MenuThemeLayouts({
                     </div>
                     <button
                       type="button"
-                      onClick={() => onQuickAdd(it)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onQuickAdd(it);
+                      }}
                       className="w-8 h-8 rounded-full text-zinc-950 flex items-center justify-center shrink-0 font-bold"
                       style={{ backgroundColor: flameAccent }}
                     >
@@ -1312,9 +1409,11 @@ export function MenuThemeLayouts({
         {/* Bold Obsidian Compact Cards */}
         <div className={`grid ${gridColsClass} gap-3.5`}>
           {items.map((item) => (
-            <div
+            <motion.div
               key={item.id}
-              className={`p-3 rounded-2xl border flex items-center gap-3.5 ${
+              whileHover={{ y: -2 }}
+              onClick={() => onOpenCustomize(item)}
+              className={`cursor-pointer p-3 rounded-2xl border flex items-center gap-3.5 ${
                 forceLight
                   ? 'bg-white border-zinc-200'
                   : 'bg-[#1A1A1A] border-zinc-800'
@@ -1343,7 +1442,10 @@ export function MenuThemeLayouts({
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => onOpenCustomize(item)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenCustomize(item);
+                      }}
                       className={`px-2 py-1 text-[10px] rounded ${
                         forceLight ? 'bg-zinc-200 text-zinc-800' : 'bg-zinc-800 text-zinc-200'
                       }`}
@@ -1352,7 +1454,10 @@ export function MenuThemeLayouts({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onQuickAdd(item)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onQuickAdd(item);
+                      }}
                       className="px-3 py-1 text-xs font-bold rounded-lg text-zinc-950"
                       style={{ backgroundColor: flameAccent }}
                     >
@@ -1361,7 +1466,7 @@ export function MenuThemeLayouts({
                   </div>
                 </div>
               </div>
-            </div>
+            </motion.div>
           ))}
         </div>
       </div>
@@ -1463,9 +1568,11 @@ export function MenuThemeLayouts({
 
               <div className={`grid ${gridColsClass} gap-3.5`}>
                 {sectionItems.map((item) => (
-                  <div
+                  <motion.div
                     key={item.id}
-                    className={`p-3 rounded-xl border transition-colors flex items-center gap-3.5 ${
+                    whileHover={{ y: -2 }}
+                    onClick={() => onOpenCustomize(item)}
+                    className={`cursor-pointer p-3 rounded-xl border transition-colors flex items-center gap-3.5 ${
                       forceDark
                         ? 'border-slate-800 hover:border-slate-600'
                         : 'border-slate-200 hover:border-slate-400'
@@ -1504,14 +1611,20 @@ export function MenuThemeLayouts({
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => onOpenCustomize(item)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenCustomize(item);
+                            }}
                             className="text-[11px] underline text-slate-600"
                           >
                             {isEn ? 'Options' : 'خيارات'}
                           </button>
                           <button
                             type="button"
-                            onClick={() => onQuickAdd(item)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onQuickAdd(item);
+                            }}
                             className="px-3 py-1 rounded text-white text-xs font-semibold"
                             style={{ backgroundColor: accentHex }}
                           >
@@ -1520,7 +1633,7 @@ export function MenuThemeLayouts({
                         </div>
                       </div>
                     </div>
-                  </div>
+                  </motion.div>
                 ))}
               </div>
             </section>

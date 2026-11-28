@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Plus, ExternalLink } from 'lucide-react';
+import { Plus, ExternalLink, Layers, UserCheck, Building2, CheckCircle2 } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { QrCodeStyledPreview } from '../QrCodeStyledPreview';
-import { QrStyleConfig, RestaurantTable } from '../../types/soufra';
+import { Hall, QrStyleConfig, RestaurantTable } from '../../types/soufra';
 
 interface TablesQrTabProps {
   onOpenTableMenu: (tableNumber: string, hallName: string) => void;
@@ -14,18 +14,56 @@ export function TablesQrTab({ onOpenTableMenu }: TablesQrTabProps) {
     activeRestaurant,
     halls,
     tables,
+    staff,
+    addHall,
+    assignHallCaptain,
     addTable,
+    addTablesBatch,
     updateTableQrStyle,
     updateTableStatus,
+    setActiveBranchId,
   } = useApp();
   const isEn = lang === 'en';
+  const branches = activeRestaurant.branches || [];
+  const activeBranch =
+    branches.find((b) => b.id === activeRestaurant.activeBranchId) || branches[0];
 
   const [selectedTableId, setSelectedTableId] = useState<string>(tables[0]?.id || '');
+  const [activeHallFilter, setActiveHallFilter] = useState<string>('all');
+
+  // Single table add
   const [newTableNo, setNewTableNo] = useState('');
   const [newSeats, setNewSeats] = useState('4');
   const [newHallId, setNewHallId] = useState(halls[0]?.id || '');
 
+  // Flexible batch generator
+  const [showBatchForm, setShowBatchForm] = useState(false);
+  const [batchPrefix, setBatchPrefix] = useState('T-');
+  const [batchFrom, setBatchFrom] = useState('1');
+  const [batchTo, setBatchTo] = useState('10');
+  const [batchSkip, setBatchSkip] = useState('13');
+  const [batchSeats, setBatchSeats] = useState('4');
+  const [batchHallId, setBatchHallId] = useState(halls[0]?.id || '');
+
+  // Add Hall form
+  const [showHallForm, setShowHallForm] = useState(false);
+  const [hallNameAr, setHallNameAr] = useState('');
+  const [hallNameEn, setHallNameEn] = useState('');
+  const [hallType, setHallType] = useState<Hall['hallType']>('indoor');
+  const [hallCaptain, setHallCaptain] = useState('');
+
+  const [feedback, setFeedback] = useState('');
+
   const selectedTable = tables.find((t) => t.id === selectedTableId) || tables[0];
+  const captainStaffOptions = staff.filter((s) => s.role === 'captain' || s.role === 'hall_manager' || s.role === 'manager');
+
+  const visibleTables =
+    activeHallFilter === 'all' ? tables : tables.filter((t) => t.hallId === activeHallFilter);
+
+  const showNotice = (msg: string) => {
+    setFeedback(msg);
+    window.setTimeout(() => setFeedback(''), 3500);
+  };
 
   const handleAddTable = (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,7 +73,48 @@ export function TablesQrTab({ onOpenTableMenu }: TablesQrTabProps) {
       tableNumber: newTableNo.trim(),
       seats: Number(newSeats) || 4,
     });
+    showNotice(isEn ? `Added table ${newTableNo.trim()}` : `تمت إضافة طاولة ${newTableNo.trim()}`);
     setNewTableNo('');
+  };
+
+  const handleBatchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const skipNumbers = batchSkip
+      .split(',')
+      .map((s) => parseInt(s.trim(), 10))
+      .filter((n) => !Number.isNaN(n));
+    const count = addTablesBatch({
+      hallId: batchHallId || halls[0]?.id || '',
+      prefix: batchPrefix,
+      fromNum: Number(batchFrom) || 1,
+      toNum: Number(batchTo) || 10,
+      skipNumbers,
+      seats: Number(batchSeats) || 4,
+    });
+    showNotice(
+      isEn
+        ? `Generated ${count} new tables cleanly.`
+        : `تم توليد ${count} طاولة بالترقيم المرن وحذف الأرقام المستبعدة تلقائياً.`,
+    );
+    setShowBatchForm(false);
+  };
+
+  const handleAddHall = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!hallNameAr.trim() && !hallNameEn.trim()) return;
+    const created = addHall({
+      nameAr: hallNameAr.trim() || hallNameEn.trim(),
+      nameEn: hallNameEn.trim() || hallNameAr.trim(),
+      hallType,
+      assignedCaptainName: hallCaptain.trim() || undefined,
+    });
+    setNewHallId(created.id);
+    setBatchHallId(created.id);
+    setHallNameAr('');
+    setHallNameEn('');
+    setHallCaptain('');
+    setShowHallForm(false);
+    showNotice(isEn ? `Hall "${created.nameEn}" created.` : `تمت إضافة صالة "${created.nameAr}".`);
   };
 
   const updateSelectedQr = (patch: Partial<QrStyleConfig>) => {
@@ -50,24 +129,281 @@ export function TablesQrTab({ onOpenTableMenu }: TablesQrTabProps) {
     return isEn ? 'Overdue' : 'متأخرة';
   };
 
+  const targetMenuSlug = activeBranch?.menuSlug || activeRestaurant.slug;
   const qrTargetUrl = selectedTable
-    ? `${window.location.origin}/?menu=${activeRestaurant.slug}&table=${encodeURIComponent(
+    ? `${window.location.origin}/m/${encodeURIComponent(targetMenuSlug)}?table=${encodeURIComponent(
         selectedTable.tableNumber,
       )}&hall=${encodeURIComponent(selectedTable.hallNameEn)}`
-    : `${window.location.origin}/?menu=${activeRestaurant.slug}`;
+    : `${window.location.origin}/m/${encodeURIComponent(targetMenuSlug)}`;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
         <div>
           <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-            {isEn ? 'Dining Tables & Custom Branded QR Studio' : 'إدارة الطاولات واستوديو QR المخصص'}
+            {isEn ? 'Halls, Tables & Branded QR Cards Studio' : 'إدارة الصالات والطاولات واستوديو كروت QR'}
           </h2>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             {isEn
-              ? 'Generate styled table QR codes with embedded Soufra QR branding and instant PNG/SVG downloads.'
-              : 'تخصيص أكواد QR لكل طاولة وصالة مع الشعار والألوان وتحميلها للطباعة فوراً.'}
+              ? 'Manage dining halls, assign captains, generate flexible table ranges, and print branded QR table cards.'
+              : 'إدارة الصالات، تعيين كابتن الصالة، الترقيم الجماعي المرن مع استثناء أرقام، وطباعة كارت الطاولة باللوجو.'}
           </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {branches.length > 1 && (
+            <select
+              value={activeBranch?.id || ''}
+              onChange={(e) => setActiveBranchId(e.target.value)}
+              aria-label={isEn ? 'Select Branch' : 'اختر الفرع'}
+              className="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+            >
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {isEn ? b.nameEn : b.nameAr}
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowHallForm((v) => !v)}
+            className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <Building2 className="w-3.5 h-3.5 text-amber-500" />
+            <span>{isEn ? '+ New Hall' : '+ صالة جديدة'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowBatchForm((v) => !v)}
+            className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 hover:opacity-90 flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>{isEn ? 'Batch Table Range' : 'توليد مجموعة طاولات'}</span>
+          </button>
+        </div>
+      </div>
+
+      {feedback && (
+        <div className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{feedback}</span>
+        </div>
+      )}
+
+      {/* Add Hall Form */}
+      {showHallForm && (
+        <form
+          onSubmit={handleAddHall}
+          className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end"
+        >
+          <div>
+            <label className="block text-xs text-slate-500 mb-1">
+              {isEn ? 'Hall Name (AR)' : 'اسم الصالة بالعربية'}
+            </label>
+            <input
+              type="text"
+              value={hallNameAr}
+              onChange={(e) => setHallNameAr(e.target.value)}
+              placeholder="مثال: صالة العائلات"
+              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-slate-500 mb-1">
+              {isEn ? 'Hall Name (EN)' : 'اسم الصالة بالإنجليزية'}
+            </label>
+            <input
+              type="text"
+              value={hallNameEn}
+              onChange={(e) => setHallNameEn(e.target.value)}
+              placeholder="Family Lounge"
+              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-slate-500 mb-1">
+              {isEn ? 'Hall Type' : 'نوع الصالة'}
+            </label>
+            <select
+              value={hallType}
+              onChange={(e) => setHallType(e.target.value as Hall['hallType'])}
+              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+            >
+              <option value="indoor">{isEn ? 'Indoor' : 'صالة داخلية'}</option>
+              <option value="outdoor">{isEn ? 'Outdoor / Terrace' : 'أوت دور / تراس'}</option>
+              <option value="vip">VIP</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs text-slate-500 mb-1">
+              {isEn ? 'Assigned Captain' : 'كابتن الصالة المسؤول'}
+            </label>
+            <input
+              type="text"
+              value={hallCaptain}
+              onChange={(e) => setHallCaptain(e.target.value)}
+              placeholder={isEn ? 'Captain name' : 'اسم الكابتن'}
+              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+            />
+          </div>
+          <button
+            type="submit"
+            className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 whitespace-nowrap"
+          >
+            {isEn ? 'Create Hall' : 'حفظ الصالة'}
+          </button>
+        </form>
+      )}
+
+      {/* Flexible Batch Table Range Generator */}
+      {showBatchForm && (
+        <form
+          onSubmit={handleBatchSubmit}
+          className="p-4 rounded-xl border border-amber-500/40 bg-amber-500/5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3 items-end"
+        >
+          <div className="col-span-2 sm:col-span-1">
+            <label className="block text-xs text-slate-500 mb-1">{isEn ? 'Hall' : 'الصالة'}</label>
+            <select
+              value={batchHallId}
+              onChange={(e) => setBatchHallId(e.target.value)}
+              className="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
+            >
+              {halls.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {isEn ? h.nameEn : h.nameAr}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs text-slate-500 mb-1">{isEn ? 'Prefix' : 'البادئة'}</label>
+            <input
+              type="text"
+              value={batchPrefix}
+              onChange={(e) => setBatchPrefix(e.target.value)}
+              placeholder="T-"
+              dir="ltr"
+              className="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-slate-500 mb-1">{isEn ? 'From #' : 'من رقم'}</label>
+            <input
+              type="number"
+              min={1}
+              value={batchFrom}
+              onChange={(e) => setBatchFrom(e.target.value)}
+              className="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white tabular-nums"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-slate-500 mb-1">{isEn ? 'To #' : 'إلى رقم'}</label>
+            <input
+              type="number"
+              min={1}
+              value={batchTo}
+              onChange={(e) => setBatchTo(e.target.value)}
+              className="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white tabular-nums"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-slate-500 mb-1">
+              {isEn ? 'Skip #s' : 'استثناء أرقام'}
+            </label>
+            <input
+              type="text"
+              value={batchSkip}
+              onChange={(e) => setBatchSkip(e.target.value)}
+              placeholder="13, 14"
+              dir="ltr"
+              className="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-slate-500 mb-1">{isEn ? 'Seats' : 'المقاعد'}</label>
+            <input
+              type="number"
+              min={1}
+              max={24}
+              value={batchSeats}
+              onChange={(e) => setBatchSeats(e.target.value)}
+              className="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white tabular-nums"
+            />
+          </div>
+          <button
+            type="submit"
+            className="px-3.5 py-2 text-xs font-bold rounded-lg bg-amber-500 text-slate-950 hover:opacity-90 whitespace-nowrap"
+          >
+            {isEn ? 'Generate All' : 'توليد الآن'}
+          </button>
+        </form>
+      )}
+
+      {/* Halls & Captain Assignment Bar */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        {halls.map((h) => (
+          <div
+            key={h.id}
+            className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-3"
+          >
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                {isEn ? h.nameEn : h.nameAr}
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                {h.hallType.toUpperCase()} · {tables.filter((t) => t.hallId === h.id).length}{' '}
+                {isEn ? 'tables' : 'طاولات'}
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <UserCheck className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+              <input
+                type="text"
+                list={`captains-${h.id}`}
+                value={h.assignedCaptainName || ''}
+                onChange={(e) => assignHallCaptain(h.id, e.target.value)}
+                placeholder={isEn ? 'Assign captain...' : 'تعيين كابتن...'}
+                className="w-32 px-2 py-1 text-[11px] rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200"
+              />
+              <datalist id={`captains-${h.id}`}>
+                {captainStaffOptions.map((c) => (
+                  <option key={c.id} value={c.name} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Single Table Add + Hall Filter Row */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setActiveHallFilter('all')}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+              activeHallFilter === 'all'
+                ? 'border-slate-900 bg-slate-900 text-white dark:border-amber-500 dark:bg-amber-500 dark:text-slate-950'
+                : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            {isEn ? 'All Halls' : 'كل الصالات'} ({tables.length})
+          </button>
+          {halls.map((h) => (
+            <button
+              key={h.id}
+              type="button"
+              onClick={() => setActiveHallFilter(h.id)}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+                activeHallFilter === h.id
+                  ? 'border-slate-900 bg-slate-900 text-white dark:border-amber-500 dark:bg-amber-500 dark:text-slate-950'
+                  : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {isEn ? h.nameEn : h.nameAr}
+            </button>
+          ))}
         </div>
 
         <form onSubmit={handleAddTable} className="flex flex-wrap items-center gap-2">
@@ -86,7 +422,7 @@ export function TablesQrTab({ onOpenTableMenu }: TablesQrTabProps) {
             type="text"
             value={newTableNo}
             onChange={(e) => setNewTableNo(e.target.value)}
-            placeholder={isEn ? 'Table # (e.g. T-09)' : 'رقم الطاولة (T-09)'}
+            placeholder={isEn ? 'Table # (T-09)' : 'رقم الطاولة (T-09)'}
             className="w-32 px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
           />
           <input
@@ -99,18 +435,18 @@ export function TablesQrTab({ onOpenTableMenu }: TablesQrTabProps) {
           />
           <button
             type="submit"
-            className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 hover:opacity-90 flex items-center gap-1.5 whitespace-nowrap"
+            className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Add Table' : 'إضافة طاولة'}</span>
+            <span>{isEn ? 'Add Table' : 'طاولة فردية'}</span>
           </button>
         </form>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Tables Floor Grid */}
-        <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {tables.map((tbl) => {
+        <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4 content-start">
+          {visibleTables.map((tbl) => {
             const isSelected = selectedTable?.id === tbl.id;
             return (
               <div
@@ -127,6 +463,7 @@ export function TablesQrTab({ onOpenTableMenu }: TablesQrTabProps) {
                     <div className="text-xs text-slate-500 dark:text-slate-400">
                       {isEn ? tbl.hallNameEn : tbl.hallNameAr} · {tbl.seats}{' '}
                       {isEn ? 'Seats' : 'مقاعد'}
+                      {tbl.assignedCaptainName ? ` · ${tbl.assignedCaptainName}` : ''}
                     </div>
                     <div className="mt-1 text-lg font-bold text-slate-900 dark:text-white tabular-nums">
                       {tbl.tableNumber}
@@ -182,16 +519,16 @@ export function TablesQrTab({ onOpenTableMenu }: TablesQrTabProps) {
           })}
         </div>
 
-        {/* QR Customizer Panel */}
+        {/* Branded QR Card Studio Panel */}
         {selectedTable && (
-          <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-5">
+          <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-5 h-fit">
             <div>
               <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                 {isEn
-                  ? `QR Studio — Table ${selectedTable.tableNumber}`
-                  : `تخصيص QR — طاولة ${selectedTable.tableNumber}`}
+                  ? `Branded Card — Table ${selectedTable.tableNumber}`
+                  : `كارت الطاولة المطبوع — ${selectedTable.tableNumber}`}
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 break-all font-mono mt-1">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 break-all font-mono mt-1">
                 {qrTargetUrl}
               </p>
             </div>
@@ -202,6 +539,10 @@ export function TablesQrTab({ onOpenTableMenu }: TablesQrTabProps) {
               logoUrl={activeRestaurant.logoUrl}
               downloadName={`${activeRestaurant.slug}-${selectedTable.tableNumber}`}
               isEn={isEn}
+              restaurantName={isEn ? activeRestaurant.nameEn : activeRestaurant.nameAr}
+              tableNumber={selectedTable.tableNumber}
+              hallName={isEn ? selectedTable.hallNameEn : selectedTable.hallNameAr}
+              showCardFrame
             />
 
             <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
@@ -252,7 +593,7 @@ export function TablesQrTab({ onOpenTableMenu }: TablesQrTabProps) {
 
               <label className="flex items-center justify-between pt-2 cursor-pointer">
                 <span className="text-slate-700 dark:text-slate-300">
-                  {isEn ? 'Embed Soufra QR Logo' : 'دمج شعار سفرة QR بالمنتصف'}
+                  {isEn ? 'Embed Restaurant Logo in QR' : 'دمج لوجو المنشأة داخل الكود'}
                 </span>
                 <input
                   type="checkbox"

@@ -54,3 +54,23 @@
     color: #000000 !important;
   }
 }
+
+@keyframes soufra-marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-soufra-marquee {
+  display: inline-flex;
+  white-space: nowrap;
+  animation: soufra-marquee 20s linear infinite;
+}
+
+.animate-soufra-marquee:hover {
+  animation-play-state: paused;
+}
+

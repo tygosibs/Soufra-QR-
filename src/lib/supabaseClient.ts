@@ -61,6 +61,7 @@ BEGIN
         name_en text DEFAULT '',
         phone text DEFAULT '',
         address text DEFAULT '',
+        menu_slug text DEFAULT '',
         is_main boolean NOT NULL DEFAULT false,
         is_active boolean NOT NULL DEFAULT true,
         created_at timestamptz NOT NULL DEFAULT now(),
@@ -68,10 +69,26 @@ BEGIN
       );
     $ddl$;
 
+    EXECUTE 'ALTER TABLE public.restaurant_branches ADD COLUMN IF NOT EXISTS menu_slug text DEFAULT ''''';
+    EXECUTE 'CREATE UNIQUE INDEX IF NOT EXISTS idx_restaurant_branches_menu_slug ON public.restaurant_branches (lower(menu_slug)) WHERE menu_slug IS NOT NULL AND menu_slug <> ''''';
     EXECUTE 'ALTER TABLE public.restaurant_branches ENABLE ROW LEVEL SECURITY';
     EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON public.restaurant_branches TO authenticated';
     EXECUTE 'DROP POLICY IF EXISTS "restaurants_owner_insert" ON public.restaurants';
     EXECUTE 'CREATE POLICY "restaurants_owner_insert" ON public.restaurants FOR INSERT WITH CHECK (auth.uid() IS NOT NULL AND (owner_id = auth.uid() OR public.is_super_admin()))';
+  END IF;
+
+  IF to_regclass('public.menu_items') IS NOT NULL THEN
+    EXECUTE 'ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS disabled_branch_ids text[] NOT NULL DEFAULT ARRAY[]::text[]';
+  END IF;
+
+  IF to_regclass('public.staff_members') IS NOT NULL THEN
+    EXECUTE 'ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS branch_id text DEFAULT ''''';
+    EXECUTE 'ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS branch_name text DEFAULT ''''';
+  END IF;
+
+  IF to_regclass('public.orders') IS NOT NULL THEN
+    EXECUTE 'ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS branch_id text DEFAULT ''''';
+    EXECUTE 'ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS branch_name text DEFAULT ''''';
   END IF;
 
   FOREACH t IN ARRAY ARRAY[
@@ -92,7 +109,19 @@ BEGIN
     END IF;
   END LOOP;
 
-  FOREACH t IN ARRAY['service_calls','orders','order_items','whatsapp_messages','thermal_print_jobs']
+  IF to_regclass('public.menu_offers') IS NOT NULL THEN
+    EXECUTE 'ALTER TABLE public.menu_offers ADD COLUMN IF NOT EXISTS promo_code text DEFAULT ''''';
+    EXECUTE 'ALTER TABLE public.menu_offers ADD COLUMN IF NOT EXISTS discount_percent numeric(5,2) DEFAULT 0';
+  END IF;
+
+  IF to_regclass('public.customers') IS NOT NULL THEN
+    EXECUTE 'ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS favorite_item_ids text[] NOT NULL DEFAULT ARRAY[]::text[]';
+    EXECUTE 'ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS last_order_items jsonb NOT NULL DEFAULT ''[]''::jsonb';
+    EXECUTE 'ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS branch_id text DEFAULT ''''';
+    EXECUTE 'ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS branch_name text DEFAULT ''''';
+  END IF;
+
+  FOREACH t IN ARRAY ARRAY['service_calls','orders','order_items','whatsapp_messages','thermal_print_jobs']
   LOOP
     IF to_regclass('public.' || t) IS NOT NULL THEN
       EXECUTE format('GRANT INSERT ON public.%I TO anon;', t);

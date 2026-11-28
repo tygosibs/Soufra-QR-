@@ -126,7 +126,10 @@ export function ThermalPrintQueueTab() {
         ticket={activeTicket?.ticket || null}
         qrVerifyUrl={
           activeTicket
-            ? `${window.location.origin}/?menu=${activeRestaurant.slug}&order=${activeTicket.orderNumber}`
+            ? `${window.location.origin}/m/${encodeURIComponent(
+                activeRestaurant.branches?.find((b) => b.id === activeRestaurant.activeBranchId)
+                  ?.menuSlug || activeRestaurant.slug,
+              )}?order=${activeTicket.orderNumber}`
             : undefined
         }
         onClose={() => setActiveTicket(null)}

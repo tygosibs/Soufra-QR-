@@ -88,7 +88,9 @@ export function WhatsAppHubTab() {
   };
 
   const loadMenuLinkIntoComposer = () => {
-    const menuUrl = `${window.location.origin}/?menu=${encodeURIComponent(activeRestaurant.slug)}`;
+    const activeBr = activeRestaurant.branches?.find((b) => b.id === activeRestaurant.activeBranchId);
+    const targetSlug = activeBr?.menuSlug || activeRestaurant.slug;
+    const menuUrl = `${window.location.origin}/m/${encodeURIComponent(targetSlug)}`;
     setMessageText(buildMenuWhatsAppShareText(activeRestaurant, menuUrl, lang));
   };
 
