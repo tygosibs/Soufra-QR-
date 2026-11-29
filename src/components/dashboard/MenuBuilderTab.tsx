@@ -11,9 +11,20 @@ import {
   Trash2,
   Link2,
   MapPin,
+  GripVertical,
+  ArrowUp,
+  ArrowDown,
+  PauseCircle,
+  PlayCircle,
+  Send,
+  RotateCcw,
+  Upload,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { normalizeMenuSlug, useApp } from '../../contexts/AppContext';
-import { ItemAddon, ItemSize, MenuItem } from '../../types/soufra';
+import { compressImageFileToDataUrl } from '../../lib/imageCompression';
+import { Category, ItemAddon, ItemSize, MenuItem } from '../../types/soufra';
+import { PublicQrMenuView } from '../menu/PublicQrMenuView';
 
 export function MenuBuilderTab() {
   const {
@@ -22,10 +33,17 @@ export function MenuBuilderTab() {
     categories,
     menuItems,
     stations,
+    hasUnpublishedMenuChanges,
+    publishMenuChanges,
+    discardMenuDraft,
     addCategory,
+    updateCategory,
+    reorderCategories,
     addMenuItem,
     updateMenuItem,
+    reorderMenuItems,
     toggleItemAvailability,
+    toggleItemHidden,
     toggleItemBranchAvailability,
     updateItemStation,
     checkMenuSlugAvailability,
@@ -60,9 +78,19 @@ export function MenuBuilderTab() {
   // Quick Add Category state
   const [catNameAr, setCatNameAr] = useState('');
   const [catNameEn, setCatNameEn] = useState('');
+  const [catImageUrl, setCatImageUrl] = useState('');
+  const [catImgInfo, setCatImgInfo] = useState('');
   const [catStationKey, setCatStationKey] = useState(
     stations.find((s) => s.screenType !== 'captain')?.stationKey || stations[0]?.stationKey || 'kitchen',
   );
+
+  // Edit Category Modal state
+  const [editingCat, setEditingCat] = useState<Category | null>(null);
+  const [editCatNameAr, setEditCatNameAr] = useState('');
+  const [editCatNameEn, setEditCatNameEn] = useState('');
+  const [editCatStationKey, setEditCatStationKey] = useState('kitchen');
+  const [editCatImageUrl, setEditCatImageUrl] = useState('');
+  const [editCatImgInfo, setEditCatImgInfo] = useState('');
 
   // Add Item state
   const [nameAr, setNameAr] = useState('');
@@ -70,6 +98,8 @@ export function MenuBuilderTab() {
   const [descAr, setDescAr] = useState('');
   const [descEn, setDescEn] = useState('');
   const [price, setPrice] = useState('180');
+  const [itemImageUrl, setItemImageUrl] = useState('');
+  const [itemImgInfo, setItemImgInfo] = useState('');
   const [catId, setCatId] = useState(categories[0]?.id || '');
   const [stationKey, setStationKey] = useState(
     stations.find((s) => s.screenType !== 'captain')?.stationKey || stations[0]?.stationKey || 'kitchen',
@@ -82,15 +112,68 @@ export function MenuBuilderTab() {
   const [editDescAr, setEditDescAr] = useState('');
   const [editDescEn, setEditDescEn] = useState('');
   const [editPrice, setEditPrice] = useState('');
+  const [editImageUrl, setEditImageUrl] = useState('');
+  const [editImgInfo, setEditImgInfo] = useState('');
   const [editCalories, setEditCalories] = useState('');
   const [editSpicy, setEditSpicy] = useState(false);
   const [editSizes, setEditSizes] = useState<ItemSize[]>([]);
   const [editAddons, setEditAddons] = useState<ItemAddon[]>([]);
+  const [showPreviewModal, setShowPreviewModal] = useState(false);
+  const [dragCatId, setDragCatId] = useState<string | null>(null);
+  const [dragItemId, setDragItemId] = useState<string | null>(null);
 
   const visibleItems =
     selectedCat === 'all'
       ? menuItems
       : menuItems.filter((item) => item.categoryId === selectedCat);
+
+  const handleMoveCategory = (fromId: string, toId: string) => {
+    if (fromId === toId) return;
+    const ids = categories.map((c) => c.id);
+    const fromIdx = ids.indexOf(fromId);
+    const toIdx = ids.indexOf(toId);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const next = [...ids];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    reorderCategories(next);
+  };
+
+  const handleMoveCategoryByStep = (catIdToMove: string, delta: -1 | 1) => {
+    const ids = categories.map((c) => c.id);
+    const idx = ids.indexOf(catIdToMove);
+    const targetIdx = idx + delta;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= ids.length) return;
+    const next = [...ids];
+    const [moved] = next.splice(idx, 1);
+    next.splice(targetIdx, 0, moved);
+    reorderCategories(next);
+  };
+
+  const handleReorderCategoryItems = (categoryId: string, fromItemId: string, toItemId: string) => {
+    if (fromItemId === toItemId) return;
+    const catItems = menuItems.filter((m) => m.categoryId === categoryId);
+    const ids = catItems.map((m) => m.id);
+    const fromIdx = ids.indexOf(fromItemId);
+    const toIdx = ids.indexOf(toItemId);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const next = [...ids];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    reorderMenuItems(categoryId, next);
+  };
+
+  const handleMoveItemByStep = (item: MenuItem, delta: -1 | 1) => {
+    const catItems = menuItems.filter((m) => m.categoryId === item.categoryId);
+    const ids = catItems.map((m) => m.id);
+    const idx = ids.indexOf(item.id);
+    const targetIdx = idx + delta;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= ids.length) return;
+    const next = [...ids];
+    const [moved] = next.splice(idx, 1);
+    next.splice(targetIdx, 0, moved);
+    reorderMenuItems(item.categoryId, next);
+  };
 
   const normalizedDraftSlug = normalizeMenuSlug(slugInput);
   const previewSlug = normalizedDraftSlug || activeSavedSlug;
@@ -171,12 +254,36 @@ export function MenuBuilderTab() {
     addCategory({
       nameAr: catNameAr.trim() || catNameEn.trim(),
       nameEn: catNameEn.trim() || catNameAr.trim(),
+      imageUrl: catImageUrl.trim() || undefined,
       stationKey: catStationKey,
       sortOrder: categories.length + 1,
     });
     setCatNameAr('');
     setCatNameEn('');
+    setCatImageUrl('');
+    setCatImgInfo('');
     setShowAddCatForm(false);
+  };
+
+  const openEditCategoryModal = (cat: Category) => {
+    setEditingCat(cat);
+    setEditCatNameAr(cat.nameAr);
+    setEditCatNameEn(cat.nameEn);
+    setEditCatStationKey(cat.stationKey);
+    setEditCatImageUrl(cat.imageUrl || '');
+    setEditCatImgInfo('');
+  };
+
+  const handleSaveEditCategory = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCat) return;
+    updateCategory(editingCat.id, {
+      nameAr: editCatNameAr.trim() || editingCat.nameAr,
+      nameEn: editCatNameEn.trim() || editingCat.nameEn,
+      stationKey: editCatStationKey,
+      imageUrl: editCatImageUrl.trim() || undefined,
+    });
+    setEditingCat(null);
   };
 
   const handleCreateItem = (e: React.FormEvent) => {
@@ -189,7 +296,7 @@ export function MenuBuilderTab() {
       descriptionAr: descAr.trim() || 'صنف محضر طازجاً حسب الطلب.',
       descriptionEn: descEn.trim() || 'Freshly prepared to order.',
       basePrice: Number(price) || 100,
-      imageUrl: '/src/assets/images/dish_wagyu_steak_1795708400681.jpg',
+      imageUrl: itemImageUrl.trim() || '/src/assets/images/dish_wagyu_steak_1795708400681.jpg',
       isSpicy: false,
       isAvailable: true,
       sizes: [],
@@ -202,6 +309,8 @@ export function MenuBuilderTab() {
     setNameEn('');
     setDescAr('');
     setDescEn('');
+    setItemImageUrl('');
+    setItemImgInfo('');
     setShowAddForm(false);
   };
 
@@ -212,6 +321,8 @@ export function MenuBuilderTab() {
     setEditDescAr(item.descriptionAr);
     setEditDescEn(item.descriptionEn);
     setEditPrice(String(item.basePrice));
+    setEditImageUrl(item.imageUrl || '');
+    setEditImgInfo('');
     setEditCalories(item.calories ? String(item.calories) : '');
     setEditSpicy(item.isSpicy);
     setEditSizes(item.sizes.map((s) => ({ ...s })));
@@ -227,6 +338,7 @@ export function MenuBuilderTab() {
       descriptionAr: editDescAr.trim(),
       descriptionEn: editDescEn.trim(),
       basePrice: Number(editPrice) || editingItem.basePrice,
+      imageUrl: editImageUrl.trim() || editingItem.imageUrl,
       calories: editCalories ? Number(editCalories) : undefined,
       isSpicy: editSpicy,
       sizes: editSizes.filter((s) => s.nameAr.trim() || s.nameEn.trim()),
@@ -250,6 +362,15 @@ export function MenuBuilderTab() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowPreviewModal(true)}
+            className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>{isEn ? 'Preview Customer View' : 'معاينة شكل العميل'}</span>
+          </button>
+
           <button
             type="button"
             onClick={handleCopyMenuUrl}
@@ -286,6 +407,43 @@ export function MenuBuilderTab() {
           </button>
         </div>
       </div>
+
+      {/* Draft -> Preview -> Publish Bar */}
+      {hasUnpublishedMenuChanges && (
+        <div className="sticky top-16 z-30 p-3.5 rounded-2xl border border-amber-500 bg-amber-500/15 backdrop-blur-md flex flex-wrap items-center justify-between gap-3 shadow-md">
+          <div className="text-xs font-bold text-amber-900 dark:text-amber-200">
+            {isEn
+              ? 'You have unpublished draft menu changes. Preview first, then Publish so live customers see the update.'
+              : 'لديك تعديلات غير منشورة (مسودة). عاين شكل المنيو أولاً ثم اضغط "نشر التعديلات للجميع" ليظهر للعملاء.'}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowPreviewModal(true)}
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-amber-600/40 bg-white dark:bg-slate-900 text-slate-800 dark:text-white flex items-center gap-1.5"
+            >
+              <Eye className="w-3.5 h-3.5 text-amber-500" />
+              <span>{isEn ? 'Preview Customer View' : 'معاينة شكل العميل'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={discardMenuDraft}
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-rose-500/40 text-rose-700 dark:text-rose-300 hover:bg-rose-500/10 flex items-center gap-1"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>{isEn ? 'Discard Draft' : 'تراجع عن التعديلات'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={publishMenuChanges}
+              className="px-4 py-1.5 text-xs font-bold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 flex items-center gap-1.5"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>{isEn ? 'Publish Changes to Customers' : 'نشر التعديلات للجميع'}</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Scope Switcher (Master Menu vs Specific Branch) + Custom /m/<slug> Short Link Editor */}
       <div className="p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
@@ -406,55 +564,109 @@ export function MenuBuilderTab() {
       {showAddCatForm && (
         <form
           onSubmit={handleCreateCategory}
-          className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
+          className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3"
         >
-          <div>
-            <label className="block text-xs text-slate-500 mb-1">
-              {isEn ? 'Category Name (AR)' : 'اسم التصنيف بالعربية'}
-            </label>
-            <input
-              type="text"
-              required
-              value={catNameAr}
-              onChange={(e) => setCatNameAr(e.target.value)}
-              placeholder="مثال: المشروبات الباردة"
-              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-slate-500 mb-1">
-              {isEn ? 'Category Name (EN)' : 'اسم التصنيف بالإنجليزية'}
-            </label>
-            <input
-              type="text"
-              value={catNameEn}
-              onChange={(e) => setCatNameEn(e.target.value)}
-              placeholder="Cold Drinks"
-              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-slate-500 mb-1">
-              {isEn ? 'Default Station' : 'قسم التحضير الافتراضي'}
-            </label>
-            <select
-              value={catStationKey}
-              onChange={(e) => setCatStationKey(e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+            <div>
+              <label className="block text-xs text-slate-500 mb-1">
+                {isEn ? 'Category Name (AR)' : 'اسم التصنيف بالعربية'}
+              </label>
+              <input
+                type="text"
+                required
+                value={catNameAr}
+                onChange={(e) => setCatNameAr(e.target.value)}
+                placeholder="مثال: المشروبات الباردة"
+                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-500 mb-1">
+                {isEn ? 'Category Name (EN)' : 'اسم التصنيف بالإنجليزية'}
+              </label>
+              <input
+                type="text"
+                value={catNameEn}
+                onChange={(e) => setCatNameEn(e.target.value)}
+                placeholder="Cold Drinks"
+                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-500 mb-1">
+                {isEn ? 'Default Station' : 'قسم التحضير الافتراضي'}
+              </label>
+              <select
+                value={catStationKey}
+                onChange={(e) => setCatStationKey(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+              >
+                {stations.map((s) => (
+                  <option key={s.id} value={s.stationKey}>
+                    {isEn ? s.nameEn : s.nameAr}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button
+              type="submit"
+              className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
             >
-              {stations.map((s) => (
-                <option key={s.id} value={s.stationKey}>
-                  {isEn ? s.nameEn : s.nameAr}
-                </option>
-              ))}
-            </select>
+              {isEn ? 'Save Category' : 'حفظ التصنيف'}
+            </button>
           </div>
-          <button
-            type="submit"
-            className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
-          >
-            {isEn ? 'Save Category' : 'حفظ التصنيف'}
-          </button>
+
+          <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+            {catImageUrl && (
+              <img
+                src={catImageUrl}
+                alt="Category thumbnail"
+                className="w-10 h-10 rounded-lg object-cover border border-slate-300 dark:border-slate-700 shrink-0"
+              />
+            )}
+            <div className="flex-1 min-w-[200px]">
+              <input
+                type="text"
+                dir="ltr"
+                value={catImageUrl}
+                onChange={(e) => {
+                  setCatImageUrl(e.target.value);
+                  setCatImgInfo('');
+                }}
+                placeholder={isEn ? 'Category thumbnail URL (optional)' : 'رابط صورة مصغرة للقسم (اختياري) أو ارفع من الجهاز...'}
+                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
+              />
+            </div>
+            <label className="px-3 py-2 text-xs font-semibold rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 cursor-pointer inline-flex items-center gap-1.5">
+              <Upload className="w-3.5 h-3.5" />
+              <span>{isEn ? 'Upload Photo' : 'رفع صورة القسم'}</span>
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file) return;
+                  try {
+                    const compressed = await compressImageFileToDataUrl(file, {
+                      maxDimension: 512,
+                      quality: 0.8,
+                    });
+                    setCatImageUrl(compressed.dataUrl);
+                    setCatImgInfo(`~${compressed.approxKb} KB`);
+                  } catch {
+                    setCatImgInfo(isEn ? 'Invalid image' : 'تعذر قراءة الصورة');
+                  }
+                }}
+              />
+            </label>
+            {catImgInfo && (
+              <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                {catImgInfo}
+              </span>
+            )}
+          </div>
         </form>
       )}
 
@@ -558,48 +770,156 @@ export function MenuBuilderTab() {
               className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
             />
           </div>
+
+          <div className="sm:col-span-2 lg:col-span-5 flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+            {itemImageUrl && (
+              <img
+                src={itemImageUrl}
+                alt="Item preview"
+                className="w-11 h-11 rounded-lg object-cover border border-slate-300 dark:border-slate-700 shrink-0"
+              />
+            )}
+            <div className="relative flex-1 min-w-[200px]">
+              <ImageIcon className="w-4 h-4 text-slate-400 absolute top-2 start-3" />
+              <input
+                type="text"
+                dir="ltr"
+                value={itemImageUrl}
+                onChange={(e) => {
+                  setItemImageUrl(e.target.value);
+                  setItemImgInfo('');
+                }}
+                placeholder={isEn ? 'Dish Image URL or upload compressed photo...' : 'رابط صورة الصنف أو ارفع صورة من الجهاز (تُضغط تلقائياً)...'}
+                className="w-full ps-9 pe-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
+              />
+            </div>
+            <label className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 cursor-pointer inline-flex items-center gap-1.5">
+              <Upload className="w-3.5 h-3.5" />
+              <span>{isEn ? 'Upload Dish Photo' : 'رفع صورة الصنف'}</span>
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file) return;
+                  try {
+                    const compressed = await compressImageFileToDataUrl(file, {
+                      maxDimension: 800,
+                      quality: 0.82,
+                    });
+                    setItemImageUrl(compressed.dataUrl);
+                    setItemImgInfo(`~${compressed.approxKb} KB`);
+                  } catch {
+                    setItemImgInfo(isEn ? 'Invalid image' : 'تعذر قراءة الصورة');
+                  }
+                }}
+              />
+            </label>
+            {itemImgInfo && (
+              <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                {itemImgInfo}
+              </span>
+            )}
+          </div>
         </form>
       )}
 
-      {/* Category Filter */}
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setSelectedCat('all')}
-          className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
-            selectedCat === 'all'
-              ? 'border-slate-900 bg-slate-900 text-white dark:border-amber-500 dark:bg-amber-500 dark:text-slate-950'
-              : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
-          }`}
-        >
-          {isEn ? 'All Categories' : 'كل الأقسام'} ({menuItems.length})
-        </button>
-        {categories.map((cat) => (
+      {/* Draggable Category Filter & Order Bar */}
+      <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2">
+        <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+          {isEn
+            ? 'Categories Order (Drag & Drop or arrows to reorder how customers browse categories):'
+            : 'ترتيب التصنيفات (اسحب وأفلت أو استخدم الأسهم لتغيير ترتيب ظهور الأقسام للعميل):'}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           <button
-            key={cat.id}
             type="button"
-            onClick={() => setSelectedCat(cat.id)}
+            onClick={() => setSelectedCat('all')}
             className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
-              selectedCat === cat.id
+              selectedCat === 'all'
                 ? 'border-slate-900 bg-slate-900 text-white dark:border-amber-500 dark:bg-amber-500 dark:text-slate-950'
                 : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
             }`}
           >
-            {isEn ? cat.nameEn : cat.nameAr}
+            {isEn ? 'All Categories' : 'كل الأقسام'} ({menuItems.length})
           </button>
-        ))}
+          {categories.map((cat, idx) => (
+            <div
+              key={cat.id}
+              draggable
+              onDragStart={() => setDragCatId(cat.id)}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={() => {
+                if (dragCatId) {
+                  handleMoveCategory(dragCatId, cat.id);
+                  setDragCatId(null);
+                }
+              }}
+              className={`inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-lg border transition-colors cursor-grab active:cursor-grabbing ${
+                selectedCat === cat.id
+                  ? 'border-slate-900 bg-slate-900 text-white dark:border-amber-500 dark:bg-amber-500 dark:text-slate-950'
+                  : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-950'
+              }`}
+            >
+              <GripVertical className="w-3.5 h-3.5 opacity-60 shrink-0" />
+              {cat.imageUrl && (
+                <img
+                  src={cat.imageUrl}
+                  alt={isEn ? cat.nameEn : cat.nameAr}
+                  className="w-5 h-5 rounded object-cover shrink-0 border border-black/10"
+                />
+              )}
+              <button
+                type="button"
+                onClick={() => setSelectedCat(cat.id)}
+                className="px-1 font-semibold"
+              >
+                {isEn ? cat.nameEn : cat.nameAr}
+              </button>
+              <button
+                type="button"
+                onClick={() => openEditCategoryModal(cat)}
+                className="p-0.5 opacity-75 hover:opacity-100 hover:text-amber-500"
+                title={isEn ? 'Edit Category & Image' : 'تعديل التصنيف والصورة'}
+              >
+                <Pencil className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                disabled={idx === 0}
+                onClick={() => handleMoveCategoryByStep(cat.id, -1)}
+                className="p-0.5 opacity-70 hover:opacity-100 disabled:opacity-25"
+                title={isEn ? 'Move Earlier' : 'تقديم'}
+              >
+                <ArrowUp className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                disabled={idx === categories.length - 1}
+                onClick={() => handleMoveCategoryByStep(cat.id, 1)}
+                className="p-0.5 opacity-70 hover:opacity-100 disabled:opacity-25"
+                title={isEn ? 'Move Later' : 'تأخير'}
+              >
+                <ArrowDown className="w-3 h-3" />
+              </button>
+            </div>
+          ))}
+        </div>
       </div>
 
-      {/* Items Table */}
+      {/* Items Table (Drag & Drop + Pause vs Hide separation) */}
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-start">
             <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
               <tr>
+                <th className="px-3 py-3 text-start font-medium">{isEn ? 'Order' : 'ترتيب'}</th>
                 <th className="px-4 py-3 text-start font-medium">{isEn ? 'Dish' : 'الصنف'}</th>
                 <th className="px-4 py-3 text-start font-medium">{isEn ? 'Station Routing' : 'توجيه القسم'}</th>
                 <th className="px-4 py-3 text-start font-medium">{isEn ? 'Price' : 'السعر'}</th>
-                <th className="px-4 py-3 text-start font-medium">{isEn ? 'Status' : 'التوفر'}</th>
+                <th className="px-4 py-3 text-start font-medium">{isEn ? 'Status' : 'التوفر والظهور'}</th>
                 <th className="px-4 py-3 text-end font-medium">{isEn ? 'Control' : 'تحكم'}</th>
               </tr>
             </thead>
@@ -611,9 +931,50 @@ export function MenuBuilderTab() {
                 const effectivelyAvailable = scopedBranch
                   ? item.isAvailable && !disabledInScopedBranch
                   : item.isAvailable;
+                const isHidden = Boolean(item.isHidden);
+                const catSiblings = menuItems.filter((m) => m.categoryId === item.categoryId);
+                const posInCat = catSiblings.findIndex((m) => m.id === item.id);
 
                 return (
-                <tr key={item.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                <tr
+                  key={item.id}
+                  draggable
+                  onDragStart={() => setDragItemId(item.id)}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={() => {
+                    if (dragItemId && dragItemId !== item.id) {
+                      const dragged = menuItems.find((m) => m.id === dragItemId);
+                      if (dragged && dragged.categoryId === item.categoryId) {
+                        handleReorderCategoryItems(item.categoryId, dragItemId, item.id);
+                      }
+                    }
+                    setDragItemId(null);
+                  }}
+                  className={`hover:bg-slate-50/70 dark:hover:bg-slate-800/40 ${isHidden ? 'opacity-65' : ''}`}
+                >
+                  <td className="px-3 py-3 whitespace-nowrap">
+                    <div className="inline-flex items-center gap-1 text-slate-400">
+                      <GripVertical className="w-4 h-4 cursor-grab" />
+                      <button
+                        type="button"
+                        disabled={posInCat <= 0}
+                        onClick={() => handleMoveItemByStep(item, -1)}
+                        className="p-0.5 hover:text-amber-500 disabled:opacity-25"
+                        title={isEn ? 'Move Up' : 'لأعلى'}
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={posInCat >= catSiblings.length - 1}
+                        onClick={() => handleMoveItemByStep(item, 1)}
+                        className="p-0.5 hover:text-amber-500 disabled:opacity-25"
+                        title={isEn ? 'Move Down' : 'لأسفل'}
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
                       <img
@@ -648,12 +1009,12 @@ export function MenuBuilderTab() {
                   <td className="px-4 py-3 font-mono font-semibold tabular-nums text-slate-900 dark:text-white">
                     {item.basePrice.toFixed(2)} {activeRestaurant.currency}
                   </td>
-                  <td className="px-4 py-3">
-                    <span
+                  <td className="px-4 py-3 space-y-0.5">
+                    <div
                       className={`font-semibold ${
                         effectivelyAvailable
                           ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-rose-600 dark:text-rose-400'
+                          : 'text-amber-600 dark:text-amber-400'
                       }`}
                     >
                       {scopedBranch
@@ -673,12 +1034,17 @@ export function MenuBuilderTab() {
                             ? 'Available'
                             : 'متاح'
                           : isEn
-                            ? 'Paused'
+                            ? 'Paused (Out of Stock)'
                             : 'متوقف مؤقتاً'}
-                    </span>
+                    </div>
+                    {isHidden && (
+                      <div className="text-[11px] font-bold text-rose-500">
+                        {isEn ? 'Hidden from Customers' : 'مخفي تماماً عن العملاء'}
+                      </div>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-end">
-                    <div className="inline-flex items-center gap-1.5">
+                    <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                       <button
                         type="button"
                         onClick={() => openEditModal(item)}
@@ -695,29 +1061,49 @@ export function MenuBuilderTab() {
                             : toggleItemAvailability(item.id)
                         }
                         disabled={Boolean(scopedBranch && !item.isAvailable)}
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-45 inline-flex items-center gap-1 whitespace-nowrap"
+                        className="px-2.5 py-1.5 rounded-lg border border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 disabled:opacity-45 inline-flex items-center gap-1 whitespace-nowrap"
                       >
                         {effectivelyAvailable ? (
-                          <EyeOff className="w-3.5 h-3.5" />
+                          <PauseCircle className="w-3.5 h-3.5" />
                         ) : (
-                          <Eye className="w-3.5 h-3.5" />
+                          <PlayCircle className="w-3.5 h-3.5" />
                         )}
                         <span>
                           {scopedBranch
                             ? disabledInScopedBranch
                               ? isEn
-                                ? 'Enable in Branch'
-                                : 'تفعيل في الفرع'
+                                ? 'Resume Branch'
+                                : 'تشغيل بالفرع'
                               : isEn
-                                ? 'Pause in Branch'
-                                : 'إيقاف في الفرع'
+                                ? 'Pause Branch'
+                                : 'إيقاف بالفرع'
                             : item.isAvailable
                               ? isEn
                                 ? 'Pause'
-                                : 'إيقاف'
+                                : 'إيقاف مؤقت'
                               : isEn
                                 ? 'Resume'
-                                : 'تفعيل'}
+                                : 'تشغيل'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleItemHidden(item.id)}
+                        className={`px-2.5 py-1.5 rounded-lg border inline-flex items-center gap-1 whitespace-nowrap ${
+                          isHidden
+                            ? 'border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10'
+                            : 'border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10'
+                        }`}
+                      >
+                        {isHidden ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                        <span>
+                          {isHidden
+                            ? isEn
+                              ? 'Unhide'
+                              : 'إظهار'
+                            : isEn
+                              ? 'Hide'
+                              : 'إخفاء'}
                         </span>
                       </button>
                     </div>
@@ -791,6 +1177,63 @@ export function MenuBuilderTab() {
                   placeholder="450"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
                 />
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="font-semibold text-slate-700 dark:text-slate-200">
+                  {isEn ? 'Dish Image (Upload Compressed or URL)' : 'صورة الصنف (رفع مضغوط أو رابط)'}
+                </label>
+                {editImgInfo && (
+                  <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                    {editImgInfo}
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {editImageUrl && (
+                  <img
+                    src={editImageUrl}
+                    alt={editNameAr || 'Dish'}
+                    className="w-12 h-12 rounded-lg object-cover border border-slate-300 dark:border-slate-700 shrink-0"
+                  />
+                )}
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={editImageUrl}
+                  onChange={(e) => {
+                    setEditImageUrl(e.target.value);
+                    setEditImgInfo('');
+                  }}
+                  placeholder="https://..."
+                  className="flex-1 min-w-[160px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                />
+                <label className="px-3 py-2 rounded-lg bg-amber-500 text-slate-950 font-bold cursor-pointer inline-flex items-center gap-1.5 hover:opacity-90">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Upload' : 'رفع صورة'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      try {
+                        const compressed = await compressImageFileToDataUrl(file, {
+                          maxDimension: 800,
+                          quality: 0.82,
+                        });
+                        setEditImageUrl(compressed.dataUrl);
+                        setEditImgInfo(`~${compressed.approxKb} KB`);
+                      } catch {
+                        setEditImgInfo(isEn ? 'Invalid image' : 'تعذر قراءة الصورة');
+                      }
+                    }}
+                  />
+                </label>
               </div>
             </div>
 
@@ -954,6 +1397,190 @@ export function MenuBuilderTab() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Edit Category Modal (Name, Station & Thumbnail Image) */}
+      {editingCat && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          onClick={() => setEditingCat(null)}
+        >
+          <form
+            onSubmit={handleSaveEditCategory}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4 text-xs shadow-2xl"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                {isEn ? 'Edit Category & Thumbnail' : 'تعديل التصنيف وصورة القسم'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingCat(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-slate-500 mb-1">
+                  {isEn ? 'Category Name (AR)' : 'اسم القسم بالعربية'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editCatNameAr}
+                  onChange={(e) => setEditCatNameAr(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-500 mb-1">
+                  {isEn ? 'Category Name (EN)' : 'اسم القسم بالإنجليزية'}
+                </label>
+                <input
+                  type="text"
+                  value={editCatNameEn}
+                  onChange={(e) => setEditCatNameEn(e.target.value)}
+                  dir="ltr"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-500 mb-1">
+                  {isEn ? 'Default Station' : 'قسم التحضير الافتراضي'}
+                </label>
+                <select
+                  value={editCatStationKey}
+                  onChange={(e) => setEditCatStationKey(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                >
+                  {stations.map((s) => (
+                    <option key={s.id} value={s.stationKey}>
+                      {isEn ? s.nameEn : s.nameAr}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-slate-700 dark:text-slate-200">
+                    {isEn ? 'Category Thumbnail' : 'الصورة المصغرة للقسم'}
+                  </span>
+                  {editCatImgInfo && (
+                    <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                      {editCatImgInfo}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {editCatImageUrl && (
+                    <img
+                      src={editCatImageUrl}
+                      alt={editCatNameAr}
+                      className="w-11 h-11 rounded-lg object-cover border border-slate-300 dark:border-slate-700 shrink-0"
+                    />
+                  )}
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={editCatImageUrl}
+                    onChange={(e) => {
+                      setEditCatImageUrl(e.target.value);
+                      setEditCatImgInfo('');
+                    }}
+                    placeholder="https://..."
+                    className="flex-1 min-w-[140px] px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                  />
+                  <label className="px-3 py-2 rounded-lg bg-amber-500 text-slate-950 font-bold cursor-pointer inline-flex items-center gap-1 hover:opacity-90">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{isEn ? 'Upload' : 'رفع'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        try {
+                          const compressed = await compressImageFileToDataUrl(file, {
+                            maxDimension: 512,
+                            quality: 0.8,
+                          });
+                          setEditCatImageUrl(compressed.dataUrl);
+                          setEditCatImgInfo(`~${compressed.approxKb} KB`);
+                        } catch {
+                          setEditCatImgInfo(isEn ? 'Invalid image' : 'تعذر قراءة الصورة');
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setEditingCat(null)}
+                className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700"
+              >
+                {isEn ? 'Cancel' : 'إلغاء'}
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-lg bg-emerald-600 text-white font-bold hover:bg-emerald-700"
+              >
+                {isEn ? 'Save Category' : 'حفظ التعديلات'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Full Customer Preview Modal (Draft Preview before Publishing) */}
+      {showPreviewModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex flex-col">
+          <div className="px-4 sm:px-6 py-3 bg-slate-900 border-b border-slate-800 text-white flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs font-bold">
+              <Eye className="w-4 h-4 text-amber-400" />
+              <span>
+                {isEn
+                  ? 'Live Customer View Preview (Draft)'
+                  : 'معاينة شكل المنيو كما سيظهر للعميل (شاملة المسودة الحالية)'}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              {hasUnpublishedMenuChanges && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    publishMenuChanges();
+                    setShowPreviewModal(false);
+                  }}
+                  className="px-4 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 flex items-center gap-1.5"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Publish Live Now' : 'اعتماد ونشر للعملاء الآن'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowPreviewModal(false)}
+                className="px-3 py-1.5 rounded-lg border border-slate-700 text-xs font-semibold hover:bg-slate-800 flex items-center gap-1"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>{isEn ? 'Close Preview' : 'إغلاق المعاينة'}</span>
+              </button>
+            </div>
+          </div>
+          <div className="flex-1 overflow-y-auto bg-white dark:bg-slate-950">
+            <PublicQrMenuView previewMode />
+          </div>
         </div>
       )}
     </div>

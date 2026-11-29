@@ -20,7 +20,10 @@ export type PaymentMethod = 'cash' | 'visa' | 'split';
 
 export type StaffRole =
   | 'owner'
+  | 'general_manager'
   | 'manager'
+  | 'branch_manager'
+  | 'accountant'
   | 'hall_manager'
   | 'cashier'
   | 'kitchen'
@@ -76,13 +79,23 @@ export interface PrepStation {
   nameAr: string;
   nameEn: string;
   color: string;
-  screenType: 'prep' | 'captain';
+  screenType: 'prep' | 'captain' | 'cashier';
   isActive: boolean;
   showPrices: boolean;
   thermalPrintMode: 'auto' | 'manual' | 'off';
   paperWidth: 58 | 80;
   overdueAlertMinutes: number;
   sortOrder: number;
+}
+
+export interface DailyHallAssignment {
+  id: string;
+  date: string; // YYYY-MM-DD
+  shiftSlot: string;
+  hallId: string;
+  captainId?: string;
+  captainName: string;
+  branchId?: string;
 }
 
 export interface Hall {
@@ -123,6 +136,7 @@ export interface StaffMember {
   username: string;
   email: string;
   phone: string;
+  birthDate?: string;
   role: StaffRole;
   jobTitleAr: string;
   jobTitleEn: string;
@@ -146,6 +160,7 @@ export interface Category {
   restaurantId: string;
   nameAr: string;
   nameEn: string;
+  imageUrl?: string;
   stationKey: string;
   sortOrder: number;
 }
@@ -175,6 +190,7 @@ export interface MenuItem {
   calories?: number;
   isSpicy: boolean;
   isAvailable: boolean;
+  isHidden?: boolean;
   disabledBranchIds?: string[];
   ordersCount: number;
   sizes: ItemSize[];
@@ -196,6 +212,7 @@ export interface OrderItem {
   unitPrice: number;
   lineTotal: number;
   notes?: string;
+  guestName?: string;
   stationKey: string;
   stationNameAr: string;
   stationNameEn: string;
@@ -247,11 +264,15 @@ export interface CustomerProfile {
   restaurantId: string;
   fullName: string;
   phone: string;
+  birthDate?: string;
   preferredOrderType: OrderType;
   branchId?: string;
   branchName?: string;
   address: string;
   totalOrders: number;
+  dineInCount?: number;
+  pickupCount?: number;
+  deliveryCount?: number;
   firstOrderDiscountUsed: boolean;
   favoriteItemIds: string[];
   lastOrderItems: CustomerOrderItemSnapshot[];
@@ -272,6 +293,9 @@ export interface MenuOffer {
   textColor: string;
   promoCode?: string;
   discountPercent?: number;
+  targetPhone?: string;
+  packagePricePerPerson?: number;
+  askPreferredDate?: boolean;
   isActive: boolean;
   sortOrder: number;
 }
@@ -290,6 +314,8 @@ export interface RestaurantPromoCode {
 export interface WorkShiftRecord {
   id: string;
   restaurantId: string;
+  branchId?: string;
+  branchName?: string;
   cashierName: string;
   slotName: string;
   openingFloat: number;
@@ -307,6 +333,7 @@ export interface WorkShiftRecord {
 export interface DrawerExpense {
   id: string;
   restaurantId: string;
+  branchId?: string;
   shiftId: string;
   cashierName: string;
   amount: number;
@@ -363,7 +390,13 @@ export interface ServiceCall {
   hallName: string;
   tableNumber: string;
   guestName: string;
-  callType: 'call_waiter' | 'request_bill_cash' | 'request_bill_card' | 'cutlery_water';
+  callType:
+    | 'call_waiter'
+    | 'clean_table'
+    | 'request_napkins'
+    | 'request_bill_cash'
+    | 'request_bill_card'
+    | 'cutlery_water';
   status: 'pending' | 'acknowledged' | 'resolved';
   createdAt: string;
 }
@@ -396,6 +429,9 @@ export interface Restaurant {
   id: string;
   ownerId: string;
   ownerEmail: string;
+  ownerBirthDate?: string;
+  birthdayNotifyDaysBefore?: number;
+  dailyHallAssignments?: DailyHallAssignment[];
   slug: string;
   facilityType: FacilityType;
   facilityPrefix: FacilityPrefix;
@@ -464,12 +500,14 @@ export interface LandingSectionConfig {
 }
 
 export interface PlatformLayoutConfig {
+  platformLogoUrl?: string;
   heroTitleAr: string;
   heroTitleEn: string;
   heroSubtitleAr: string;
   heroSubtitleEn: string;
   ctaPrimaryAr: string;
   ctaPrimaryEn: string;
+  ownerBirthdayNotifyDaysBefore?: number;
   navItems: NavButtonConfig[];
   dashboardTabs: DashboardTabConfig[];
   landingSections: LandingSectionConfig[];

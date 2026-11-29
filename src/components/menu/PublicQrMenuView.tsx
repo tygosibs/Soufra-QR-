@@ -21,6 +21,11 @@ import {
   Plus,
   CreditCard,
   UtensilsCrossed,
+  Users,
+  Sparkles,
+  Banknote,
+  Eye,
+  Calendar,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useApp } from '../../contexts/AppContext';
@@ -33,11 +38,24 @@ import { CartEntry, MenuThemeLayouts } from './MenuThemeLayouts';
 interface PublicQrMenuViewProps {
   initialTable?: string;
   initialHall?: string;
+  previewMode?: boolean;
+}
+
+function phonesMatch(a?: string, b?: string): boolean {
+  const da = (a || '').replace(/\D/g, '');
+  const db = (b || '').replace(/\D/g, '');
+  if (!da || !db) return false;
+  if (da === db) return true;
+  if (da.length >= 9 && db.length >= 9) {
+    return da.slice(-9) === db.slice(-9);
+  }
+  return false;
 }
 
 export function PublicQrMenuView({
   initialTable = 'T-01',
   initialHall = 'Main Dining',
+  previewMode = false,
 }: PublicQrMenuViewProps) {
   const {
     lang,
@@ -46,6 +64,8 @@ export function PublicQrMenuView({
     activeRestaurant,
     categories: tenantCategories,
     menuItems: tenantMenuItems,
+    publishedCategories,
+    publishedMenuItems,
     customers,
     menuOffers,
     restaurantPromos,
@@ -64,15 +84,18 @@ export function PublicQrMenuView({
     activeRestaurant.id === 'rest_saffron' ||
     activeRestaurant.id === 'rest_smash';
 
+  const sourceCategories = previewMode ? tenantCategories : publishedCategories;
+  const sourceMenuItems = previewMode ? tenantMenuItems : publishedMenuItems;
+
   const categories =
-    tenantCategories.length > 0
-      ? tenantCategories
+    sourceCategories.length > 0
+      ? sourceCategories
       : isDemoRestaurant
         ? INITIAL_CATEGORIES.filter((c) => c.restaurantId === 'rest_saffron')
         : [];
   const menuItems =
-    tenantMenuItems.length > 0
-      ? tenantMenuItems
+    sourceMenuItems.length > 0
+      ? sourceMenuItems
       : isDemoRestaurant
         ? INITIAL_MENU_ITEMS.filter((m) => m.restaurantId === 'rest_saffron')
         : [];
@@ -82,12 +105,15 @@ export function PublicQrMenuView({
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [cart, setCart] = useState<CartEntry[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
+  const [serviceModalOpen, setServiceModalOpen] = useState(false);
   const [modalItem, setModalItem] = useState<MenuItem | null>(null);
   const [modalImageFailed, setModalImageFailed] = useState(false);
   const [selectedSizeIdx, setSelectedSizeIdx] = useState<number>(0);
   const [selectedAddons, setSelectedAddons] = useState<number[]>([]);
   const [modalQty, setModalQty] = useState<number>(1);
   const [itemNotes, setItemNotes] = useState('');
+  const [modalPersonName, setModalPersonName] = useState('');
+  const [activePersonName, setActivePersonName] = useState('');
 
   // Guest session state persisted locally per restaurant
   const [guestProfile, setGuestProfile] = useState<CustomerProfile | null>(null);
@@ -95,10 +121,12 @@ export function PublicQrMenuView({
   const [guestModalTab, setGuestModalTab] = useState<'register' | 'login'>('register');
   const [guestFormName, setGuestFormName] = useState('');
   const [guestFormPhone, setGuestFormPhone] = useState('');
+  const [guestFormBirthDate, setGuestFormBirthDate] = useState('');
   const [guestFormOrderType, setGuestFormOrderType] = useState<OrderType>('dine_in');
   const [guestFormAddress, setGuestFormAddress] = useState('');
   const [guestAuthBusy, setGuestAuthBusy] = useState(false);
   const [guestAuthError, setGuestAuthError] = useState('');
+  const [preferredOfferDate, setPreferredOfferDate] = useState('');
 
   // Checkout state
   const [orderType, setOrderType] = useState<OrderType>('dine_in');
@@ -130,6 +158,7 @@ export function PublicQrMenuView({
           const resolved = matchedFromState || parsed;
           setGuestProfile(resolved);
           setCustomerName(resolved.fullName);
+          setActivePersonName((prev) => prev || resolved.fullName);
           setCustomerPhone(resolved.phone);
           setOrderType(resolved.preferredOrderType || 'dine_in');
           setDeliveryAddress(resolved.address || '');
@@ -172,6 +201,7 @@ export function PublicQrMenuView({
       menuItems.filter(
         (item) =>
           item.isAvailable &&
+          !item.isHidden &&
           !(activeBranch && item.disabledBranchIds?.includes(activeBranch.id)),
       ),
     [menuItems, activeBranch],
@@ -196,7 +226,18 @@ export function PublicQrMenuView({
     });
   }, [availableItems, favoritesOnly, guestProfile, searchQuery, selectedCategory]);
 
-  const activeOffers = useMemo(() => menuOffers.filter((o) => o.isActive), [menuOffers]);
+  const activeOffers = useMemo(
+    () =>
+      menuOffers.filter((o) => {
+        if (!o.isActive) return false;
+        if (o.targetPhone && o.targetPhone.trim().length > 0) {
+          if (previewMode) return true;
+          return Boolean(guestProfile && phonesMatch(o.targetPhone, guestProfile.phone));
+        }
+        return true;
+      }),
+    [menuOffers, previewMode, guestProfile],
+  );
   const topOffers = activeOffers.filter((o) => o.placement === 'top');
   const aboveGridOffers = activeOffers.filter((o) => o.placement === 'above_grid');
   const belowGridOffers = activeOffers.filter((o) => o.placement === 'below_grid');
@@ -281,8 +322,14 @@ export function PublicQrMenuView({
     );
   };
 
+  const resolveActivePerson = () => {
+    const clean = (activePersonName || customerName || guestProfile?.fullName || '').trim();
+    return clean || undefined;
+  };
+
   const quickAddToCart = (item: MenuItem) => {
-    const key = `${item.id}_default`;
+    const person = resolveActivePerson();
+    const key = `${item.id}_default_${person || 'shared'}`;
     setCart((prev) => {
       const found = prev.find((e) => e.key === key);
       if (found) {
@@ -296,18 +343,24 @@ export function PublicQrMenuView({
           addonNames: [],
           unitPrice: item.basePrice,
           quantity: 1,
+          guestName: person,
         },
       ];
     });
   };
 
   const decrementQuickCart = (itemId: string) => {
-    const key = `${itemId}_default`;
-    setCart((prev) =>
-      prev
-        .map((e) => (e.key === key ? { ...e, quantity: e.quantity - 1 } : e))
-        .filter((e) => e.quantity > 0),
-    );
+    const person = resolveActivePerson();
+    const preferredKey = `${itemId}_default_${person || 'shared'}`;
+    setCart((prev) => {
+      const target =
+        prev.find((e) => e.key === preferredKey) ||
+        [...prev].reverse().find((e) => e.item.id === itemId);
+      if (!target) return prev;
+      return prev
+        .map((e) => (e.key === target.key ? { ...e, quantity: e.quantity - 1 } : e))
+        .filter((e) => e.quantity > 0);
+    });
   };
 
   const updateCartEntryQty = (key: string, delta: number) => {
@@ -318,6 +371,12 @@ export function PublicQrMenuView({
     );
   };
 
+  const updateCartEntryGuestName = (key: string, guestName: string) => {
+    setCart((prev) =>
+      prev.map((e) => (e.key === key ? { ...e, guestName: guestName || undefined } : e)),
+    );
+  };
+
   const openCustomizeModal = (item: MenuItem) => {
     setModalItem(item);
     setModalImageFailed(false);
@@ -325,6 +384,7 @@ export function PublicQrMenuView({
     setSelectedAddons([]);
     setModalQty(1);
     setItemNotes('');
+    setModalPersonName(activePersonName || customerName || guestProfile?.fullName || '');
   };
 
   const modalComputedUnitPrice = useMemo(() => {
@@ -341,7 +401,11 @@ export function PublicQrMenuView({
     const unitPrice = modalComputedUnitPrice;
     const sizeName = size ? (isEn ? size.nameEn : size.nameAr) : undefined;
     const addonNames = addons.map((a) => (isEn ? a.nameEn : a.nameAr));
-    const key = `${modalItem.id}_${sizeName || 'std'}_${addonNames.join(',')}_${itemNotes}`;
+    const person = modalPersonName.trim() || resolveActivePerson();
+    if (modalPersonName.trim()) {
+      setActivePersonName(modalPersonName.trim());
+    }
+    const key = `${modalItem.id}_${sizeName || 'std'}_${addonNames.join(',')}_${itemNotes}_${person || 'shared'}`;
 
     setCart((prev) => {
       const existing = prev.find((e) => e.key === key);
@@ -360,6 +424,7 @@ export function PublicQrMenuView({
           unitPrice,
           quantity: modalQty,
           notes: itemNotes,
+          guestName: person,
         },
       ];
     });
@@ -445,12 +510,14 @@ export function PublicQrMenuView({
         phone: guestFormPhone.trim(),
         preferredOrderType: guestFormOrderType,
         address: guestFormAddress.trim(),
+        birthDate: guestFormBirthDate || undefined,
         branchId: activeBranch?.id,
         branchName: activeBranch ? (isEn ? activeBranch.nameEn : activeBranch.nameAr) : undefined,
       });
       if (profile) {
         setGuestProfile(profile);
         setCustomerName(profile.fullName);
+        setActivePersonName((prev) => prev || profile.fullName);
         setCustomerPhone(profile.phone);
         setOrderType(profile.preferredOrderType);
         setDeliveryAddress(profile.address || '');
@@ -501,6 +568,7 @@ export function PublicQrMenuView({
       }
       setGuestProfile(found);
       setCustomerName(found.fullName);
+      setActivePersonName((prev) => prev || found.fullName);
       setCustomerPhone(found.phone);
       setOrderType(found.preferredOrderType);
       setDeliveryAddress(found.address || '');
@@ -557,6 +625,7 @@ export function PublicQrMenuView({
           addonNames: c.addonNames,
           unitPrice: c.unitPrice,
           notes: c.notes,
+          guestName: c.guestName,
         })),
       });
 
@@ -598,33 +667,87 @@ export function PublicQrMenuView({
     }
   };
 
-  const triggerServiceCall = (type: 'call_waiter' | 'request_bill_cash' | 'request_bill_card') => {
+  const triggerServiceCall = (
+    type:
+      | 'call_waiter'
+      | 'clean_table'
+      | 'request_napkins'
+      | 'request_bill_cash'
+      | 'request_bill_card',
+  ) => {
     createServiceCall({
       restaurantId: activeRestaurant.id,
       hallName: initialHall,
       tableNumber,
-      guestName: customerName || guestProfile?.fullName || (isEn ? 'Guest' : 'ضيف'),
+      guestName: customerName || activePersonName || guestProfile?.fullName || (isEn ? 'Guest' : 'ضيف'),
       callType: type,
     });
-    setServiceToast(
-      type === 'call_waiter'
-        ? isEn
-          ? `Waiter notified for Table ${tableNumber}`
-          : `تم استدعاء الكابتن لطاولة ${tableNumber}`
-        : type === 'request_bill_cash'
-          ? isEn
-            ? `Cash bill requested for Table ${tableNumber}`
-            : `تم طلب الشيك (كاش) لطاولة ${tableNumber}`
-          : isEn
-            ? `Card machine & bill requested for Table ${tableNumber}`
-            : `تم طلب الشيك + ماكينة الفيزا لطاولة ${tableNumber}`,
-    );
+    const labels: Record<typeof type, { ar: string; en: string }> = {
+      call_waiter: {
+        ar: `تم استدعاء الكابتن لطاولة ${tableNumber}`,
+        en: `Waiter notified for Table ${tableNumber}`,
+      },
+      clean_table: {
+        ar: `تم إرسال طلب تنظيف الطاولة ${tableNumber}`,
+        en: `Table cleaning requested for Table ${tableNumber}`,
+      },
+      request_napkins: {
+        ar: `تم طلب مناديل لطاولة ${tableNumber}`,
+        en: `Napkins requested for Table ${tableNumber}`,
+      },
+      request_bill_cash: {
+        ar: `تم طلب الشيك (كاش) لطاولة ${tableNumber}`,
+        en: `Cash check requested for Table ${tableNumber}`,
+      },
+      request_bill_card: {
+        ar: `تم طلب الشيك + ماكينة الفيزا لطاولة ${tableNumber}`,
+        en: `Card check & POS requested for Table ${tableNumber}`,
+      },
+    };
+    setServiceToast(isEn ? labels[type].en : labels[type].ar);
+    setServiceModalOpen(false);
     setTimeout(() => setServiceToast(''), 3500);
   };
+
+  const cartPeopleList = useMemo(() => {
+    const seen = new Set<string>();
+    for (const c of cart) {
+      if (c.guestName?.trim()) seen.add(c.guestName.trim());
+    }
+    return Array.from(seen);
+  }, [cart]);
+
+  const perPersonBreakdown = useMemo(() => {
+    const groups = new Map<string, { label: string; items: CartEntry[]; subtotal: number }>();
+    for (const entry of cart) {
+      const label = entry.guestName?.trim() || (isEn ? 'Table / Shared' : 'مشترك / الطاولة');
+      const cur = groups.get(label) || { label, items: [], subtotal: 0 };
+      cur.items.push(entry);
+      cur.subtotal += entry.unitPrice * entry.quantity;
+      groups.set(label, cur);
+    }
+    const extraRatio = cartSubtotal > 0 ? (finalCartTotal - cartSubtotal) / cartSubtotal : 0;
+    return Array.from(groups.values()).map((g) => ({
+      ...g,
+      totalDue: Math.max(0, g.subtotal + g.subtotal * extraRatio),
+    }));
+  }, [cart, cartSubtotal, finalCartTotal, isEn]);
 
   const renderOfferCard = (offer: typeof activeOffers[number]) => {
     const title = isEn ? offer.titleEn : offer.titleAr;
     const sub = isEn ? offer.subtitleEn : offer.subtitleAr;
+    const waPhone =
+      activeRestaurant.whatsappConfig.sharePhone || activeRestaurant.whatsappNumber || '';
+    const dateConfirmUrl =
+      offer.askPreferredDate && waPhone
+        ? buildWhatsAppShareUrl(
+            waPhone,
+            isEn
+              ? `Hi ${activeRestaurant.nameEn}! I'd like to book the birthday package "${title}"${preferredOfferDate ? ` on ${preferredOfferDate}` : ''}. Name: ${guestProfile?.fullName || customerName || ''}`
+              : `مرحباً ${activeRestaurant.nameAr}! أرغب في حجز عرض "${title}"${preferredOfferDate ? ` بتاريخ ${preferredOfferDate}` : ''}. الاسم: ${guestProfile?.fullName || customerName || ''}`,
+          )
+        : '';
+
     return (
       <motion.div
         key={offer.id}
@@ -653,25 +776,62 @@ export function PublicQrMenuView({
             </div>
           </div>
         ) : (
-          <div className="space-y-0.5">
-            <div className="text-xs font-bold">{title}</div>
+          <div className="space-y-0.5 flex-1 min-w-[200px]">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold">{title}</span>
+              {offer.packagePricePerPerson && offer.packagePricePerPerson > 0 && (
+                <span className="px-2 py-0.5 rounded bg-black/20 text-[10px] font-mono font-bold">
+                  {offer.packagePricePerPerson} {activeRestaurant.currency} / {isEn ? 'person' : 'فرد'}
+                </span>
+              )}
+              {previewMode && offer.targetPhone && (
+                <span className="px-2 py-0.5 rounded bg-black/20 text-[10px] font-mono">
+                  {isEn ? `Targeted: ${offer.targetPhone}` : `مخصص لـ: ${offer.targetPhone}`}
+                </span>
+              )}
+            </div>
             {sub && <div className="text-[11px] opacity-90">{sub}</div>}
           </div>
         )}
 
-        {offer.promoCode && (
-          <button
-            type="button"
-            onClick={() => {
-              applyPromoCodeString(offer.promoCode || '');
-              setCartOpen(true);
-            }}
-            className="px-3 py-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-[11px] font-mono font-bold inline-flex items-center gap-1.5 shrink-0"
-          >
-            <Tag className="w-3.5 h-3.5" />
-            <span>{offer.promoCode}</span>
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {offer.askPreferredDate && (
+            <div className="flex items-center gap-1.5 bg-white/15 rounded-lg px-2 py-1">
+              <Calendar className="w-3.5 h-3.5 opacity-90" />
+              <input
+                type="date"
+                value={preferredOfferDate}
+                onChange={(e) => setPreferredOfferDate(e.target.value)}
+                aria-label={isEn ? 'Preferred date' : 'تاريخ الاحتفال المفضل'}
+                className="bg-transparent text-[11px] font-mono outline-none"
+              />
+              {dateConfirmUrl && (
+                <a
+                  href={dateConfirmUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-2 py-1 rounded bg-white text-slate-900 text-[10px] font-bold hover:opacity-90"
+                >
+                  {isEn ? 'Confirm Date' : 'تأكيد الموعد'}
+                </a>
+              )}
+            </div>
+          )}
+
+          {offer.promoCode && (
+            <button
+              type="button"
+              onClick={() => {
+                applyPromoCodeString(offer.promoCode || '');
+                setCartOpen(true);
+              }}
+              className="px-3 py-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-[11px] font-mono font-bold inline-flex items-center gap-1.5 shrink-0"
+            >
+              <Tag className="w-3.5 h-3.5" />
+              <span>{offer.promoCode}</span>
+            </button>
+          )}
+        </div>
       </motion.div>
     );
   };
@@ -785,126 +945,127 @@ export function PublicQrMenuView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleCopyMenuLink}
-              title={isEn ? 'Copy shareable menu link' : 'نسخ رابط المنيو للمشاركة'}
-              className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-300/40 hover:opacity-80 flex items-center gap-1.5"
-            >
-              {copiedMenuLink ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copiedMenuLink ? (isEn ? 'Link Copied' : 'تم النسخ') : isEn ? 'Menu Link' : 'نسخ الرابط'}</span>
-            </button>
+            {previewMode && (
+              <>
+                <span className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[11px] font-bold inline-flex items-center gap-1.5">
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Owner Preview' : 'معاينة العميل'}</span>
+                </span>
 
-            {activeRestaurant.branches && activeRestaurant.branches.length > 1 && (
-              <select
-                value={activeBranch?.id || ''}
-                onChange={(e) => {
-                  const nextId = e.target.value;
-                  setActiveBranchId(nextId);
-                  const nextBr = activeRestaurant.branches?.find((b) => b.id === nextId);
-                  if (
-                    typeof window !== 'undefined' &&
-                    nextBr?.menuSlug &&
-                    /^\/m\/[^/?#]+/i.test(window.location.pathname)
-                  ) {
-                    const search = window.location.search || '';
-                    window.history.replaceState(
-                      {},
-                      '',
-                      `/m/${encodeURIComponent(nextBr.menuSlug)}${search}`,
+                <button
+                  type="button"
+                  onClick={handleCopyMenuLink}
+                  title={isEn ? 'Copy shareable menu link' : 'نسخ رابط المنيو للمشاركة'}
+                  className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-300/40 hover:opacity-80 flex items-center gap-1.5"
+                >
+                  {copiedMenuLink ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedMenuLink ? (isEn ? 'Link Copied' : 'تم النسخ') : isEn ? 'Menu Link' : 'نسخ الرابط'}</span>
+                </button>
+
+                {activeRestaurant.branches && activeRestaurant.branches.length > 1 && (
+                  <select
+                    value={activeBranch?.id || ''}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setActiveBranchId(nextId);
+                      const nextBr = activeRestaurant.branches?.find((b) => b.id === nextId);
+                      if (
+                        typeof window !== 'undefined' &&
+                        nextBr?.menuSlug &&
+                        /^\/m\/[^/?#]+/i.test(window.location.pathname)
+                      ) {
+                        const search = window.location.search || '';
+                        window.history.replaceState(
+                          {},
+                          '',
+                          `/m/${encodeURIComponent(nextBr.menuSlug)}${search}`,
+                        );
+                      }
+                    }}
+                    aria-label="Branch selector"
+                    className="px-2.5 py-2 text-xs rounded-lg border border-slate-300/40 bg-black/5 dark:bg-white/10 font-medium"
+                  >
+                    {activeRestaurant.branches
+                      .filter((b) => b.isActive)
+                      .map((b) => (
+                        <option key={b.id} value={b.id} className="text-slate-900">
+                          {isEn ? b.nameEn : b.nameAr}
+                        </option>
+                      ))}
+                  </select>
+                )}
+
+                <select
+                  value={activeRestaurant.activeTheme}
+                  onChange={(e) => {
+                    const nextId = e.target.value as BuiltinThemeId;
+                    const found = MENU_THEMES.find((t) => t.id === nextId);
+                    updateThemeSettings(
+                      nextId,
+                      found?.recommendedColor || activeRestaurant.primaryColor,
+                      found?.isDark ? 'dark' : 'light',
+                      activeRestaurant.menuColumns,
                     );
-                  }
-                }}
-                aria-label="Branch selector"
-                className="px-2.5 py-2 text-xs rounded-lg border border-slate-300/40 bg-black/5 dark:bg-white/10 font-medium"
-              >
-                {activeRestaurant.branches
-                  .filter((b) => b.isActive)
-                  .map((b) => (
-                    <option key={b.id} value={b.id} className="text-slate-900">
-                      {isEn ? b.nameEn : b.nameAr}
+                  }}
+                  aria-label="Theme preview switcher"
+                  className="px-3 py-2 text-xs rounded-lg border border-slate-300/40 bg-black/5 dark:bg-white/10 font-medium"
+                >
+                  {availableThemes.map((t) => (
+                    <option key={t.id} value={t.id} className="text-slate-900">
+                      #{t.number} · {isEn ? t.nameEn : t.nameAr}
                     </option>
                   ))}
-              </select>
-            )}
+                </select>
 
-            <select
-              value={activeRestaurant.activeTheme}
-              onChange={(e) => {
-                const nextId = e.target.value as BuiltinThemeId;
-                const found = MENU_THEMES.find((t) => t.id === nextId);
-                updateThemeSettings(
-                  nextId,
-                  found?.recommendedColor || activeRestaurant.primaryColor,
-                  found?.isDark ? 'dark' : 'light',
-                  activeRestaurant.menuColumns,
-                );
-              }}
-              aria-label="Theme preview switcher"
-              className="px-3 py-2 text-xs rounded-lg border border-slate-300/40 bg-black/5 dark:bg-white/10 font-medium"
-            >
-              {availableThemes.map((t) => (
-                <option key={t.id} value={t.id} className="text-slate-900">
-                  #{t.number} · {isEn ? t.nameEn : t.nameAr}
-                </option>
-              ))}
-            </select>
-
-            <button
-              type="button"
-              onClick={() =>
-                updateThemeSettings(
-                  activeRestaurant.activeTheme,
-                  accentColor,
-                  isDarkView ? 'light' : 'dark',
-                  activeRestaurant.menuColumns,
-                )
-              }
-              title={isEn ? 'Toggle Light / Dark Menu Mode' : 'تبديل الوضع الفاتح / الداكن للمنيو'}
-              className="p-2 rounded-lg border border-slate-300/40 hover:opacity-80"
-            >
-              {isDarkView ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
-
-            <div className="hidden sm:flex items-center rounded-lg border border-slate-300/40 overflow-hidden text-[11px] font-mono">
-              {([1, 2, 3] as const).map((cols) => (
                 <button
-                  key={cols}
                   type="button"
                   onClick={() =>
                     updateThemeSettings(
                       activeRestaurant.activeTheme,
                       accentColor,
-                      activeRestaurant.colorMode,
-                      cols,
+                      isDarkView ? 'light' : 'dark',
+                      activeRestaurant.menuColumns,
                     )
                   }
-                  className={`px-2 py-1.5 font-bold ${
-                    activeRestaurant.menuColumns === cols ? 'text-white' : 'opacity-70 hover:opacity-100'
-                  }`}
-                  style={activeRestaurant.menuColumns === cols ? { backgroundColor: accentColor } : undefined}
+                  title={isEn ? 'Toggle Light / Dark Menu Mode' : 'تبديل الوضع الفاتح / الداكن للمنيو'}
+                  className="p-2 rounded-lg border border-slate-300/40 hover:opacity-80"
                 >
-                  {cols}
+                  {isDarkView ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
                 </button>
-              ))}
-            </div>
 
+                <div className="hidden sm:flex items-center rounded-lg border border-slate-300/40 overflow-hidden text-[11px] font-mono">
+                  {([1, 2, 3] as const).map((cols) => (
+                    <button
+                      key={cols}
+                      type="button"
+                      onClick={() =>
+                        updateThemeSettings(
+                          activeRestaurant.activeTheme,
+                          accentColor,
+                          activeRestaurant.colorMode,
+                          cols,
+                        )
+                      }
+                      className={`px-2 py-1.5 font-bold ${
+                        activeRestaurant.menuColumns === cols ? 'text-white' : 'opacity-70 hover:opacity-100'
+                      }`}
+                      style={activeRestaurant.menuColumns === cols ? { backgroundColor: accentColor } : undefined}
+                    >
+                      {cols}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {/* Unified Customer Table Service Button -> Opens Popup Modal */}
             <button
               type="button"
-              onClick={() => triggerServiceCall('call_waiter')}
-              className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-300/40 hover:opacity-80 flex items-center gap-1.5"
+              onClick={() => setServiceModalOpen(true)}
+              className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300/40 hover:opacity-80 flex items-center gap-1.5"
             >
               <Bell className="w-3.5 h-3.5" />
-              <span>{isEn ? 'Call Waiter' : 'نداء الكابتن'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => triggerServiceCall('request_bill_card')}
-              className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-300/40 hover:opacity-80 hidden md:flex items-center gap-1.5"
-            >
-              <CreditCard className="w-3.5 h-3.5" />
-              <span>{isEn ? 'Request Bill' : 'طلب الشيك'}</span>
+              <span>{isEn ? 'Table Service' : 'خدمة الطاولة'}</span>
             </button>
 
             <button
@@ -921,90 +1082,154 @@ export function PublicQrMenuView({
           </div>
         </div>
 
-        {/* Customer Session Bar: Guest Sign-In / Favorites / 1-Click Reorder Last Order */}
-        <div className="p-3.5 rounded-2xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 flex flex-wrap items-center justify-between gap-3 text-xs">
-          {guestProfile ? (
-            <>
-              <div className="flex flex-wrap items-center gap-3">
-                <div>
-                  <span className="font-bold">
-                    {isEn ? `Welcome, ${guestProfile.fullName}` : `أهلاً، ${guestProfile.fullName}`}
-                  </span>
-                  <span className="mx-2 opacity-40">·</span>
-                  <span className="font-mono opacity-80" dir="ltr">
-                    {guestProfile.phone}
-                  </span>
-                  <span className="mx-2 opacity-40">·</span>
-                  <span className="opacity-80 tabular-nums">
-                    {guestProfile.totalOrders} {isEn ? 'orders' : 'طلبات'}
-                  </span>
+        {/* Customer Session Bar: Guest Sign-In / Favorites / Reorder / Channel & Multi-Person Selector */}
+        <div className="p-3.5 rounded-2xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 space-y-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {guestProfile ? (
+              <>
+                <div className="flex flex-wrap items-center gap-3">
+                  <div>
+                    <span className="font-bold">
+                      {isEn ? `Welcome, ${guestProfile.fullName}` : `أهلاً، ${guestProfile.fullName}`}
+                    </span>
+                    <span className="mx-2 opacity-40">·</span>
+                    <span className="font-mono opacity-80" dir="ltr">
+                      {guestProfile.phone}
+                    </span>
+                    <span className="mx-2 opacity-40">·</span>
+                    <span className="opacity-80 tabular-nums">
+                      {guestProfile.totalOrders} {isEn ? 'orders' : 'طلبات'}
+                    </span>
+                  </div>
                 </div>
-              </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setFavoritesOnly((prev) => !prev)}
-                  className={`px-3 py-1.5 rounded-lg border font-semibold inline-flex items-center gap-1.5 transition-colors ${
-                    favoritesOnly
-                      ? 'bg-rose-500 border-rose-500 text-white'
-                      : 'border-slate-300/40 hover:opacity-80'
-                  }`}
-                >
-                  <Heart className={`w-3.5 h-3.5 ${favoritesOnly ? 'fill-white' : 'text-rose-500'}`} />
-                  <span className="tabular-nums">
-                    {isEn ? 'Favorites' : 'المفضلة'} ({guestProfile.favoriteItemIds.length})
-                  </span>
-                </button>
-
-                {guestProfile.lastOrderItems.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={handleReorderLastOrder}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700 inline-flex items-center gap-1.5"
+                    onClick={() => setFavoritesOnly((prev) => !prev)}
+                    className={`px-3 py-1.5 rounded-lg border font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                      favoritesOnly
+                        ? 'bg-rose-500 border-rose-500 text-white'
+                        : 'border-slate-300/40 hover:opacity-80'
+                    }`}
                   >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>
-                      {isEn
-                        ? `Reorder Last Order (${guestProfile.lastOrderItems.length})`
-                        : `تحب تطلب نفس الطلب اللي فات؟ (${guestProfile.lastOrderItems.length})`}
+                    <Heart className={`w-3.5 h-3.5 ${favoritesOnly ? 'fill-white' : 'text-rose-500'}`} />
+                    <span className="tabular-nums">
+                      {isEn ? 'Favorites' : 'المفضلة'} ({guestProfile.favoriteItemIds.length})
                     </span>
                   </button>
-                )}
 
+                  {guestProfile.lastOrderItems.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleReorderLastOrder}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700 inline-flex items-center gap-1.5"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>
+                        {isEn
+                          ? `Reorder Last Order (${guestProfile.lastOrderItems.length})`
+                          : `تحب تطلب نفس الطلب اللي فات؟ (${guestProfile.lastOrderItems.length})`}
+                      </span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleGuestSignOut}
+                    className="p-1.5 rounded-lg border border-slate-300/40 opacity-75 hover:opacity-100"
+                    title={isEn ? 'Sign out guest' : 'تسجيل خروج العميل'}
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex items-center gap-2 opacity-90">
+                  <UserPlus className="w-4 h-4 shrink-0" style={{ color: accentColor }} />
+                  <span>
+                    {isEn
+                      ? 'Register your name & phone to unlock your first-order promo, save favorite dishes, and reorder in 1 click.'
+                      : 'سجّل اسمك ورقمك للحصول على كود خصم الطلب الأول WELCOME10 وحفظ مفضلاتك وطلبك السابق بنقرة واحدة.'}
+                  </span>
+                </div>
                 <button
                   type="button"
-                  onClick={handleGuestSignOut}
-                  className="p-1.5 rounded-lg border border-slate-300/40 opacity-75 hover:opacity-100"
-                  title={isEn ? 'Sign out guest' : 'تسجيل خروج العميل'}
+                  onClick={() => {
+                    setGuestModalTab('register');
+                    setGuestModalOpen(true);
+                  }}
+                  className="px-3.5 py-2 rounded-lg text-white font-semibold shrink-0 hover:opacity-90"
+                  style={{ backgroundColor: accentColor }}
                 >
-                  <LogOut className="w-3.5 h-3.5" />
+                  {isEn ? 'Guest Sign In / Register' : 'دخول / تسجيل العميل'}
                 </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="flex items-center gap-2 opacity-90">
-                <UserPlus className="w-4 h-4 shrink-0" style={{ color: accentColor }} />
-                <span>
-                  {isEn
-                    ? 'Register your name & phone to unlock your first-order promo, save favorite dishes, and reorder in 1 click.'
-                    : 'سجّل اسمك ورقمك للحصول على كود خصم الطلب الأول WELCOME10 وحفظ مفضلاتك وطلبك السابق بنقرة واحدة.'}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setGuestModalTab('register');
-                  setGuestModalOpen(true);
-                }}
-                className="px-3.5 py-2 rounded-lg text-white font-semibold shrink-0 hover:opacity-90"
-                style={{ backgroundColor: accentColor }}
-              >
-                {isEn ? 'Guest Sign In / Register' : 'دخول / تسجيل العميل'}
-              </button>
-            </>
-          )}
+              </>
+            )}
+          </div>
+
+          {/* Multi-Person Ordering Bar + Order Channel Quick Switch */}
+          <div className="pt-2.5 border-t border-black/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 font-semibold opacity-85">
+                <Users className="w-3.5 h-3.5" style={{ color: accentColor }} />
+                <span>{isEn ? 'Ordering as:' : 'الطلب باسم:'}</span>
+              </span>
+              <input
+                type="text"
+                value={activePersonName}
+                onChange={(e) => setActivePersonName(e.target.value)}
+                placeholder={isEn ? 'Person name (e.g. Ahmed)' : 'اسم الشخص على الطاولة (مثال: أحمد)'}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-300/50 dark:border-white/15 bg-white/80 dark:bg-slate-900/70 text-slate-900 dark:text-white text-xs w-44"
+              />
+              {cartPeopleList.map((person) => (
+                <button
+                  key={person}
+                  type="button"
+                  onClick={() => setActivePersonName(person)}
+                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors ${
+                    activePersonName.trim() === person
+                      ? 'text-white border-transparent'
+                      : 'border-slate-300/40 opacity-80 hover:opacity-100'
+                  }`}
+                  style={
+                    activePersonName.trim() === person
+                      ? { backgroundColor: accentColor }
+                      : undefined
+                  }
+                >
+                  {person}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-1 rounded-lg border border-slate-300/40 p-0.5">
+              {(['dine_in', 'pickup', 'delivery'] as const).map((ot) => (
+                <button
+                  key={ot}
+                  type="button"
+                  onClick={() => setOrderType(ot)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                    orderType === ot ? 'text-white' : 'opacity-75 hover:opacity-100'
+                  }`}
+                  style={orderType === ot ? { backgroundColor: accentColor } : undefined}
+                >
+                  {ot === 'dine_in'
+                    ? isEn
+                      ? 'Dine In'
+                      : 'صالة'
+                    : ot === 'pickup'
+                      ? isEn
+                        ? 'Pickup'
+                        : 'استلام'
+                      : isEn
+                        ? 'Delivery'
+                        : 'دليفري'}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
         {/* Above Grid Animated Offers */}
@@ -1236,13 +1461,22 @@ export function PublicQrMenuView({
                   </div>
                 )}
 
-                <input
-                  type="text"
-                  value={itemNotes}
-                  onChange={(e) => setItemNotes(e.target.value)}
-                  placeholder={isEn ? 'Kitchen note (optional)...' : 'ملاحظة للمطبخ (اختياري)...'}
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
-                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={modalPersonName}
+                    onChange={(e) => setModalPersonName(e.target.value)}
+                    placeholder={isEn ? 'Person on table (optional)' : 'اسم الشخص على الطاولة (اختياري)'}
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                  />
+                  <input
+                    type="text"
+                    value={itemNotes}
+                    onChange={(e) => setItemNotes(e.target.value)}
+                    placeholder={isEn ? 'Kitchen note (optional)...' : 'ملاحظة للمطبخ (اختياري)...'}
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                  />
+                </div>
 
                 {/* Quantity Stepper + Confirm CTA */}
                 <div className="flex items-center gap-3 pt-1">
@@ -1367,6 +1601,17 @@ export function PublicQrMenuView({
                   />
                 </div>
                 <div>
+                  <label className="block text-slate-500 mb-1">
+                    {isEn ? 'Birth Date (optional — for birthday gifts)' : 'تاريخ الميلاد (اختياري — لمفاجآت عيد ميلادك)'}
+                  </label>
+                  <input
+                    type="date"
+                    value={guestFormBirthDate}
+                    onChange={(e) => setGuestFormBirthDate(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
+                  />
+                </div>
+                <div>
                   <label className="block text-slate-500 mb-1">{isEn ? 'Preferred Order Type' : 'نوع الطلب المفضل'}</label>
                   <div className="grid grid-cols-3 gap-2">
                     {(['dine_in', 'pickup', 'delivery'] as const).map((ot) => (
@@ -1471,48 +1716,96 @@ export function PublicQrMenuView({
                   {cart.map((entry) => (
                     <div
                       key={entry.key}
-                      className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800 text-xs"
+                      className="flex flex-col gap-1.5 pb-2.5 border-b border-slate-100 dark:border-slate-800 text-xs"
                     >
-                      <div className="min-w-0 flex-1">
-                        <div className="font-semibold truncate">
-                          {isEn ? entry.item.nameEn : entry.item.nameAr}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="font-semibold truncate">
+                            {isEn ? entry.item.nameEn : entry.item.nameAr}
+                          </div>
+                          {(entry.sizeName || entry.addonNames.length > 0) && (
+                            <div className="text-[11px] text-slate-500 truncate">
+                              {[entry.sizeName, ...entry.addonNames].filter(Boolean).join(' · ')}
+                            </div>
+                          )}
+                          {entry.notes && (
+                            <div className="text-[11px] text-amber-600 dark:text-amber-400">
+                              * {entry.notes}
+                            </div>
+                          )}
                         </div>
-                        {(entry.sizeName || entry.addonNames.length > 0) && (
-                          <div className="text-[11px] text-slate-500 truncate">
-                            {[entry.sizeName, ...entry.addonNames].filter(Boolean).join(' · ')}
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <div className="flex items-center rounded border border-slate-200 dark:border-slate-700">
+                            <button
+                              type="button"
+                              onClick={() => updateCartEntryQty(entry.key, -1)}
+                              className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <span className="px-2 font-mono font-bold tabular-nums">{entry.quantity}</span>
+                            <button
+                              type="button"
+                              onClick={() => updateCartEntryQty(entry.key, 1)}
+                              className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
                           </div>
-                        )}
-                        {entry.notes && (
-                          <div className="text-[11px] text-amber-600 dark:text-amber-400">
-                            * {entry.notes}
-                          </div>
-                        )}
+                          <span className="font-mono font-semibold tabular-nums w-16 text-end">
+                            {(entry.unitPrice * entry.quantity).toFixed(2)}
+                          </span>
+                        </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
-                        <div className="flex items-center rounded border border-slate-200 dark:border-slate-700">
-                          <button
-                            type="button"
-                            onClick={() => updateCartEntryQty(entry.key, -1)}
-                            className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800"
-                          >
-                            <Minus className="w-3 h-3" />
-                          </button>
-                          <span className="px-2 font-mono font-bold tabular-nums">{entry.quantity}</span>
-                          <button
-                            type="button"
-                            onClick={() => updateCartEntryQty(entry.key, 1)}
-                            className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800"
-                          >
-                            <Plus className="w-3 h-3" />
-                          </button>
-                        </div>
-                        <span className="font-mono font-semibold tabular-nums w-16 text-end">
-                          {(entry.unitPrice * entry.quantity).toFixed(2)}
-                        </span>
+                      <div className="flex items-center gap-1.5">
+                        <Users className="w-3 h-3 text-slate-400 shrink-0" />
+                        <input
+                          type="text"
+                          value={entry.guestName || ''}
+                          onChange={(e) => updateCartEntryGuestName(entry.key, e.target.value)}
+                          placeholder={isEn ? 'Assign person name (e.g. Sara)' : 'باسم الشخص (مثال: سارة)'}
+                          className="flex-1 px-2 py-1 text-[11px] rounded border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950"
+                        />
                       </div>
                     </div>
                   ))}
+
+                  {/* Per-Person Split Check Breakdown */}
+                  {perPersonBreakdown.length > 0 && (cartPeopleList.length > 0 || perPersonBreakdown.length > 1) && (
+                    <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200">
+                        <Users className="w-3.5 h-3.5 text-amber-500" />
+                        <span>
+                          {isEn ? 'Per-Person Check Breakdown' : 'تفصيل الشيك حسب كل شخص'}
+                        </span>
+                      </div>
+                      <div className="space-y-1.5">
+                        {perPersonBreakdown.map((grp) => (
+                          <div
+                            key={grp.label}
+                            className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-[11px] space-y-1"
+                          >
+                            <div className="flex items-center justify-between font-bold">
+                              <span>{grp.label}</span>
+                              <span className="font-mono text-emerald-600 dark:text-emerald-400 tabular-nums">
+                                {grp.totalDue.toFixed(2)} {activeRestaurant.currency}
+                              </span>
+                            </div>
+                            <div className="text-slate-500 leading-snug">
+                              {grp.items
+                                .map(
+                                  (it) =>
+                                    `${it.quantity}× ${isEn ? it.item.nameEn : it.item.nameAr}`,
+                                )
+                                .join(' · ')}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1673,6 +1966,84 @@ export function PublicQrMenuView({
                 </button>
               </form>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Table Service Popup Modal */}
+      {serviceModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          onClick={() => setServiceModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Bell className="w-4 h-4 text-amber-500" />
+                <h3 className="text-base font-bold">
+                  {isEn ? `Table Service (${tableNumber})` : `خدمة الطاولة (${tableNumber})`}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setServiceModalOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => triggerServiceCall('call_waiter')}
+                className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-amber-500 hover:bg-amber-500/10 flex items-center gap-3 font-semibold text-start transition-colors"
+              >
+                <Bell className="w-4 h-4 text-amber-500 shrink-0" />
+                <span>{isEn ? 'Call Waiter / Captain' : 'استدعاء كابتن الصالة'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => triggerServiceCall('clean_table')}
+                className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-sky-500 hover:bg-sky-500/10 flex items-center gap-3 font-semibold text-start transition-colors"
+              >
+                <Sparkles className="w-4 h-4 text-sky-500 shrink-0" />
+                <span>{isEn ? 'Clean Table' : 'تنظيف الطاولة'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => triggerServiceCall('request_napkins')}
+                className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 hover:bg-emerald-500/10 flex items-center gap-3 font-semibold text-start transition-colors"
+              >
+                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                <span>{isEn ? 'Request Napkins' : 'طلب مناديل'}</span>
+              </button>
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => triggerServiceCall('request_bill_cash')}
+                  className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 hover:bg-emerald-500/10 flex items-center justify-center gap-1.5 font-semibold transition-colors"
+                >
+                  <Banknote className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <span>{isEn ? 'Check (Cash)' : 'طلب الشيك (كاش)'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => triggerServiceCall('request_bill_card')}
+                  className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-indigo-500 hover:bg-indigo-500/10 flex items-center justify-center gap-1.5 font-semibold transition-colors"
+                >
+                  <CreditCard className="w-4 h-4 text-indigo-500 shrink-0" />
+                  <span>{isEn ? 'Check (Card)' : 'طلب الشيك (فيزا)'}</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

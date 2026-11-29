@@ -15,8 +15,10 @@ import {
   AlertTriangle,
   Link2,
   Pencil,
+  Upload,
 } from 'lucide-react';
 import { createDefaultWorkShifts, normalizeMenuSlug, useApp } from '../../contexts/AppContext';
+import { compressImageFileToDataUrl } from '../../lib/imageCompression';
 import { WorkShiftConfig } from '../../types/soufra';
 
 export function EstablishmentSettingsTab() {
@@ -45,6 +47,7 @@ export function EstablishmentSettingsTab() {
   const [isOpen, setIsOpen] = useState(activeRestaurant.isOpen);
   const [savedNotice, setSavedNotice] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [logoUploadInfo, setLogoUploadInfo] = useState('');
 
   // Branch & Shifts state
   const branches = activeRestaurant.branches || [];
@@ -342,18 +345,58 @@ export function EstablishmentSettingsTab() {
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-              {isEn ? 'Logo Image URL' : 'رابط شعار (لوجو) المنشأة'}
+              {isEn ? 'Logo Image (Upload Compressed or URL)' : 'شعار (لوجو) المنشأة (رفع مضغوط أو رابط)'}
             </label>
-            <div className="relative">
-              <ImageIcon className="w-4 h-4 text-slate-400 absolute top-2.5 start-3" />
-              <input
-                type="text"
-                value={logoUrl}
-                onChange={(e) => setLogoUrl(e.target.value)}
-                dir="ltr"
-                className="w-full ps-9 pe-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
-              />
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[180px]">
+                <ImageIcon className="w-4 h-4 text-slate-400 absolute top-2.5 start-3" />
+                <input
+                  type="text"
+                  value={logoUrl}
+                  onChange={(e) => {
+                    setLogoUrl(e.target.value);
+                    setLogoUploadInfo('');
+                  }}
+                  dir="ltr"
+                  className="w-full ps-9 pe-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+                />
+              </div>
+              <label className="px-3.5 py-2.5 text-xs font-semibold rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap">
+                <Upload className="w-3.5 h-3.5" />
+                <span>{isEn ? 'Upload Logo' : 'رفع من الجهاز'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    try {
+                      const compressed = await compressImageFileToDataUrl(file, {
+                        maxDimension: 512,
+                        quality: 0.82,
+                      });
+                      setLogoUrl(compressed.dataUrl);
+                      setLogoUploadInfo(
+                        isEn
+                          ? `Compressed automatically (${compressed.width}×${compressed.height}, ~${compressed.approxKb} KB)`
+                          : `تم ضغط الشعار تلقائياً (${compressed.width}×${compressed.height}، ~${compressed.approxKb} ك.ب)`,
+                      );
+                    } catch {
+                      setLogoUploadInfo(
+                        isEn ? 'Could not process image file.' : 'تعذر قراءة ملف الصورة.',
+                      );
+                    }
+                  }}
+                />
+              </label>
             </div>
+            {logoUploadInfo && (
+              <div className="mt-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                {logoUploadInfo}
+              </div>
+            )}
           </div>
         </div>
 

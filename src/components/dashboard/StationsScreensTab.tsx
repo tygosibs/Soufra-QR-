@@ -19,7 +19,7 @@ export function StationsScreensTab() {
   );
   const [nameAr, setNameAr] = useState('');
   const [nameEn, setNameEn] = useState('');
-  const [screenType, setScreenType] = useState<'prep' | 'captain'>('prep');
+  const [screenType, setScreenType] = useState<'prep' | 'captain' | 'cashier'>('prep');
   const [paperWidth, setPaperWidth] = useState<58 | 80>(80);
 
   const selectedStation =
@@ -38,10 +38,10 @@ export function StationsScreensTab() {
       stationKey: uniqueKey,
       nameAr: nameAr.trim() || nameEn.trim(),
       nameEn: nameEn.trim() || nameAr.trim(),
-      color: '#D97706',
+      color: screenType === 'cashier' ? '#10B981' : screenType === 'captain' ? '#3B82F6' : '#D97706',
       screenType,
       isActive: true,
-      showPrices: false,
+      showPrices: screenType === 'cashier',
       thermalPrintMode: 'auto',
       paperWidth,
       overdueAlertMinutes: 15,
@@ -57,13 +57,13 @@ export function StationsScreensTab() {
       <div className="pb-4 border-b border-slate-200 dark:border-slate-800">
         <h2 className="text-xl font-bold text-slate-900 dark:text-white">
           {isEn
-            ? 'Dynamic Kitchen & Captain Screens'
-            : 'إدارة شاشات التحضير والأقسام'}
+            ? 'Dynamic Kitchen, Captain & Cashier Screens'
+            : 'إدارة شاشات التحضير والكابتن والكاشير'}
         </h2>
         <p className="text-sm text-slate-500 dark:text-slate-400">
           {isEn
-            ? 'Add new preparation screens anytime and choose exactly which dishes route to each screen.'
-            : 'أضف شاشات أقسام جديدة في أي وقت وحدد الأصناف التي تظهر على كل شاشة فور وصول الطلب.'}
+            ? 'Add preparation, bar, hall captain, or cashier screens and route dishes cleanly. Prices are strictly hidden on Kitchen/Bar and Captain screens.'
+            : 'أضف شاشات المطبخ أو البار أو الكابتن أو الكاشير ووجّه الأصناف إليها. الأسعار مخفية تلقائياً في شاشات التحضير والكابتن وتظهر فقط في شاشات الكاشير.'}
         </p>
       </div>
 
@@ -80,7 +80,7 @@ export function StationsScreensTab() {
             type="text"
             value={nameAr}
             onChange={(e) => setNameAr(e.target.value)}
-            placeholder="مثال: ركن السوشي / الشاورما"
+            placeholder="مثال: ركن السوشي / البار"
             className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
           />
         </div>
@@ -102,11 +102,12 @@ export function StationsScreensTab() {
           </label>
           <select
             value={screenType}
-            onChange={(e) => setScreenType(e.target.value as 'prep' | 'captain')}
+            onChange={(e) => setScreenType(e.target.value as 'prep' | 'captain' | 'cashier')}
             className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
           >
-            <option value="prep">{isEn ? 'Kitchen Prep Screen' : 'شاشة تحضير مطبخ'}</option>
-            <option value="captain">{isEn ? 'Captain / Pass Screen' : 'شاشة كابتن / تسليم'}</option>
+            <option value="prep">{isEn ? 'Kitchen / Bar Prep (No Prices)' : 'شاشة تحضير مطبخ / بار (بدون أسعار)'}</option>
+            <option value="captain">{isEn ? 'Hall Captain / Pass (No Prices)' : 'شاشة كابتن صالة (بدون أسعار)'}</option>
+            <option value="cashier">{isEn ? 'Cashier POS (Prices Enabled)' : 'شاشة كاشير (تظهر الأسعار)'}</option>
           </select>
         </div>
         <div>
@@ -137,6 +138,7 @@ export function StationsScreensTab() {
           {stations.map((st) => {
             const active = selectedStation?.id === st.id;
             const assignedCount = menuItems.filter((m) => m.stationKey === st.stationKey).length;
+            const isCashierScreen = st.screenType === 'cashier';
             return (
               <div
                 key={st.id}
@@ -155,8 +157,19 @@ export function StationsScreensTab() {
                         {isEn ? st.nameEn : st.nameAr}
                       </div>
                       <div className="text-[11px] text-slate-500 font-mono">
-                        {st.stationKey} · {st.paperWidth}mm · {assignedCount}{' '}
-                        {isEn ? 'dishes' : 'أصناف'}
+                        {st.stationKey} ·{' '}
+                        {st.screenType === 'cashier'
+                          ? isEn
+                            ? 'Cashier'
+                            : 'كاشير'
+                          : st.screenType === 'captain'
+                            ? isEn
+                              ? 'Captain'
+                              : 'كابتن'
+                            : isEn
+                              ? 'Prep'
+                              : 'تحضير'}{' '}
+                        · {st.paperWidth}mm · {assignedCount} {isEn ? 'dishes' : 'أصناف'}
                       </div>
                     </div>
                   </div>
@@ -175,35 +188,58 @@ export function StationsScreensTab() {
                   )}
                 </div>
 
-                <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={st.showPrices}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={(e) =>
-                        updatePrepStation(st.id, { showPrices: e.target.checked })
-                      }
-                    />
-                    <span className="text-slate-600 dark:text-slate-300">
-                      {isEn ? 'Show Prices' : 'إظهار الأسعار'}
+                <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  {isCashierScreen ? (
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(st.showPrices)}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) =>
+                          updatePrepStation(st.id, { showPrices: e.target.checked })
+                        }
+                      />
+                      <span className="text-slate-600 dark:text-slate-300">
+                        {isEn ? 'Show Prices' : 'إظهار الأسعار'}
+                      </span>
+                    </label>
+                  ) : (
+                    <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                      {isEn ? 'Prices Hidden (Strict)' : 'الأسعار مخفية تماماً'}
                     </span>
-                  </label>
+                  )}
 
-                  <select
-                    value={st.thermalPrintMode}
-                    onClick={(e) => e.stopPropagation()}
-                    onChange={(e) =>
-                      updatePrepStation(st.id, {
-                        thermalPrintMode: e.target.value as typeof st.thermalPrintMode,
-                      })
-                    }
-                    className="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-[11px]"
-                  >
-                    <option value="auto">{isEn ? 'Auto Print' : 'طباعة تلقائية'}</option>
-                    <option value="manual">{isEn ? 'Manual Print' : 'طباعة يدوية'}</option>
-                    <option value="off">{isEn ? 'No Print' : 'بدون طباعة'}</option>
-                  </select>
+                  <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                    <select
+                      value={st.screenType}
+                      onChange={(e) => {
+                        const nextType = e.target.value as 'prep' | 'captain' | 'cashier';
+                        updatePrepStation(st.id, {
+                          screenType: nextType,
+                          showPrices: nextType === 'cashier' ? st.showPrices : false,
+                        });
+                      }}
+                      className="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-[11px]"
+                    >
+                      <option value="prep">{isEn ? 'Prep' : 'تحضير'}</option>
+                      <option value="captain">{isEn ? 'Captain' : 'كابتن'}</option>
+                      <option value="cashier">{isEn ? 'Cashier' : 'كاشير'}</option>
+                    </select>
+
+                    <select
+                      value={st.thermalPrintMode}
+                      onChange={(e) =>
+                        updatePrepStation(st.id, {
+                          thermalPrintMode: e.target.value as typeof st.thermalPrintMode,
+                        })
+                      }
+                      className="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-[11px]"
+                    >
+                      <option value="auto">{isEn ? 'Auto Print' : 'طباعة تلقائية'}</option>
+                      <option value="manual">{isEn ? 'Manual Print' : 'طباعة يدوية'}</option>
+                      <option value="off">{isEn ? 'No Print' : 'بدون طباعة'}</option>
+                    </select>
+                  </div>
                 </div>
               </div>
             );

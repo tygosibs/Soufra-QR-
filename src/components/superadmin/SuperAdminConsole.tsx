@@ -21,14 +21,35 @@ import {
   Trash2,
   Unlock,
   X,
+  Cake,
+  ExternalLink,
+  Upload,
+  Image as ImageIcon,
+  ArrowUpRight,
 } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { MENU_THEMES } from '../../data/themes';
+import { compressImageFileToDataUrl } from '../../lib/imageCompression';
 import { SUPER_ADMIN_EMAIL } from '../../lib/supabaseClient';
+import { buildWhatsAppShareUrl } from '../../lib/thermalPrinter';
 import { BuiltinThemeId, FacilityType } from '../../types/soufra';
+
+function daysUntilNextOwnerBday(birthDate?: string): number | null {
+  if (!birthDate) return null;
+  const parts = birthDate.split('-').map((x) => parseInt(x, 10));
+  if (parts.length < 3 || Number.isNaN(parts[1]) || Number.isNaN(parts[2])) return null;
+  const now = new Date();
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let next = new Date(now.getFullYear(), parts[1] - 1, parts[2]);
+  if (next.getTime() < todayMidnight.getTime()) {
+    next = new Date(now.getFullYear() + 1, parts[1] - 1, parts[2]);
+  }
+  return Math.round((next.getTime() - todayMidnight.getTime()) / 86400000);
+}
 
 interface SuperAdminConsoleProps {
   onOpenAuth: () => void;
+  onEnterRestaurant?: (restaurantId: string) => void;
 }
 
 type SuperAdminTab = 'layout_cms' | 'restaurants' | 'governance';
@@ -41,7 +62,7 @@ function moveArrayItem<T>(arr: T[], from: number, to: number): T[] {
   return copy;
 }
 
-export function SuperAdminConsole({ onOpenAuth }: SuperAdminConsoleProps) {
+export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminConsoleProps) {
   const {
     lang,
     authEmail,
@@ -68,6 +89,7 @@ export function SuperAdminConsole({ onOpenAuth }: SuperAdminConsoleProps) {
   const [sqlText, setSqlText] = useState<string>('');
   const [copiedSql, setCopiedSql] = useState(false);
   const [showSqlModal, setShowSqlModal] = useState(false);
+  const [platformLogoNotice, setPlatformLogoNotice] = useState('');
 
   // Drag & Drop indexes
   const [dragNavIdx, setDragNavIdx] = useState<number | null>(null);
@@ -267,6 +289,94 @@ export function SuperAdminConsole({ onOpenAuth }: SuperAdminConsoleProps) {
       {/* TAB 1: SUPER ADMIN DRAG-AND-DROP PLATFORM STUDIO */}
       {activeTab === 'layout_cms' && (
         <div className="space-y-6">
+          {/* Platform System Logo Studio */}
+          <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <img
+                  src={platformConfig.platformLogoUrl || '/assets/aistudio/soufra_QR_logo_3920b39d.png'}
+                  alt="Soufra QR System Logo"
+                  className="w-14 h-14 rounded-2xl object-cover border border-amber-500/40 shrink-0"
+                />
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <ImageIcon className="w-4 h-4 text-amber-500" />
+                    <span>{isEn ? 'Platform System Logo' : 'لوجو المنظومة ككل (شعار سفرة QR)'}</span>
+                  </h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {isEn
+                      ? 'Automatically compressed and synced across the top navbar and landing hero.'
+                      : 'يتم ضغط الصورة تلقائياً ومزامنتها في الهيدر العلوي وصفحة الهبوط لجميع الزوار.'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="px-3.5 py-2 text-xs font-semibold rounded-xl bg-amber-500 text-slate-950 hover:opacity-90 cursor-pointer inline-flex items-center gap-1.5">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Upload Compressed Logo' : 'رفع شعار مضغوط'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      try {
+                        const compressed = await compressImageFileToDataUrl(file, {
+                          maxDimension: 512,
+                          quality: 0.84,
+                        });
+                        updatePlatformConfig({ platformLogoUrl: compressed.dataUrl });
+                        setPlatformLogoNotice(
+                          isEn
+                            ? `Updated platform logo (${compressed.width}×${compressed.height}, ~${compressed.approxKb} KB)`
+                            : `تم تحديث لوجو المنظومة وضغطه (${compressed.width}×${compressed.height}، ~${compressed.approxKb} ك.ب)`,
+                        );
+                      } catch {
+                        setPlatformLogoNotice(
+                          isEn ? 'Could not process image file.' : 'تعذر قراءة ملف الصورة.',
+                        );
+                      }
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    updatePlatformConfig({
+                      platformLogoUrl: '/assets/aistudio/soufra_QR_logo_3920b39d.png',
+                    });
+                    setPlatformLogoNotice('');
+                  }}
+                  className="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  {isEn ? 'Default Logo' : 'استعادة الشعار الافتراضي'}
+                </button>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="block text-slate-500 mb-1">
+                  {isEn ? 'Platform Logo URL' : 'أو أدخل رابط لوجو المنظومة مباشرة'}
+                </label>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={platformConfig.platformLogoUrl || ''}
+                  onChange={(e) => updatePlatformConfig({ platformLogoUrl: e.target.value })}
+                  placeholder="/assets/aistudio/soufra_QR_logo_3920b39d.png"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono text-slate-900 dark:text-white"
+                />
+              </div>
+              {platformLogoNotice && (
+                <div className="flex items-end text-xs font-semibold text-emerald-600 dark:text-emerald-400 pb-2">
+                  {platformLogoNotice}
+                </div>
+              )}
+            </div>
+          </div>
+
           {/* Hero Headlines & CTA CMS */}
           <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -782,6 +892,101 @@ export function SuperAdminConsole({ onOpenAuth }: SuperAdminConsoleProps) {
             </div>
           </form>
 
+          <div className="p-4 rounded-xl border border-amber-500/40 bg-amber-500/5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Cake className="w-5 h-5 text-amber-500 shrink-0" />
+                <div>
+                  <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+                    {isEn ? 'Restaurant Owners Upcoming Birthdays' : 'تنبيهات أعياد ميلاد ملاك المطاعم المشتركين'}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {isEn
+                      ? 'Send quick WhatsApp birthday wishes to partner restaurant owners.'
+                      : 'تنبيه تلقائي قبل عيد ميلاد صاحب كل مطعم لإرسال تهنئة فورية عبر واتساب.'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 text-xs">
+                <label className="text-slate-600 dark:text-slate-300 font-semibold">
+                  {isEn ? 'Notify before (days):' : 'التنبيه قبل (أيام):'}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={30}
+                  value={platformConfig.ownerBirthdayNotifyDaysBefore ?? 2}
+                  onChange={(e) =>
+                    updatePlatformConfig({
+                      ownerBirthdayNotifyDaysBefore: Math.max(
+                        0,
+                        Math.min(30, Number(e.target.value) || 0),
+                      ),
+                    })
+                  }
+                  className="w-16 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-center font-mono font-bold"
+                />
+              </div>
+            </div>
+
+            {(() => {
+              const leadDays = platformConfig.ownerBirthdayNotifyDaysBefore ?? 2;
+              const matches = restaurants
+                .map((r) => ({ r, days: daysUntilNextOwnerBday(r.ownerBirthDate) }))
+                .filter((x): x is { r: typeof x.r; days: number } => x.days !== null && x.days <= leadDays)
+                .sort((a, b) => a.days - b.days);
+              if (matches.length === 0) {
+                return (
+                  <div className="text-xs text-slate-500">
+                    {isEn
+                      ? `No owner birthdays within the next ${leadDays} days.`
+                      : `لا توجد أعياد ميلاد لملاك المطاعم خلال الـ ${leadDays} أيام القادمة.`}
+                  </div>
+                );
+              }
+              return (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {matches.map(({ r, days }) => (
+                    <div
+                      key={r.id}
+                      className="p-3 rounded-xl border border-amber-500/30 bg-white dark:bg-slate-900 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                          {isEn ? r.nameEn : r.nameAr}
+                        </div>
+                        <div className="text-[11px] text-slate-500 truncate">{r.ownerEmail}</div>
+                        <div className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                          {days === 0
+                            ? isEn
+                              ? 'Today! 🎉'
+                              : 'اليوم! 🎉'
+                            : isEn
+                              ? `In ${days} days (${r.ownerBirthDate})`
+                              : `بعد ${days} يوم (${r.ownerBirthDate})`}
+                        </div>
+                      </div>
+                      <a
+                        href={buildWhatsAppShareUrl(
+                          r.whatsappNumber,
+                          isEn
+                            ? `🎂 Happy Birthday! Warm wishes from the Soufra QR team to the owner of *${r.nameEn}*!`
+                            : `🎂 كل عام وحضرتك بخير! خالص التهاني من فريق منصة سفرة QR لمالك منشأة *${r.nameAr}*!`,
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700 inline-flex items-center gap-1 shrink-0"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>{isEn ? 'Wish' : 'تهنئة'}</span>
+                      </a>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+          </div>
+
           <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs text-slate-600 dark:text-slate-300">
               {demoZeroed
@@ -876,27 +1081,39 @@ export function SuperAdminConsole({ onOpenAuth }: SuperAdminConsoleProps) {
                             {rest.isSuspended ? (isEn ? 'Suspended' : 'موقوف') : isEn ? 'Active' : 'نشط'}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-end space-x-2 space-x-reverse">
-                          <button
-                            type="button"
-                            onClick={() => setActiveRestaurantId(rest.id)}
-                            className={`px-3 py-1.5 rounded-lg font-medium ${
-                              isSelected
-                                ? 'bg-amber-500 text-slate-950 font-semibold'
-                                : 'border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                            }`}
-                          >
-                            {isSelected ? (isEn ? 'Active' : 'نشط') : isEn ? 'Inspect' : 'معاينة'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateRestaurant(rest.id, { isSuspended: !rest.isSuspended })
-                            }
-                            className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-                          >
-                            {rest.isSuspended ? (isEn ? 'Activate' : 'تفعيل') : isEn ? 'Suspend' : 'إيقاف'}
-                          </button>
+                        <td className="px-4 py-3 text-end">
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                            {onEnterRestaurant && (
+                              <button
+                                type="button"
+                                onClick={() => onEnterRestaurant(rest.id)}
+                                className="px-3 py-1.5 rounded-lg bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 font-semibold hover:opacity-90 inline-flex items-center gap-1"
+                              >
+                                <ArrowUpRight className="w-3.5 h-3.5" />
+                                <span>{isEn ? 'Manage' : 'دخول لإدارة المطعم'}</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setActiveRestaurantId(rest.id)}
+                              className={`px-3 py-1.5 rounded-lg font-medium ${
+                                isSelected
+                                  ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/40 font-semibold'
+                                  : 'border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                              }`}
+                            >
+                              {isSelected ? (isEn ? 'Selected' : 'محدد') : isEn ? 'Inspect' : 'معاينة'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateRestaurant(rest.id, { isSuspended: !rest.isSuspended })
+                              }
+                              className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                            >
+                              {rest.isSuspended ? (isEn ? 'Activate' : 'تفعيل') : isEn ? 'Suspend' : 'إيقاف'}
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );

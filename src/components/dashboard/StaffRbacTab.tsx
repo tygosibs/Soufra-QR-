@@ -1,59 +1,185 @@
-import { useState } from 'react';
-import { UserPlus, Shield, Monitor, QrCode, Copy, Check, KeyRound, ExternalLink, MapPin } from 'lucide-react';
-import { useApp } from '../../contexts/AppContext';
+import { useEffect, useState } from 'react';
 import {
+  UserPlus,
+  Shield,
+  Monitor,
+  QrCode,
+  Copy,
+  Check,
+  KeyRound,
+  ExternalLink,
+  MapPin,
+  Lock,
+  Cake,
+  Save,
+  Link as LinkIcon,
+} from 'lucide-react';
+import { canActorManageStaff, useApp } from '../../contexts/AppContext';
+import {
+  ACCOUNTANT_PERMISSIONS,
+  BRANCH_MANAGER_PERMISSIONS,
   CAPTAIN_PERMISSIONS,
   CASHIER_PERMISSIONS,
   FULL_PERMISSIONS,
+  GENERAL_MANAGER_PERMISSIONS,
+  HALL_MANAGER_PERMISSIONS,
   STATION_STAFF_PERMISSIONS,
 } from '../../data/seedStore';
 import { buildStaffInviteWhatsAppText, buildWhatsAppShareUrl } from '../../lib/thermalPrinter';
-import { StaffMember, StaffPermissionKey, StaffRole } from '../../types/soufra';
+import {
+  EffectivePermissions,
+  StaffMember,
+  StaffPermissionKey,
+  StaffRole,
+} from '../../types/soufra';
 import { QrCodeStyledPreview } from '../QrCodeStyledPreview';
 
-const KEY_PERMISSIONS: Array<{ key: StaffPermissionKey; labelAr: string; labelEn: string }> = [
-  { key: 'canViewOrders', labelAr: 'عرض الطلبات', labelEn: 'View Orders' },
-  { key: 'canAddEditTableOrders', labelAr: 'إضافة وتعديل طلبات الطاولات', labelEn: 'Edit Table Orders' },
-  { key: 'canUpdatePrepProgress', labelAr: 'تحديث حالة التحضير', labelEn: 'Update KDS Prep' },
-  { key: 'canSettleChecks', labelAr: 'إغلاق وتحصيل الشيكات', labelEn: 'Settle Checks' },
-  { key: 'canApplyInstantDiscount', labelAr: 'منح خصم فوري', labelEn: 'Instant Discount' },
-  { key: 'canPauseItems', labelAr: 'إيقاف الأصناف', labelEn: 'Pause Items' },
-  { key: 'canEditMenu', labelAr: 'تعديل المنيو', labelEn: 'Edit Menu' },
-  { key: 'canManageStations', labelAr: 'إضافة وإدارة الشاشات', labelEn: 'Manage Screens' },
-  { key: 'canViewShiftReports', labelAr: 'تقارير الورديات', labelEn: 'Shift Reports' },
-  { key: 'canManageStaff', labelAr: 'إدارة الموظفين', labelEn: 'Manage Staff' },
+const PERMISSION_GROUPS: Array<{
+  titleAr: string;
+  titleEn: string;
+  items: Array<{ key: StaffPermissionKey; labelAr: string; labelEn: string }>;
+}> = [
+  {
+    titleAr: 'الطلبات والفواتير',
+    titleEn: 'Orders & Billing',
+    items: [
+      { key: 'canViewOrders', labelAr: 'عرض الطلبات', labelEn: 'View Orders' },
+      { key: 'canAddEditTableOrders', labelAr: 'إضافة وتعديل طلبات الطاولات', labelEn: 'Add/Edit Table Orders' },
+      { key: 'canEditOpenOrders', labelAr: 'تعديل الطلبات المفتوحة', labelEn: 'Edit Open Orders' },
+      { key: 'canApplyInstantDiscount', labelAr: 'منح خصم فوري', labelEn: 'Instant Discount' },
+      { key: 'canCancelOpenOrders', labelAr: 'إلغاء الطلبات المفتوحة', labelEn: 'Cancel Open Orders' },
+      { key: 'canSettleChecks', labelAr: 'إغلاق وتحصيل الشيكات', labelEn: 'Settle Checks' },
+      { key: 'canEditClosedChecks', labelAr: 'تعديل الشيكات المغلقة', labelEn: 'Edit Closed Checks' },
+    ],
+  },
+  {
+    titleAr: 'المطبخ وخدمة الصالة',
+    titleEn: 'Kitchen & Floor Service',
+    items: [
+      { key: 'canUpdatePrepProgress', labelAr: 'تحديث حالة التحضير بالمطبخ', labelEn: 'Update KDS Prep State' },
+      { key: 'canManageServiceCalls', labelAr: 'تلبية نداءات الطاولات', labelEn: 'Manage Service Calls' },
+      { key: 'canManageHalls', labelAr: 'إدارة الصالات والطاولات', labelEn: 'Manage Halls & Tables' },
+      { key: 'canManageHallAssignments', labelAr: 'توزيع الكباتن على الصالات', labelEn: 'Assign Hall Captains' },
+    ],
+  },
+  {
+    titleAr: 'المنيو والشاشات',
+    titleEn: 'Menu & Screens',
+    items: [
+      { key: 'canPauseItems', labelAr: 'إيقاف/تشغيل الأصناف', labelEn: 'Pause/Resume Items' },
+      { key: 'canEditMenu', labelAr: 'تعديل المنيو والأقسام', labelEn: 'Edit Menu & Categories' },
+      { key: 'canManageStations', labelAr: 'إضافة وإدارة شاشات التحضير', labelEn: 'Manage Screens & Stations' },
+    ],
+  },
+  {
+    titleAr: 'الورديات وصندوق النقدية',
+    titleEn: 'Shifts & Cash Drawer',
+    items: [
+      { key: 'canManageShifts', labelAr: 'فتح وإغلاق الورديات', labelEn: 'Open/Close Shifts' },
+      { key: 'canAddDrawerExpenses', labelAr: 'تسجيل مصروفات الدرج', labelEn: 'Add Drawer Expenses' },
+      { key: 'canEditDrawerFloat', labelAr: 'تعديل رصيد بداية الدرج', labelEn: 'Edit Opening Float' },
+      { key: 'canViewShiftReports', labelAr: 'عرض تقارير الورديات والمبيعات', labelEn: 'View Shift Reports' },
+    ],
+  },
+  {
+    titleAr: 'الإدارة والعملاء والتشغيل',
+    titleEn: 'Customers, Staff & Operations',
+    items: [
+      { key: 'canManageCustomers', labelAr: 'إدارة العملاء والعروض', labelEn: 'Manage Customers & Offers' },
+      { key: 'canManageStaff', labelAr: 'إدارة الموظفين والصلاحيات', labelEn: 'Manage Staff & RBAC' },
+      { key: 'canConfigureOperations', labelAr: 'إعدادات التشغيل والواتساب', labelEn: 'Operations & WhatsApp' },
+    ],
+  },
 ];
+
+const ALL_PERMISSION_KEYS: StaffPermissionKey[] = PERMISSION_GROUPS.flatMap((g) =>
+  g.items.map((i) => i.key),
+);
 
 export function StaffRbacTab() {
   const {
     lang,
+    isSuperAdmin,
+    activeStaffUser,
     activeRestaurant,
     staff,
     stations,
     addStaffMember,
-    toggleStaffPermission,
-    toggleStaffScreen,
-    updateStaffBranch,
+    saveStaffAccessConfig,
     toggleStaffSuspension,
   } = useApp();
   const isEn = lang === 'en';
   const branches = activeRestaurant.branches || [];
 
+  const actorRole: StaffRole | 'superadmin' = isSuperAdmin
+    ? 'superadmin'
+    : activeStaffUser
+      ? activeStaffUser.role
+      : 'owner';
+
+  const actorHasPerm = (key: StaffPermissionKey) => {
+    if (isSuperAdmin || !activeStaffUser || activeStaffUser.role === 'owner') return true;
+    return Boolean(activeStaffUser.permissions[key]);
+  };
+
   const [selectedStaffId, setSelectedStaffId] = useState(staff[0]?.id || '');
   const [showAdd, setShowAdd] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('2010');
+  const [birthDate, setBirthDate] = useState('');
   const [username, setUsername] = useState('');
   const [tempPassword, setTempPassword] = useState('123456');
   const [role, setRole] = useState<StaffRole>('cashier');
   const [stationKey, setStationKey] = useState(stations[0]?.stationKey || 'kitchen');
   const [addBranchId, setAddBranchId] = useState('');
   const [copiedId, setCopiedId] = useState<string>('');
+  const [copiedUrlId, setCopiedUrlId] = useState<string>('');
   const [qrMember, setQrMember] = useState<StaffMember | null>(null);
 
   const selectedMember = staff.find((s) => s.id === selectedStaffId) || staff[0];
-  // IMPORTANT: Owner can enable or revoke ANY permission even on General Manager! Only Owner itself stays locked.
   const isOwnerLocked = selectedMember?.role === 'owner';
+  const canManageSelected = selectedMember
+    ? canActorManageStaff(actorRole, selectedMember.role)
+    : false;
+
+  // Staged local draft for explicit Save & Publish workflow
+  const [draftPerms, setDraftPerms] = useState<EffectivePermissions | null>(null);
+  const [draftScreens, setDraftScreens] = useState<string[]>([]);
+  const [draftBranchId, setDraftBranchId] = useState<string>('');
+  const [draftBirthDate, setDraftBirthDate] = useState<string>('');
+  const [isDirty, setIsDirty] = useState(false);
+  const [savedNotice, setSavedNotice] = useState(false);
+
+  useEffect(() => {
+    if (!selectedMember) return;
+    setDraftPerms({ ...selectedMember.permissions });
+    setDraftScreens([...selectedMember.allowedScreens]);
+    setDraftBranchId(selectedMember.branchId || '');
+    setDraftBirthDate(selectedMember.birthDate || '');
+    setIsDirty(false);
+  }, [selectedMember?.id, selectedMember?.lastLoginAt]);
+
+  const handleCopyUrlOnly = async (member: StaffMember) => {
+    const url = buildStaffPortalUrl(member);
+    await navigator.clipboard.writeText(url);
+    setCopiedUrlId(member.id);
+    setTimeout(() => setCopiedUrlId(''), 2000);
+  };
+
+  const handlePublishStaffConfig = () => {
+    if (!selectedMember || !draftPerms || !canManageSelected || isOwnerLocked) return;
+    const br = branches.find((b) => b.id === draftBranchId);
+    saveStaffAccessConfig(selectedMember.id, {
+      permissions: draftPerms,
+      allowedScreens: draftScreens,
+      branchId: draftBranchId,
+      branchName: br ? (isEn ? br.nameEn : br.nameAr) : '',
+      birthDate: draftBirthDate,
+    });
+    setIsDirty(false);
+    setSavedNotice(true);
+    setTimeout(() => setSavedNotice(false), 3000);
+  };
 
   const portalIdentifier = activeRestaurant.facilityCode || activeRestaurant.slug;
 
@@ -84,57 +210,79 @@ export function StaffRbacTab() {
     setTimeout(() => setCopiedId(''), 2000);
   };
 
+  const rolePresets: Array<{ role: StaffRole; ar: string; en: string }> = [
+    { role: 'general_manager', ar: 'مدير عام', en: 'General Manager' },
+    { role: 'manager', ar: 'مدير تشغيل', en: 'Operations Manager' },
+    { role: 'branch_manager', ar: 'مدير فرع', en: 'Branch Manager' },
+    { role: 'accountant', ar: 'محاسب', en: 'Accountant' },
+    { role: 'hall_manager', ar: 'مدير صالة', en: 'Hall Manager' },
+    { role: 'cashier', ar: 'كاشير', en: 'Cashier' },
+    { role: 'captain', ar: 'كابتن صالة', en: 'Hall Captain' },
+    { role: 'station_staff', ar: 'شيف قسم', en: 'Station Chef' },
+  ];
+
+  const assignableRoles = rolePresets.filter((rp) => canActorManageStaff(actorRole, rp.role));
+
   const handleAddStaff = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !username.trim()) return;
-    const basePerms =
-      role === 'owner' || role === 'manager'
-        ? FULL_PERMISSIONS
-        : role === 'cashier'
-          ? CASHIER_PERMISSIONS
-          : role === 'captain'
-            ? CAPTAIN_PERMISSIONS
-            : STATION_STAFF_PERMISSIONS;
+    if (!canActorManageStaff(actorRole, role)) return;
 
+    const rawBasePerms =
+      role === 'owner'
+        ? FULL_PERMISSIONS
+        : role === 'general_manager' || role === 'manager'
+          ? GENERAL_MANAGER_PERMISSIONS
+          : role === 'branch_manager'
+            ? BRANCH_MANAGER_PERMISSIONS
+            : role === 'accountant'
+              ? ACCOUNTANT_PERMISSIONS
+              : role === 'hall_manager'
+                ? HALL_MANAGER_PERMISSIONS
+                : role === 'cashier'
+                  ? CASHIER_PERMISSIONS
+                  : role === 'captain'
+                    ? CAPTAIN_PERMISSIONS
+                    : STATION_STAFF_PERMISSIONS;
+
+    // Hierarchy safeguard: non-owner manager can only delegate permissions they themselves hold
+    const basePerms = { ...rawBasePerms };
+    if (!isSuperAdmin && activeStaffUser && activeStaffUser.role !== 'owner') {
+      for (const permKey of ALL_PERMISSION_KEYS) {
+        if (!activeStaffUser.permissions[permKey]) {
+          basePerms[permKey] = false;
+        }
+      }
+    }
+
+    const roleMeta = rolePresets.find((r) => r.role === role);
     const cleanUsername = username.trim().toLowerCase().replace(/\s+/g, '.');
     const assignedBranch = addBranchId
       ? branches.find((b) => b.id === addBranchId)
       : undefined;
+    const isManagerTier =
+      role === 'owner' || role === 'general_manager' || role === 'manager' || role === 'branch_manager';
+
     const created = addStaffMember({
       name: name.trim(),
       username: cleanUsername,
       email: `${cleanUsername}@${activeRestaurant.slug}.soufra`,
       phone: phone.trim(),
+      birthDate: birthDate || undefined,
       role,
-      jobTitleAr:
-        role === 'manager'
-          ? 'مدير عام'
-          : role === 'cashier'
-            ? 'كاشير'
-            : role === 'captain'
-              ? 'كابتن صالة'
-              : 'شيف قسم',
-      jobTitleEn:
-        role === 'manager'
-          ? 'General Manager'
-          : role === 'cashier'
-            ? 'Cashier'
-            : role === 'captain'
-              ? 'Hall Captain'
-              : 'Station Chef',
-      allowedStations:
-        role === 'manager' || role === 'owner'
-          ? stations.map((s) => s.stationKey)
-          : [stationKey],
-      allowedScreens:
-        role === 'manager' || role === 'owner'
-          ? ['cashier', 'captain', ...stations.map((s) => `station:${s.stationKey}`)]
-          : role === 'cashier'
-            ? ['cashier']
-            : role === 'captain'
-              ? ['captain']
+      jobTitleAr: roleMeta?.ar || 'موظف',
+      jobTitleEn: roleMeta?.en || 'Staff',
+      allowedStations: isManagerTier ? stations.map((s) => s.stationKey) : [stationKey],
+      allowedScreens: isManagerTier
+        ? ['cashier', 'captain', ...stations.map((s) => `station:${s.stationKey}`)]
+        : role === 'accountant'
+          ? ['cashier']
+          : role === 'hall_manager' || role === 'captain'
+            ? ['captain']
+            : role === 'cashier'
+              ? ['cashier']
               : [`station:${stationKey}`],
-      permissions: { ...basePerms },
+      permissions: basePerms,
       branchId: assignedBranch?.id,
       branchName: assignedBranch
         ? isEn
@@ -147,14 +295,17 @@ export function StaffRbacTab() {
       suspendedType: '',
     });
 
-    setSelectedStaffId(created.id);
-    setQrMember(created);
-    setName('');
-    setPhone('2010');
-    setUsername('');
-    setTempPassword('123456');
-    setAddBranchId('');
-    setShowAdd(false);
+    if (created) {
+      setSelectedStaffId(created.id);
+      setQrMember(created);
+      setName('');
+      setPhone('2010');
+      setBirthDate('');
+      setUsername('');
+      setTempPassword('123456');
+      setAddBranchId('');
+      setShowAdd(false);
+    }
   };
 
   const screenOptions = [
@@ -257,10 +408,11 @@ export function StaffRbacTab() {
                 onChange={(e) => setRole(e.target.value as StaffRole)}
                 className="flex-1 px-2 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
               >
-                <option value="manager">{isEn ? 'General Manager' : 'مدير عام'}</option>
-                <option value="cashier">{isEn ? 'Cashier' : 'كاشير'}</option>
-                <option value="captain">{isEn ? 'Hall Captain' : 'كابتن'}</option>
-                <option value="station_staff">{isEn ? 'Kitchen Screen' : 'شيف قسم'}</option>
+                {assignableRoles.map((rp) => (
+                  <option key={rp.role} value={rp.role}>
+                    {isEn ? rp.en : rp.ar}
+                  </option>
+                ))}
               </select>
               <select
                 value={stationKey}
@@ -274,6 +426,19 @@ export function StaffRbacTab() {
                 ))}
               </select>
             </div>
+          </div>
+          <div>
+            <label className="block text-xs text-slate-500 mb-1 flex items-center gap-1">
+              <Cake className="w-3 h-3 text-amber-500" />
+              <span>{isEn ? 'Birth Date (optional)' : 'تاريخ الميلاد (اختياري)'}</span>
+            </label>
+            <input
+              type="date"
+              value={birthDate}
+              onChange={(e) => setBirthDate(e.target.value)}
+              dir="ltr"
+              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+            />
           </div>
           {branches.length > 0 && (
             <div className="sm:col-span-2 lg:col-span-5">
@@ -349,18 +514,30 @@ export function StaffRbacTab() {
                       </div>
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyUrlOnly(m)}
+                          className="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1"
+                        >
+                          {copiedUrlId === m.id ? (
+                            <Check className="w-3 h-3 text-emerald-500" />
+                          ) : (
+                            <LinkIcon className="w-3 h-3" />
+                          )}
+                          <span>{isEn ? 'Link Only' : 'الرابط فقط'}</span>
+                        </button>
                         <button
                           type="button"
                           onClick={() => handleCopyInvite(m)}
-                          className="px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1"
+                          className="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1"
                         >
                           {copiedId === m.id ? (
                             <Check className="w-3 h-3 text-emerald-500" />
                           ) : (
                             <Copy className="w-3 h-3" />
                           )}
-                          <span>{isEn ? 'Copy Link' : 'نسخ الرابط'}</span>
+                          <span>{isEn ? 'Credentials' : 'نسخ البيانات'}</span>
                         </button>
                         <button
                           type="button"
@@ -384,11 +561,12 @@ export function StaffRbacTab() {
                     <td className="px-4 py-3 text-end">
                       <button
                         type="button"
+                        disabled={!canActorManageStaff(actorRole, m.role)}
                         onClick={(e) => {
                           e.stopPropagation();
                           toggleStaffSuspension(m.id);
                         }}
-                        className={`px-2.5 py-1 rounded-md border font-semibold ${
+                        className={`px-2.5 py-1 rounded-md border font-semibold disabled:opacity-45 ${
                           m.isActive
                             ? 'border-emerald-500/40 text-emerald-600 dark:text-emerald-400'
                             : 'border-rose-500/40 text-rose-600 dark:text-rose-400'
@@ -427,24 +605,61 @@ export function StaffRbacTab() {
               )}
             </div>
 
+            {savedNotice && (
+              <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-2">
+                <Check className="w-4 h-4 shrink-0" />
+                <span>
+                  {isEn
+                    ? 'Permissions & assigned screens saved and published ✓'
+                    : 'تم حفظ ونشر الصلاحيات والشاشات للموظف بنجاح ✓'}
+                </span>
+              </div>
+            )}
+
+            <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              {!canManageSelected && (
+                <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {isEn
+                      ? 'Read-only: You cannot modify staff with equal or higher role rank.'
+                      : 'للعرض فقط: لا يمكنك تعديل صلاحيات من يساويك أو يعلوك في الرتبة.'}
+                  </span>
+                </div>
+              )}
+
+              <div className="flex items-center gap-2 text-xs">
+                <Cake className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <span className="text-slate-600 dark:text-slate-300 shrink-0">
+                  {isEn ? 'Birth Date:' : 'تاريخ الميلاد:'}
+                </span>
+                <input
+                  type="date"
+                  disabled={!canManageSelected || isOwnerLocked}
+                  value={draftBirthDate}
+                  onChange={(e) => {
+                    setDraftBirthDate(e.target.value);
+                    setIsDirty(true);
+                  }}
+                  dir="ltr"
+                  className="flex-1 px-2 py-1 text-xs rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 disabled:opacity-50"
+                />
+              </div>
+            </div>
+
             <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
               <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                 <MapPin className="w-3.5 h-3.5 text-amber-500" />
                 <span>{isEn ? 'Assigned Branch' : 'الفرع المعين للموظف'}</span>
               </div>
               <select
-                disabled={isOwnerLocked}
-                value={selectedMember.branchId || ''}
+                disabled={!canManageSelected || isOwnerLocked}
+                value={draftBranchId}
                 onChange={(e) => {
-                  const nextId = e.target.value;
-                  const br = branches.find((b) => b.id === nextId);
-                  updateStaffBranch(
-                    selectedMember.id,
-                    nextId,
-                    br ? (isEn ? br.nameEn : br.nameAr) : '',
-                  );
+                  setDraftBranchId(e.target.value);
+                  setIsDirty(true);
                 }}
-                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white disabled:opacity-50"
               >
                 <option value="">{isEn ? 'All Branches' : 'كل الفروع'}</option>
                 {branches.map((b) => (
@@ -455,26 +670,56 @@ export function StaffRbacTab() {
               </select>
             </div>
 
-            <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800 max-h-[420px] overflow-y-auto pe-1">
               <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                {isEn ? 'Operational Permissions (Owner Control)' : 'الصلاحيات التشغيلية (تحكم المالك)'}
+                {isEn
+                  ? 'All 21 Operational Permissions (Hierarchy Control)'
+                  : 'جميع الصلاحيات التشغيلية الـ 21 (حسب التسلسل الهرمي)'}
               </div>
-              {KEY_PERMISSIONS.map((perm) => (
-                <label
-                  key={perm.key}
-                  className="flex items-center justify-between text-xs cursor-pointer py-1"
+
+              {PERMISSION_GROUPS.map((group) => (
+                <div
+                  key={group.titleEn}
+                  className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-100 dark:border-slate-800 space-y-1.5"
                 >
-                  <span className="text-slate-700 dark:text-slate-300">
-                    {isEn ? perm.labelEn : perm.labelAr}
-                  </span>
-                  <input
-                    type="checkbox"
-                    disabled={isOwnerLocked}
-                    checked={isOwnerLocked || Boolean(selectedMember.permissions[perm.key])}
-                    onChange={() => toggleStaffPermission(selectedMember.id, perm.key)}
-                    className="h-4 w-4 rounded border-slate-300 text-amber-500 focus:ring-amber-500"
-                  />
-                </label>
+                  <div className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                    {isEn ? group.titleEn : group.titleAr}
+                  </div>
+                  {group.items.map((perm) => {
+                    const canDelegate = actorHasPerm(perm.key);
+                    const disabled = !canManageSelected || isOwnerLocked || !canDelegate;
+                    const checked =
+                      isOwnerLocked ||
+                      Boolean((draftPerms || selectedMember.permissions)[perm.key]);
+                    return (
+                      <label
+                        key={perm.key}
+                        className={`flex items-center justify-between text-xs py-1 ${
+                          disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+                        }`}
+                      >
+                        <span className="text-slate-700 dark:text-slate-300 flex items-center gap-1">
+                          {!canDelegate && <Lock className="w-3 h-3 text-slate-400" />}
+                          <span>{isEn ? perm.labelEn : perm.labelAr}</span>
+                        </span>
+                        <input
+                          type="checkbox"
+                          disabled={disabled}
+                          checked={checked}
+                          onChange={() => {
+                            if (disabled || !draftPerms) return;
+                            setDraftPerms({
+                              ...draftPerms,
+                              [perm.key]: !draftPerms[perm.key],
+                            });
+                            setIsDirty(true);
+                          }}
+                          className="h-4 w-4 rounded border-slate-300 text-amber-500 focus:ring-amber-500"
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
               ))}
             </div>
 
@@ -483,24 +728,62 @@ export function StaffRbacTab() {
                 <Monitor className="w-3.5 h-3.5 text-amber-500" />
                 <span>{isEn ? 'Assigned Screens (Strict Isolation)' : 'الشاشات المصرح بظهورها له فقط'}</span>
               </div>
-              {screenOptions.map((sc) => (
-                <label
-                  key={sc.key}
-                  className="flex items-center justify-between text-xs cursor-pointer py-1"
-                >
-                  <span className="text-slate-700 dark:text-slate-300">
-                    {isEn ? sc.labelEn : sc.labelAr}
-                  </span>
-                  <input
-                    type="checkbox"
-                    disabled={isOwnerLocked}
-                    checked={isOwnerLocked || selectedMember.allowedScreens.includes(sc.key)}
-                    onChange={() => toggleStaffScreen(selectedMember.id, sc.key)}
-                    className="h-4 w-4 rounded border-slate-300 text-amber-500 focus:ring-amber-500"
-                  />
-                </label>
-              ))}
+              {screenOptions.map((sc) => {
+                const disabled = !canManageSelected || isOwnerLocked;
+                const checked = isOwnerLocked || draftScreens.includes(sc.key);
+                return (
+                  <label
+                    key={sc.key}
+                    className={`flex items-center justify-between text-xs py-1 ${
+                      disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+                    }`}
+                  >
+                    <span className="text-slate-700 dark:text-slate-300">
+                      {isEn ? sc.labelEn : sc.labelAr}
+                    </span>
+                    <input
+                      type="checkbox"
+                      disabled={disabled}
+                      checked={checked}
+                      onChange={() => {
+                        if (disabled) return;
+                        setDraftScreens((prev) =>
+                          prev.includes(sc.key)
+                            ? prev.filter((k) => k !== sc.key)
+                            : [...prev, sc.key],
+                        );
+                        setIsDirty(true);
+                      }}
+                      className="h-4 w-4 rounded border-slate-300 text-amber-500 focus:ring-amber-500"
+                    />
+                  </label>
+                );
+              })}
             </div>
+
+            {canManageSelected && !isOwnerLocked && (
+              <button
+                type="button"
+                disabled={!isDirty}
+                onClick={handlePublishStaffConfig}
+                className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all ${
+                  isDirty
+                    ? 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm'
+                    : 'bg-slate-200 dark:bg-slate-800 text-slate-500 cursor-not-allowed'
+                }`}
+              >
+                <Save className="w-4 h-4" />
+                <span>
+                  {isDirty
+                    ? isEn
+                      ? 'Save & Publish Permissions & Screens'
+                      : 'حفظ ونشر الصلاحيات والشاشات'
+                    : isEn
+                      ? 'All Changes Published'
+                      : 'كافة الصلاحيات والشاشات منشورة'}
+                </span>
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -553,7 +836,27 @@ export function StaffRbacTab() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => handleCopyUrlOnly(qrMember)}
+                className="w-full py-2.5 px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center justify-center gap-1.5"
+              >
+                {copiedUrlId === qrMember.id ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-500" />
+                ) : (
+                  <LinkIcon className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {copiedUrlId === qrMember.id
+                    ? isEn
+                      ? 'Copied!'
+                      : 'تم النسخ!'
+                    : isEn
+                      ? 'Copy Link Only'
+                      : 'نسخ الرابط فقط'}
+                </span>
+              </button>
               <button
                 type="button"
                 onClick={() => handleCopyInvite(qrMember)}

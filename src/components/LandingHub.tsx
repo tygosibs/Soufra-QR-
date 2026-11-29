@@ -130,7 +130,7 @@ export function LandingHub({ onNavigate, onPreviewTheme, onOpenAuth }: LandingHu
                 >
                   <div className="flex items-center gap-3.5">
                     <img
-                      src="/assets/aistudio/soufra_QR_logo_3920b39d.png"
+                      src={platformConfig.platformLogoUrl || '/assets/aistudio/soufra_QR_logo_3920b39d.png'}
                       alt="Soufra QR"
                       className="w-16 h-16 rounded-2xl object-cover shadow-lg"
                     />

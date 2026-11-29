@@ -19,6 +19,7 @@ import {
   Search,
   Copy,
   Check,
+  Cake,
 } from 'lucide-react';
 import { createDefaultWorkShifts, useApp } from '../contexts/AppContext';
 import { MENU_THEMES } from '../data/themes';
@@ -175,6 +176,7 @@ export function AuthModal({
   // Step 1: Account fields (Name, Phone, Email x2, Password x2 with Eye toggle)
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
+  const [ownerBirthDate, setOwnerBirthDate] = useState('');
   const [email, setEmail] = useState('');
   const [confirmEmail, setConfirmEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -394,15 +396,15 @@ export function AuthModal({
           return;
         }
         const signedEmail = res.email || '';
-        if (signedEmail && isSuperAdminEmail(signedEmail)) {
+        if (res.isSuper || (signedEmail && isSuperAdminEmail(signedEmail))) {
           onSuperAdminAuthenticated?.();
           onClose();
           return;
         }
+        const alreadyOwnsEstablishment = Boolean(res.hasOwnedRestaurant);
         if (
-          accountModeRef.current === 'signup' ||
-          wantsRestaurantRef.current ||
-          !userHasOwnedRestaurantRef.current
+          !alreadyOwnsEstablishment &&
+          (accountModeRef.current === 'signup' || wantsRestaurantRef.current || !alreadyOwnsEstablishment)
         ) {
           setOwnerStep('restaurant');
         } else {
@@ -604,12 +606,12 @@ export function AuthModal({
         setError(res.error || (isEn ? 'Authentication failed' : 'تعذر تسجيل الدخول'));
         return;
       }
-      if (isSuperAdminEmail(cleanEmail)) {
+      if (res.isSuper || isSuperAdminEmail(cleanEmail)) {
         onSuperAdminAuthenticated?.();
         onClose();
         return;
       }
-      if (wantsRestaurantAfterAuth) {
+      if (wantsRestaurantAfterAuth && !res.hasOwnedRestaurant) {
         setOwnerStep('restaurant');
         return;
       }
@@ -651,6 +653,7 @@ export function AuthModal({
         nameEn: restNameEn.trim() || restNameAr.trim(),
         slug: generatedSlug,
         whatsappNumber: (restWhatsapp || phone).trim(),
+        ownerBirthDate: ownerBirthDate || undefined,
         activeTheme: restTheme,
         facilityType,
         mainBranchNameAr: mainBranchNameAr.trim() || 'الفرع الرئيسي',
@@ -828,37 +831,50 @@ export function AuthModal({
           </div>
         )}
 
-        {/* Fallback button if GSI hasn't mounted or outside GSI context */}
-        {!gsiReady &&
-          (inIframe && googleAuthUrl ? (
-            <a
-              href={googleAuthUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => saveOAuthIntent(intent)}
-              className="w-full py-2.5 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-2.5 transition-colors"
-            >
-              <GoogleLogoIcon />
-              <span>{label}</span>
-              <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            </a>
-          ) : (
-            <button
-              type="button"
-              disabled={loading || googleLoading}
-              onClick={handleGoogleTopLevel}
-              className="w-full py-2.5 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60"
-            >
-              <GoogleLogoIcon />
-              <span>
-                {googleLoading
+        {/* Direct OAuth Fallback (always visible below GSI so blocked/FedCM environments always have an alternative) */}
+        {inIframe && googleAuthUrl ? (
+          <a
+            href={googleAuthUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => saveOAuthIntent(intent)}
+            className={`w-full px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-2.5 transition-colors ${
+              gsiReady ? 'py-2 text-[11px] opacity-90' : 'py-2.5 text-xs'
+            }`}
+          >
+            <GoogleLogoIcon />
+            <span>
+              {gsiReady
+                ? isEn
+                  ? 'Or open Google Sign-In in new window'
+                  : 'أو فتح تسجيل جوجل في نافذة جديدة'
+                : label}
+            </span>
+            <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          </a>
+        ) : (
+          <button
+            type="button"
+            disabled={loading || googleLoading}
+            onClick={handleGoogleTopLevel}
+            className={`w-full px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60 ${
+              gsiReady ? 'py-2 text-[11px] opacity-90' : 'py-2.5 text-xs'
+            }`}
+          >
+            <GoogleLogoIcon />
+            <span>
+              {googleLoading
+                ? isEn
+                  ? 'Preparing Google Sign-In...'
+                  : 'جاري تجهيز تسجيل جوجل...'
+                : gsiReady
                   ? isEn
-                    ? 'Preparing Google Sign-In...'
-                    : 'جاري تجهيز تسجيل جوجل...'
+                    ? 'Or sign in via direct Google redirect'
+                    : 'أو تسجيل الدخول عبر رابط جوجل المباشر'
                   : label}
-              </span>
-            </button>
-          ))}
+            </span>
+          </button>
+        )}
 
         {supabaseReady && (
           <div className="pt-1">
@@ -1196,6 +1212,20 @@ export function AuthModal({
                         </div>
                       </div>
 
+                      <div className="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70">
+                        <Cake className="w-4 h-4 text-amber-500 shrink-0" />
+                        <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 shrink-0">
+                          {isEn ? 'Owner Birth Date (optional):' : 'تاريخ ميلاد المالك (اختياري):'}
+                        </label>
+                        <input
+                          type="date"
+                          value={ownerBirthDate}
+                          onChange={(e) => setOwnerBirthDate(e.target.value)}
+                          dir="ltr"
+                          className="flex-1 px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                        />
+                      </div>
+
                       {/* Shifts count selector (1, 2, or 3 shifts — editable per branch in settings) */}
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
@@ -1402,28 +1432,43 @@ export function AuthModal({
 
                   <form onSubmit={handleAccountSubmit} className="space-y-3">
                     {accountMode === 'signup' && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="relative">
-                          <User className="w-4 h-4 text-slate-400 absolute top-3 start-3" />
-                          <input
-                            type="text"
-                            value={fullName}
-                            onChange={(e) => setFullName(e.target.value)}
-                            placeholder={isEn ? 'Full Name *' : 'الاسم الكامل *'}
-                            required
-                            className="w-full ps-9 pe-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
-                          />
+                      <div className="space-y-2.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="relative">
+                            <User className="w-4 h-4 text-slate-400 absolute top-3 start-3" />
+                            <input
+                              type="text"
+                              value={fullName}
+                              onChange={(e) => setFullName(e.target.value)}
+                              placeholder={isEn ? 'Full Name *' : 'الاسم الكامل *'}
+                              required
+                              className="w-full ps-9 pe-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                            />
+                          </div>
+                          <div className="relative">
+                            <Phone className="w-4 h-4 text-slate-400 absolute top-3 start-3" />
+                            <input
+                              type="tel"
+                              value={phone}
+                              onChange={(e) => setPhone(e.target.value)}
+                              placeholder={isEn ? 'Phone / WhatsApp *' : 'رقم الهاتف / واتساب *'}
+                              dir="ltr"
+                              required
+                              className="w-full ps-9 pe-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+                            />
+                          </div>
                         </div>
-                        <div className="relative">
-                          <Phone className="w-4 h-4 text-slate-400 absolute top-3 start-3" />
+                        <div className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950">
+                          <Cake className="w-4 h-4 text-amber-500 shrink-0" />
+                          <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 shrink-0">
+                            {isEn ? 'Birth Date (optional):' : 'تاريخ الميلاد (اختياري للتهاني):'}
+                          </span>
                           <input
-                            type="tel"
-                            value={phone}
-                            onChange={(e) => setPhone(e.target.value)}
-                            placeholder={isEn ? 'Phone / WhatsApp *' : 'رقم الهاتف / واتساب *'}
+                            type="date"
+                            value={ownerBirthDate}
+                            onChange={(e) => setOwnerBirthDate(e.target.value)}
                             dir="ltr"
-                            required
-                            className="w-full ps-9 pe-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+                            className="flex-1 px-2 py-1 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                           />
                         </div>
                       </div>

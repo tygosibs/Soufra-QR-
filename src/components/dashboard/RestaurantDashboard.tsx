@@ -49,6 +49,7 @@ interface RestaurantDashboardProps {
   onRegisterEstablishment?: () => void;
   onOpenMenuPreview?: () => void;
   onOpenKds?: () => void;
+  onBackToSuperAdmin?: () => void;
 }
 
 const TAB_ICONS: Record<DashboardTabConfig['id'], typeof BarChart3> = {
@@ -74,6 +75,7 @@ export function RestaurantDashboard({
   onRegisterEstablishment,
   onOpenMenuPreview,
   onOpenKds,
+  onBackToSuperAdmin,
 }: RestaurantDashboardProps) {
   const {
     lang,
@@ -103,13 +105,24 @@ export function RestaurantDashboard({
     const p = activeStaffUser.permissions;
     if (tab.id === 'analytics') return p.canViewShiftReports;
     if (tab.id === 'pos_cashier')
-      return p.canSettleChecks || p.canAddEditTableOrders || p.canManageShifts;
-    if (tab.id === 'customers') return p.canManageCustomers || p.canEditMenu;
-    if (tab.id === 'whatsapp') return p.canConfigureOperations || p.canViewOrders;
-    if (tab.id === 'printer') return p.canViewOrders || p.canSettleChecks;
+      return (
+        p.canSettleChecks ||
+        p.canAddEditTableOrders ||
+        p.canManageShifts ||
+        activeStaffUser.allowedScreens.includes('cashier') ||
+        activeStaffUser.allowedScreens.includes('captain')
+      );
+    if (tab.id === 'customers') return p.canManageCustomers;
+    if (tab.id === 'whatsapp') return p.canConfigureOperations;
+    if (tab.id === 'printer') return p.canSettleChecks || p.canManageStations;
     if (tab.id === 'stations') return p.canManageStations;
     if (tab.id === 'menu') return p.canEditMenu || p.canPauseItems;
-    if (tab.id === 'tables_qr') return p.canManageHalls || activeStaffUser.allowedScreens.includes('captain');
+    if (tab.id === 'tables_qr')
+      return (
+        p.canManageHalls ||
+        p.canManageHallAssignments ||
+        activeStaffUser.allowedScreens.includes('captain')
+      );
     if (tab.id === 'staff') return p.canManageStaff;
     if (tab.id === 'themes') return p.canEditMenu || p.canConfigureOperations;
     return false;
@@ -400,6 +413,23 @@ export function RestaurantDashboard({
 
       {/* Main Content Area */}
       <main className="flex-1 min-w-0 space-y-5">
+        {isSuperAdmin && onBackToSuperAdmin && activeRestaurant.id !== 'empty_placeholder' && (
+          <div className="p-3.5 rounded-2xl border border-amber-500/40 bg-amber-500/10 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="font-semibold text-amber-900 dark:text-amber-200">
+              {isEn
+                ? `Super Admin Remote Management: [${activeRestaurant.facilityCode || activeRestaurant.slug}] ${activeRestaurant.nameEn}`
+                : `وضع إدارة السوبر أدمن عن بُعد: [${activeRestaurant.facilityCode || activeRestaurant.slug}] ${activeRestaurant.nameAr}`}
+            </div>
+            <button
+              type="button"
+              onClick={onBackToSuperAdmin}
+              className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 font-bold hover:opacity-90 whitespace-nowrap"
+            >
+              {isEn ? '← Return to Super Admin Console' : '← العودة للوحة السوبر أدمن'}
+            </button>
+          </div>
+        )}
+
         {/* Technical Database Alert: Strictly Super Admin Only (never exposed to regular restaurant owners!) */}
         {isSuperAdmin && dbPermissionError && (
           <div className="p-4 rounded-2xl border border-rose-500/40 bg-rose-500/10 text-xs space-y-3">

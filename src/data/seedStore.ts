@@ -71,8 +71,60 @@ export const CASHIER_PERMISSIONS: EffectivePermissions = {
   canManageHalls: false,
   canManageHallAssignments: false,
   canManageStations: false,
+  canManageCustomers: false,
   canManageStaff: false,
   canConfigureOperations: false,
+};
+
+export const GENERAL_MANAGER_PERMISSIONS: EffectivePermissions = {
+  ...FULL_PERMISSIONS,
+  canEditClosedChecks: false,
+};
+
+export const BRANCH_MANAGER_PERMISSIONS: EffectivePermissions = {
+  ...FULL_PERMISSIONS,
+  canEditClosedChecks: false,
+  canManageStations: false,
+  canConfigureOperations: false,
+};
+
+export const ACCOUNTANT_PERMISSIONS: EffectivePermissions = {
+  ...FULL_PERMISSIONS,
+  canAddEditTableOrders: false,
+  canEditOpenOrders: false,
+  canApplyInstantDiscount: false,
+  canCancelOpenOrders: false,
+  canSettleChecks: false,
+  canEditClosedChecks: false,
+  canUpdatePrepProgress: false,
+  canManageServiceCalls: false,
+  canPauseItems: false,
+  canEditMenu: false,
+  canManageHalls: false,
+  canManageHallAssignments: false,
+  canManageStations: false,
+  canManageCustomers: false,
+  canManageStaff: false,
+  canConfigureOperations: false,
+  canViewOrders: true,
+  canViewShiftReports: true,
+  canManageShifts: false,
+  canAddDrawerExpenses: false,
+  canEditDrawerFloat: false,
+};
+
+export const HALL_MANAGER_PERMISSIONS: EffectivePermissions = {
+  ...FULL_PERMISSIONS,
+  canEditClosedChecks: false,
+  canCancelOpenOrders: false,
+  canApplyInstantDiscount: false,
+  canManageShifts: false,
+  canAddDrawerExpenses: false,
+  canEditDrawerFloat: false,
+  canViewShiftReports: false,
+  canManageStations: false,
+  canConfigureOperations: false,
+  canEditMenu: false,
 };
 
 export const CAPTAIN_PERMISSIONS: EffectivePermissions = {
@@ -82,11 +134,32 @@ export const CAPTAIN_PERMISSIONS: EffectivePermissions = {
   canPauseItems: false,
 };
 
+const TODAY_ISO_DATE = new Date().toISOString().slice(0, 10);
+const UPCOMING_BIRTHDAY_STR = (() => {
+  const d = new Date(Date.now() + 86400 * 1000);
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `1994-${mm}-${dd}`;
+})();
+
 export const INITIAL_RESTAURANTS: Restaurant[] = [
   {
     id: 'rest_saffron',
     ownerId: 'owner_saffron',
     ownerEmail: 'owner@saffronhouse.com',
+    ownerBirthDate: UPCOMING_BIRTHDAY_STR,
+    birthdayNotifyDaysBefore: 2,
+    dailyHallAssignments: [
+      {
+        id: 'dha_1',
+        date: TODAY_ISO_DATE,
+        shiftSlot: 'الوردية الصباحية',
+        hallId: 'hall_saffron_main',
+        captainId: 'stf_5',
+        captainName: 'كريم طارق',
+        branchId: 'br_saffron_1',
+      },
+    ],
     slug: 'saffron-house',
     facilityType: 'restaurant',
     facilityPrefix: 'RE',
@@ -226,7 +299,7 @@ export const INITIAL_STATIONS: PrepStation[] = [
     color: '#1D4ED8',
     screenType: 'prep',
     isActive: true,
-    showPrices: true,
+    showPrices: false,
     thermalPrintMode: 'auto',
     paperWidth: 58,
     overdueAlertMinutes: 8,
@@ -281,9 +354,9 @@ export const INITIAL_STATIONS: PrepStation[] = [
 ];
 
 export const INITIAL_HALLS: Hall[] = [
-  { id: 'hall_saffron_main', restaurantId: 'rest_saffron', nameAr: 'الصالة الرئيسية', nameEn: 'Main Dining', hallType: 'indoor', assignedCaptainName: 'كريم طارق', sortOrder: 1 },
-  { id: 'hall_saffron_vip', restaurantId: 'rest_saffron', nameAr: 'تراس VIP', nameEn: 'VIP Terrace', hallType: 'vip', assignedCaptainName: 'نور الهدى', sortOrder: 2 },
-  { id: 'hall_smash_main', restaurantId: 'rest_smash', nameAr: 'صالة السماش', nameEn: 'Smash Hall', hallType: 'indoor', assignedCaptainName: 'مصطفى عادل', sortOrder: 1 },
+  { id: 'hall_saffron_main', restaurantId: 'rest_saffron', nameAr: 'الصالة الرئيسية', nameEn: 'Main Dining', hallType: 'indoor', sortOrder: 1 },
+  { id: 'hall_saffron_vip', restaurantId: 'rest_saffron', nameAr: 'تراس VIP', nameEn: 'VIP Terrace', hallType: 'vip', sortOrder: 2 },
+  { id: 'hall_smash_main', restaurantId: 'rest_smash', nameAr: 'صالة السماش', nameEn: 'Smash Hall', hallType: 'indoor', sortOrder: 1 },
 ];
 
 export const INITIAL_TABLES: RestaurantTable[] = [
@@ -296,7 +369,6 @@ export const INITIAL_TABLES: RestaurantTable[] = [
     tableNumber: 'T-01',
     seats: 4,
     status: 'occupied',
-    assignedCaptainName: 'كريم طارق',
     qrStyle: { dotStyle: 'rounded', cornerStyle: 'extra-rounded', fgColor: '#14285A', bgColor: '#FFFFFF', includeLogo: true },
   },
   {
@@ -308,7 +380,6 @@ export const INITIAL_TABLES: RestaurantTable[] = [
     tableNumber: 'T-02',
     seats: 2,
     status: 'bill_requested',
-    assignedCaptainName: 'كريم طارق',
     qrStyle: { dotStyle: 'dots', cornerStyle: 'extra-rounded', fgColor: '#0F172A', bgColor: '#FFFFFF', includeLogo: true },
   },
   {
@@ -320,7 +391,6 @@ export const INITIAL_TABLES: RestaurantTable[] = [
     tableNumber: 'T-03',
     seats: 6,
     status: 'empty',
-    assignedCaptainName: 'نور الهدى',
     qrStyle: { dotStyle: 'classy-rounded', cornerStyle: 'extra-rounded', fgColor: '#B45309', bgColor: '#FFFFFF', includeLogo: true },
   },
   {
@@ -332,7 +402,6 @@ export const INITIAL_TABLES: RestaurantTable[] = [
     tableNumber: 'VIP-1',
     seats: 8,
     status: 'overdue',
-    assignedCaptainName: 'نور الهدى',
     qrStyle: { dotStyle: 'classy-rounded', cornerStyle: 'dot', fgColor: '#0F172A', bgColor: '#FFFBEB', includeLogo: true },
   },
   // Tenant 2 tables
@@ -345,7 +414,6 @@ export const INITIAL_TABLES: RestaurantTable[] = [
     tableNumber: 'S-01',
     seats: 4,
     status: 'occupied',
-    assignedCaptainName: 'مصطفى عادل',
     qrStyle: { dotStyle: 'square', cornerStyle: 'square', fgColor: '#111827', bgColor: '#FFFFFF', includeLogo: true },
   },
 ];
@@ -358,12 +426,13 @@ export const INITIAL_STAFF: StaffMember[] = [
     username: 'ahmed.mgr',
     email: 'manager@saffronhouse.com',
     phone: '201011223344',
-    role: 'manager',
-    jobTitleAr: 'مدير عام الفرع',
+    birthDate: UPCOMING_BIRTHDAY_STR,
+    role: 'general_manager',
+    jobTitleAr: 'مدير عام المنشأة',
     jobTitleEn: 'General Manager',
     allowedStations: ['grill', 'kitchen', 'bar', 'pastry'],
     allowedScreens: ['cashier', 'hall_manager', 'kitchen', 'staff_management', 'menu_editor', 'shift_reports'],
-    permissions: FULL_PERMISSIONS,
+    permissions: GENERAL_MANAGER_PERMISSIONS,
     tempPassword: '123456',
     inviteCode: 'INV-MGR-01',
     mustChangePassword: false,
@@ -1011,9 +1080,15 @@ export const INITIAL_CUSTOMERS: CustomerProfile[] = [
     restaurantId: 'rest_saffron',
     fullName: 'سيف الرحمن',
     phone: '201012345678',
+    birthDate: UPCOMING_BIRTHDAY_STR,
     preferredOrderType: 'dine_in',
+    branchId: 'br_saffron_1',
+    branchName: 'الفرع الرئيسي — الزمالك',
     address: 'الزمالك',
     totalOrders: 4,
+    dineInCount: 3,
+    pickupCount: 1,
+    deliveryCount: 0,
     firstOrderDiscountUsed: true,
     favoriteItemIds: ['item_s_1', 'item_s_5'],
     lastOrderItems: [
@@ -1043,9 +1118,15 @@ export const INITIAL_CUSTOMERS: CustomerProfile[] = [
     restaurantId: 'rest_saffron',
     fullName: 'مريم الخولي',
     phone: '201099887711',
+    birthDate: '1997-06-14',
     preferredOrderType: 'delivery',
-    address: 'الزمالك، شارع البرازيل، عمارة 14',
+    branchId: 'br_saffron_2',
+    branchName: 'فرع التجمع الخامس',
+    address: 'التجمع الخامس، القاهرة الجديدة',
     totalOrders: 2,
+    dineInCount: 0,
+    pickupCount: 0,
+    deliveryCount: 2,
     firstOrderDiscountUsed: true,
     favoriteItemIds: ['item_s_3'],
     lastOrderItems: [
@@ -1151,6 +1232,8 @@ export const INITIAL_SHIFTS: WorkShiftRecord[] = [
   {
     id: 'sh_s_open',
     restaurantId: 'rest_saffron',
+    branchId: 'br_saffron_1',
+    branchName: 'الفرع الرئيسي — الزمالك',
     cashierName: 'ياسمين نبيل',
     slotName: 'الوردية الصباحية',
     openingFloat: 1500,
@@ -1164,6 +1247,8 @@ export const INITIAL_SHIFTS: WorkShiftRecord[] = [
   {
     id: 'sh_s_prev',
     restaurantId: 'rest_saffron',
+    branchId: 'br_saffron_1',
+    branchName: 'الفرع الرئيسي — الزمالك',
     cashierName: 'أحمد المنصور',
     slotName: 'الوردية المسائية (أمس)',
     openingFloat: 1500,
@@ -1183,6 +1268,7 @@ export const INITIAL_DRAWER_EXPENSES: DrawerExpense[] = [
   {
     id: 'exp_s_1',
     restaurantId: 'rest_saffron',
+    branchId: 'br_saffron_1',
     shiftId: 'sh_s_open',
     cashierName: 'ياسمين نبيل',
     amount: 185,
@@ -1193,6 +1279,7 @@ export const INITIAL_DRAWER_EXPENSES: DrawerExpense[] = [
 ];
 
 export const INITIAL_PLATFORM_CONFIG: PlatformLayoutConfig = {
+  platformLogoUrl: '/assets/aistudio/soufra_QR_logo_3920b39d.png',
   heroTitleAr: 'حوّل مسح كود الطاولة إلى طلب فوري، توزيع دقيق على المطبخ، ومشاركة عبر واتساب',
   heroTitleEn: 'Turn Every Table Scan Into Instant Orders, Kitchen Precision & WhatsApp Sharing',
   heroSubtitleAr:
@@ -1201,6 +1288,7 @@ export const INITIAL_PLATFORM_CONFIG: PlatformLayoutConfig = {
     'Launch your restaurant digital menu in minutes with 10 distinct menu layouts, direct WhatsApp phone sharing, custom kitchen screens, and instant thermal printing.',
   ctaPrimaryAr: 'سجّل مطعمك الآن مجاناً',
   ctaPrimaryEn: 'Register Your Restaurant Now',
+  ownerBirthdayNotifyDaysBefore: 2,
   navItems: [
     { id: 'landing', labelAr: 'الرئيسية', labelEn: 'Overview', visible: true },
     { id: 'admin', labelAr: 'لوحة المطعم', labelEn: 'Dashboard', visible: true },

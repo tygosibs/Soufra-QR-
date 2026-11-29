@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { Plus, ExternalLink, Layers, UserCheck, Building2, CheckCircle2 } from 'lucide-react';
-import { useApp } from '../../contexts/AppContext';
+import { useMemo, useState } from 'react';
+import { Plus, ExternalLink, Layers, UserCheck, Building2, CheckCircle2, Calendar } from 'lucide-react';
+import { createDefaultWorkShifts, useApp } from '../../contexts/AppContext';
 import { QrCodeStyledPreview } from '../QrCodeStyledPreview';
 import { Hall, QrStyleConfig, RestaurantTable } from '../../types/soufra';
 
@@ -16,7 +16,7 @@ export function TablesQrTab({ onOpenTableMenu }: TablesQrTabProps) {
     tables,
     staff,
     addHall,
-    assignHallCaptain,
+    assignCaptainToHallForShift,
     addTable,
     addTablesBatch,
     updateTableQrStyle,
@@ -45,17 +45,47 @@ export function TablesQrTab({ onOpenTableMenu }: TablesQrTabProps) {
   const [batchSeats, setBatchSeats] = useState('4');
   const [batchHallId, setBatchHallId] = useState(halls[0]?.id || '');
 
-  // Add Hall form
+  const shiftSlots = useMemo(
+    () =>
+      activeBranch?.shifts && activeBranch.shifts.length > 0
+        ? activeBranch.shifts
+        : activeRestaurant.defaultShifts && activeRestaurant.defaultShifts.length > 0
+          ? activeRestaurant.defaultShifts
+          : createDefaultWorkShifts(3),
+    [activeBranch?.shifts, activeRestaurant.defaultShifts],
+  );
+
+  // Daily/Shift Floor Distribution state
+  const [assignmentDate, setAssignmentDate] = useState<string>(() =>
+    new Date().toISOString().slice(0, 10),
+  );
+  const [selectedShiftSlot, setSelectedShiftSlot] = useState<string>(
+    shiftSlots[0]?.nameAr || 'الوردية الصباحية',
+  );
+
+  // Add Hall form (no static captain - assigned dynamically per day/shift by Hall Manager)
   const [showHallForm, setShowHallForm] = useState(false);
   const [hallNameAr, setHallNameAr] = useState('');
   const [hallNameEn, setHallNameEn] = useState('');
   const [hallType, setHallType] = useState<Hall['hallType']>('indoor');
-  const [hallCaptain, setHallCaptain] = useState('');
 
   const [feedback, setFeedback] = useState('');
 
   const selectedTable = tables.find((t) => t.id === selectedTableId) || tables[0];
-  const captainStaffOptions = staff.filter((s) => s.role === 'captain' || s.role === 'hall_manager' || s.role === 'manager');
+  const captainStaffOptions = staff.filter(
+    (s) =>
+      s.isActive &&
+      !s.suspendedType &&
+      (s.role === 'captain' || s.role === 'hall_manager' || s.role === 'branch_manager' || s.role === 'manager'),
+  );
+
+  const getDynamicCaptainForHall = (hallId: string) => {
+    const assignments = activeRestaurant.dailyHallAssignments || [];
+    const exact = assignments.find(
+      (a) => a.hallId === hallId && a.date === assignmentDate && a.shiftSlot === selectedShiftSlot,
+    );
+    return exact?.captainName || '';
+  };
 
   const visibleTables =
     activeHallFilter === 'all' ? tables : tables.filter((t) => t.hallId === activeHallFilter);
@@ -106,13 +136,11 @@ export function TablesQrTab({ onOpenTableMenu }: TablesQrTabProps) {
       nameAr: hallNameAr.trim() || hallNameEn.trim(),
       nameEn: hallNameEn.trim() || hallNameAr.trim(),
       hallType,
-      assignedCaptainName: hallCaptain.trim() || undefined,
     });
     setNewHallId(created.id);
     setBatchHallId(created.id);
     setHallNameAr('');
     setHallNameEn('');
-    setHallCaptain('');
     setShowHallForm(false);
     showNotice(isEn ? `Hall "${created.nameEn}" created.` : `تمت إضافة صالة "${created.nameAr}".`);
   };
@@ -191,11 +219,11 @@ export function TablesQrTab({ onOpenTableMenu }: TablesQrTabProps) {
         </div>
       )}
 
-      {/* Add Hall Form */}
+      {/* Add Hall Form (No Static Captain) */}
       {showHallForm && (
         <form
           onSubmit={handleAddHall}
-          className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end"
+          className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end"
         >
           <div>
             <label className="block text-xs text-slate-500 mb-1">
@@ -234,18 +262,6 @@ export function TablesQrTab({ onOpenTableMenu }: TablesQrTabProps) {
               <option value="outdoor">{isEn ? 'Outdoor / Terrace' : 'أوت دور / تراس'}</option>
               <option value="vip">VIP</option>
             </select>
-          </div>
-          <div>
-            <label className="block text-xs text-slate-500 mb-1">
-              {isEn ? 'Assigned Captain' : 'كابتن الصالة المسؤول'}
-            </label>
-            <input
-              type="text"
-              value={hallCaptain}
-              onChange={(e) => setHallCaptain(e.target.value)}
-              placeholder={isEn ? 'Captain name' : 'اسم الكابتن'}
-              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
-            />
           </div>
           <button
             type="submit"
@@ -340,40 +356,100 @@ export function TablesQrTab({ onOpenTableMenu }: TablesQrTabProps) {
         </form>
       )}
 
-      {/* Halls & Captain Assignment Bar */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        {halls.map((h) => (
-          <div
-            key={h.id}
-            className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-3"
-          >
-            <div className="min-w-0">
-              <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                {isEn ? h.nameEn : h.nameAr}
-              </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                {h.hallType.toUpperCase()} · {tables.filter((t) => t.hallId === h.id).length}{' '}
-                {isEn ? 'tables' : 'طاولات'}
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <UserCheck className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-              <input
-                type="text"
-                list={`captains-${h.id}`}
-                value={h.assignedCaptainName || ''}
-                onChange={(e) => assignHallCaptain(h.id, e.target.value)}
-                placeholder={isEn ? 'Assign captain...' : 'تعيين كابتن...'}
-                className="w-32 px-2 py-1 text-[11px] rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200"
-              />
-              <datalist id={`captains-${h.id}`}>
-                {captainStaffOptions.map((c) => (
-                  <option key={c.id} value={c.name} />
-                ))}
-              </datalist>
-            </div>
+      {/* Daily / Shift Captain Floor Distribution (Dynamic per shift, replaces static hall captain) */}
+      <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <UserCheck className="w-4 h-4 text-amber-500" />
+              <span>
+                {isEn
+                  ? 'Daily / Shift Captain Floor Distribution'
+                  : 'توزيع الكباتن اليومي على الصالات (حسب قرار مدير الصالة والوردية)'}
+              </span>
+            </h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              {isEn
+                ? 'Captains rotate daily by hall & shift. Assigned halls appear automatically on each captain’s terminal.'
+                : 'الكباتن يتغيرون يومياً حسب توزيع مدير الصالة؛ وتظهر الصالة المعينة تلقائياً في شاشة الكابتن.'}
+            </p>
           </div>
-        ))}
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950">
+              <Calendar className="w-3.5 h-3.5 text-amber-500" />
+              <input
+                type="date"
+                value={assignmentDate}
+                onChange={(e) => setAssignmentDate(e.target.value)}
+                dir="ltr"
+                className="bg-transparent text-xs font-mono focus:outline-none"
+              />
+            </div>
+            <select
+              value={selectedShiftSlot}
+              onChange={(e) => setSelectedShiftSlot(e.target.value)}
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+            >
+              {shiftSlots.map((sl) => (
+                <option key={sl.id} value={sl.nameAr}>
+                  {isEn ? sl.nameEn : sl.nameAr} ({sl.startTime} - {sl.endTime})
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {halls.map((h) => {
+            const activeCaptain = getDynamicCaptainForHall(h.id);
+            return (
+              <div
+                key={h.id}
+                className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                    {isEn ? h.nameEn : h.nameAr}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {h.hallType.toUpperCase()} · {tables.filter((t) => t.hallId === h.id).length}{' '}
+                    {isEn ? 'tables' : 'طاولات'}
+                  </div>
+                </div>
+                <select
+                  value={activeCaptain}
+                  onChange={(e) => {
+                    const capName = e.target.value;
+                    const matched = captainStaffOptions.find((c) => c.name === capName);
+                    assignCaptainToHallForShift({
+                      hallId: h.id,
+                      shiftSlot: selectedShiftSlot,
+                      captainId: matched?.id || '',
+                      captainName: capName,
+                      date: assignmentDate,
+                    });
+                    if (capName) {
+                      showNotice(
+                        isEn
+                          ? `Assigned ${capName} to ${h.nameEn} (${selectedShiftSlot})`
+                          : `تم توزيع ${capName} على ${h.nameAr} (${selectedShiftSlot})`,
+                      );
+                    }
+                  }}
+                  className="w-36 px-2 py-1.5 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
+                >
+                  <option value="">{isEn ? '— Select Captain —' : '— اختر الكابتن —'}</option>
+                  {captainStaffOptions.map((c) => (
+                    <option key={c.id} value={c.name}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* Single Table Add + Hall Filter Row */}
@@ -448,6 +524,7 @@ export function TablesQrTab({ onOpenTableMenu }: TablesQrTabProps) {
         <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4 content-start">
           {visibleTables.map((tbl) => {
             const isSelected = selectedTable?.id === tbl.id;
+            const shiftCaptain = getDynamicCaptainForHall(tbl.hallId);
             return (
               <div
                 key={tbl.id}
@@ -463,7 +540,7 @@ export function TablesQrTab({ onOpenTableMenu }: TablesQrTabProps) {
                     <div className="text-xs text-slate-500 dark:text-slate-400">
                       {isEn ? tbl.hallNameEn : tbl.hallNameAr} · {tbl.seats}{' '}
                       {isEn ? 'Seats' : 'مقاعد'}
-                      {tbl.assignedCaptainName ? ` · ${tbl.assignedCaptainName}` : ''}
+                      {shiftCaptain ? ` · ${shiftCaptain}` : ''}
                     </div>
                     <div className="mt-1 text-lg font-bold text-slate-900 dark:text-white tabular-nums">
                       {tbl.tableNumber}

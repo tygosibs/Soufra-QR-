@@ -33,6 +33,7 @@ export interface CartEntry {
   unitPrice: number;
   quantity: number;
   notes?: string;
+  guestName?: string;
 }
 
 interface MenuThemeLayoutsProps {
@@ -196,13 +197,16 @@ export function MenuThemeLayouts({
                   key={cat.id}
                   type="button"
                   onClick={() => onSelectCategory(cat.id)}
-                  className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                  className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition-colors inline-flex items-center gap-1.5 ${
                     selectedCategory === cat.id
                       ? 'bg-[#075E54] text-white border-[#075E54]'
                       : 'bg-[#F0F2F5] text-[#111B21] border-slate-200'
                   }`}
                 >
-                  {isEn ? cat.nameEn : cat.nameAr}
+                  {cat.imageUrl && (
+                    <img src={cat.imageUrl} alt="" className="w-4 h-4 rounded-full object-cover shrink-0" />
+                  )}
+                  <span>{isEn ? cat.nameEn : cat.nameAr}</span>
                 </button>
               ))}
             </div>
@@ -382,12 +386,15 @@ export function MenuThemeLayouts({
                   onSelectCategory(cat.id);
                   setWheelIndex(0);
                 }}
-                className={`px-3 w-20 h-16 rounded-full flex items-center justify-center text-center text-[10px] font-bold shrink-0 border-2 transition-transform ${
+                className={`px-3 w-20 h-16 rounded-full flex flex-col items-center justify-center gap-0.5 text-center text-[10px] font-bold shrink-0 border-2 transition-transform ${
                   selectedCategory === cat.id
                     ? 'bg-white text-slate-900 border-amber-300 scale-110 shadow-md'
                     : 'bg-black/20 text-white border-white/40'
                 }`}
               >
+                {cat.imageUrl && (
+                  <img src={cat.imageUrl} alt="" className="w-5 h-5 rounded-full object-cover shrink-0" />
+                )}
                 <span className="line-clamp-2">{isEn ? cat.nameEn : cat.nameAr}</span>
               </button>
             ))}
@@ -679,7 +686,7 @@ export function MenuThemeLayouts({
               key={cat.id}
               type="button"
               onClick={() => onSelectCategory(cat.id)}
-              className={`pb-1 border-b-2 transition-colors ${
+              className={`pb-1 border-b-2 transition-colors inline-flex items-center gap-1.5 ${
                 selectedCategory === cat.id
                   ? 'font-bold'
                   : forceDark
@@ -688,7 +695,10 @@ export function MenuThemeLayouts({
               }`}
               style={selectedCategory === cat.id ? { borderColor: cafeAccent } : undefined}
             >
-              {isEn ? cat.nameEn : cat.nameAr}
+              {cat.imageUrl && (
+                <img src={cat.imageUrl} alt="" className="w-5 h-5 rounded-full object-cover shrink-0" />
+              )}
+              <span>{isEn ? cat.nameEn : cat.nameAr}</span>
             </button>
           ))}
         </div>
@@ -794,7 +804,7 @@ export function MenuThemeLayouts({
               key={c.id}
               type="button"
               onClick={() => onSelectCategory(c.id)}
-              className={`px-3.5 py-2 text-xs font-semibold rounded-xl border ${
+              className={`px-3.5 py-2 text-xs font-semibold rounded-xl border inline-flex items-center gap-1.5 ${
                 selectedCategory === c.id
                   ? 'text-white border-transparent'
                   : forceDark
@@ -803,7 +813,10 @@ export function MenuThemeLayouts({
               }`}
               style={selectedCategory === c.id ? { backgroundColor: bentoAccent } : undefined}
             >
-              {isEn ? c.nameEn : c.nameAr}
+              {c.imageUrl && (
+                <img src={c.imageUrl} alt="" className="w-5 h-5 rounded-md object-cover shrink-0" />
+              )}
+              <span>{isEn ? c.nameEn : c.nameAr}</span>
             </button>
           ))}
         </div>
@@ -915,7 +928,7 @@ export function MenuThemeLayouts({
                 key={cat.id}
                 type="button"
                 onClick={() => onSelectCategory(cat.id)}
-                className={`w-full p-3 rounded-xl text-xs font-bold text-start transition-colors ${
+                className={`w-full p-3 rounded-xl text-xs font-bold text-start transition-colors flex items-center gap-2 ${
                   selectedCategory === cat.id
                     ? 'text-white shadow'
                     : forceDark
@@ -924,7 +937,10 @@ export function MenuThemeLayouts({
                 }`}
                 style={selectedCategory === cat.id ? { backgroundColor: kioskAccent } : undefined}
               >
-                {isEn ? cat.nameEn : cat.nameAr}
+                {cat.imageUrl && (
+                  <img src={cat.imageUrl} alt="" className="w-6 h-6 rounded-md object-cover shrink-0" />
+                )}
+                <span className="truncate">{isEn ? cat.nameEn : cat.nameAr}</span>
               </button>
             ))}
           </aside>
@@ -1074,7 +1090,7 @@ export function MenuThemeLayouts({
                 }`}
               >
                 <img
-                  src={allItems[idx % Math.max(1, allItems.length)]?.imageUrl}
+                  src={cat.imageUrl || allItems[idx % Math.max(1, allItems.length)]?.imageUrl}
                   alt={cat.nameEn}
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
@@ -1204,14 +1220,17 @@ export function MenuThemeLayouts({
                 key={cat.id}
                 type="button"
                 onClick={() => onSelectCategory(cat.id)}
-                className="px-4 py-1.5 text-xs border transition-colors"
+                className="px-4 py-1.5 text-xs border transition-colors inline-flex items-center gap-1.5"
                 style={
                   selectedCategory === cat.id
                     ? { backgroundColor: goldAccent, color: '#12151C', borderColor: goldAccent, fontWeight: 700 }
                     : { borderColor: `${goldAccent}55` }
                 }
               >
-                {isEn ? cat.nameEn : cat.nameAr}
+                {cat.imageUrl && (
+                  <img src={cat.imageUrl} alt="" className="w-4 h-4 rounded-sm object-cover shrink-0" />
+                )}
+                <span>{isEn ? cat.nameEn : cat.nameAr}</span>
               </button>
             ))}
           </div>
@@ -1326,7 +1345,7 @@ export function MenuThemeLayouts({
                 key={cat.id}
                 type="button"
                 onClick={() => onSelectCategory(cat.id)}
-                className={`px-3.5 py-2 rounded-full text-xs font-bold shrink-0 ${
+                className={`px-3.5 py-2 rounded-full text-xs font-bold shrink-0 inline-flex items-center gap-1.5 ${
                   selectedCategory === cat.id
                     ? 'text-zinc-950'
                     : forceLight
@@ -1335,7 +1354,10 @@ export function MenuThemeLayouts({
                 }`}
                 style={selectedCategory === cat.id ? { backgroundColor: flameAccent } : undefined}
               >
-                {isEn ? cat.nameEn : cat.nameAr}
+                {cat.imageUrl && (
+                  <img src={cat.imageUrl} alt="" className="w-4 h-4 rounded-full object-cover shrink-0" />
+                )}
+                <span>{isEn ? cat.nameEn : cat.nameAr}</span>
               </button>
             ))}
           </div>
@@ -1538,14 +1560,17 @@ export function MenuThemeLayouts({
             key={cat.id}
             type="button"
             onClick={() => onSelectCategory(cat.id)}
-            className={`px-3.5 py-1.5 text-xs font-semibold rounded-md shrink-0 transition-colors ${
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-md shrink-0 transition-colors inline-flex items-center gap-1.5 ${
               selectedCategory === cat.id
                 ? 'text-white'
                 : 'bg-white text-slate-700 border border-slate-200'
             }`}
             style={selectedCategory === cat.id ? { backgroundColor: accentHex } : undefined}
           >
-            {isEn ? cat.nameEn : cat.nameAr}
+            {cat.imageUrl && (
+              <img src={cat.imageUrl} alt="" className="w-4 h-4 rounded object-cover shrink-0" />
+            )}
+            <span>{isEn ? cat.nameEn : cat.nameAr}</span>
           </button>
         ))}
       </div>

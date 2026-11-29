@@ -1,4 +1,4 @@
-import { Home, Languages, Menu, Moon, Settings, Sun, UtensilsCrossed, QrCode, ShieldCheck } from 'lucide-react';
+import { Home, Languages, Menu, Moon, Sun, UtensilsCrossed, QrCode, ShieldCheck } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { AppLang } from '../types/soufra';
 
@@ -11,7 +11,6 @@ interface TopNavProps {
   restaurantSlug: string;
   sidebarOpen?: boolean;
   onToggleSidebar?: () => void;
-  onOpenEstablishmentSettings?: () => void;
   onGoWorkspaceHome?: () => void;
 }
 
@@ -20,7 +19,6 @@ export function TopNav({
   onNavigate,
   lang,
   onToggleSidebar,
-  onOpenEstablishmentSettings,
   onGoWorkspaceHome,
 }: TopNavProps) {
   const {
@@ -76,13 +74,12 @@ export function TopNav({
 
   // Compact icon-first unified workspace header when authenticated inside dashboard/KDS/superadmin
   if (isAuthenticated && currentRoute !== 'menu') {
-    const canManageSettings = !isSuperAdmin && (!activeStaffUser || activeStaffUser.role === 'owner');
     const hasEstablishment = activeRestaurant.id !== 'empty_placeholder';
 
     return (
       <header className="sticky top-0 z-40 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md no-print">
         <div className="max-w-[1440px] mx-auto px-3 sm:px-5 h-14 flex items-center justify-between gap-2">
-          {/* Start Edge (Right in Arabic RTL, Left in English LTR): Sidebar Toggle + Soufra Logo Only + Establishment & Gear */}
+          {/* Start Edge: Sidebar Toggle + Establishment Identity (or Soufra QR only for SuperAdmin / Onboarding) */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             {currentRoute === 'admin' && onToggleSidebar && (
               <button
@@ -96,20 +93,21 @@ export function TopNav({
               </button>
             )}
 
-            {/* Soufra QR Logo Only (clean, zero text clutter) */}
-            <button
-              type="button"
-              onClick={handleHomeClick}
-              title={isEn ? 'Soufra QR — Home' : 'سفرة QR — الرئيسية'}
-              aria-label="Soufra QR"
-              className="shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
-            >
-              <img
-                src="/assets/aistudio/soufra_QR_logo_3920b39d.png"
-                alt="Soufra QR"
-                className="w-9 h-9 rounded-xl object-cover border border-amber-500/30"
-              />
-            </button>
+            {(isSuperAdmin || !hasEstablishment) && (
+              <button
+                type="button"
+                onClick={handleHomeClick}
+                title={isEn ? 'Soufra QR — Home' : 'سفرة QR — الرئيسية'}
+                aria-label="Soufra QR"
+                className="shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+              >
+                <img
+                  src={platformConfig.platformLogoUrl || '/assets/aistudio/soufra_QR_logo_3920b39d.png'}
+                  alt="Soufra QR"
+                  className="w-9 h-9 rounded-xl object-cover border border-amber-500/30"
+                />
+              </button>
+            )}
 
             {isSuperAdmin ? (
               <button
@@ -124,41 +122,38 @@ export function TopNav({
               </button>
             ) : (
               hasEstablishment && (
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('admin')}
-                    className="flex items-center gap-2 min-w-0 px-2.5 py-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors"
-                  >
-                    <img
-                      src={activeRestaurant.logoUrl || '/assets/aistudio/soufra_QR_logo_3920b39d.png'}
-                      alt={activeRestaurant.nameEn}
-                      referrerPolicy="no-referrer"
-                      className="w-7 h-7 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0 hidden sm:block"
-                    />
-                    <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate max-w-[130px] sm:max-w-[220px]">
-                      {isEn ? activeRestaurant.nameEn : activeRestaurant.nameAr}
-                    </span>
-                  </button>
-
-                  {canManageSettings && onOpenEstablishmentSettings && (
-                    <button
-                      type="button"
-                      onClick={onOpenEstablishmentSettings}
-                      title={isEn ? 'Establishment Settings, Branches & Shifts' : 'إعدادات المنشأة والفروع والورديات'}
-                      aria-label={isEn ? 'Settings' : 'الإعدادات'}
-                      className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:text-amber-500 hover:border-amber-500/40 hover:bg-amber-500/10 shrink-0 transition-colors"
-                    >
-                      <Settings className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
+                <button
+                  type="button"
+                  onClick={handleHomeClick}
+                  className="flex items-center gap-2 min-w-0 px-2 py-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors"
+                >
+                  <img
+                    src={activeRestaurant.logoUrl || '/assets/aistudio/soufra_QR_logo_3920b39d.png'}
+                    alt={activeRestaurant.nameEn}
+                    referrerPolicy="no-referrer"
+                    className="w-8 h-8 rounded-xl object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                  />
+                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate max-w-[160px] sm:max-w-[260px]">
+                    {isEn ? activeRestaurant.nameEn : activeRestaurant.nameAr}
+                  </span>
+                </button>
               )
             )}
           </div>
 
           {/* End Edge (Left in Arabic RTL, Right in English LTR): Home Icon, Single Language Toggle, Theme, Sign Out */}
           <div className="flex items-center gap-1.5 shrink-0">
+            {isSuperAdmin && currentRoute !== 'superadmin' && (
+              <button
+                type="button"
+                onClick={() => onNavigate('superadmin')}
+                className="px-3 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap hover:opacity-90 transition-opacity"
+              >
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span>{isEn ? 'Back to Super Admin' : 'العودة للوحة السوبر أدمن'}</span>
+              </button>
+            )}
+
             {currentRoute !== 'kds' && !isSuperAdmin && hasEstablishment && (
               <button
                 type="button"
@@ -231,7 +226,7 @@ export function TopNav({
           className="flex items-center gap-2.5 whitespace-nowrap shrink-0 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-lg"
         >
           <img
-            src="/assets/aistudio/soufra_QR_logo_3920b39d.png"
+            src={platformConfig.platformLogoUrl || '/assets/aistudio/soufra_QR_logo_3920b39d.png'}
             alt="Soufra QR"
             className="w-9 h-9 rounded-lg object-cover shrink-0"
           />

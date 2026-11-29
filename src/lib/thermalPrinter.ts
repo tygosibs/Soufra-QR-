@@ -60,18 +60,56 @@ export function buildCustomerReceiptTicket(
     { kind: 'divider', left: '--------------------------------' },
   ];
 
+  // Check if multiple people ordered on the same shared table
+  const guestBuckets = new Map<string, OrderItem[]>();
   for (const item of order.items) {
-    lines.push({
-      kind: 'item',
-      left: `${item.quantity}x ${isEn ? item.nameEn : item.nameAr}${item.sizeName ? ` (${item.sizeName})` : ''}`,
-      right: `${item.lineTotal.toFixed(2)}`,
-      bold: true,
-    });
-    if (item.addonNames.length > 0) {
-      lines.push({ kind: 'note', left: `+ ${item.addonNames.join(', ')}` });
+    const g = (item.guestName || '').trim() || order.customerName || (isEn ? 'Guest' : 'ضيف');
+    const arr = guestBuckets.get(g) || [];
+    arr.push(item);
+    guestBuckets.set(g, arr);
+  }
+  const hasMultipleGuests = guestBuckets.size > 1;
+
+  if (hasMultipleGuests) {
+    const subtotalRatio = order.subtotal > 0 ? order.total / order.subtotal : 1;
+    for (const [guest, gItems] of guestBuckets.entries()) {
+      const gSub = gItems.reduce((s, i) => s + i.lineTotal, 0);
+      const gShareTotal = Number((gSub * subtotalRatio).toFixed(2));
+      lines.push({
+        kind: 'meta',
+        left: `👤 ${guest}`,
+        right: `${gShareTotal.toFixed(2)} ${restaurant.currency}`,
+        bold: true,
+      });
+      for (const item of gItems) {
+        lines.push({
+          kind: 'item',
+          left: `  ${item.quantity}x ${isEn ? item.nameEn : item.nameAr}${item.sizeName ? ` (${item.sizeName})` : ''}`,
+          right: `${item.lineTotal.toFixed(2)}`,
+        });
+        if (item.addonNames.length > 0) {
+          lines.push({ kind: 'note', left: `  + ${item.addonNames.join(', ')}` });
+        }
+        if (item.notes) {
+          lines.push({ kind: 'note', left: `  * ${item.notes}` });
+        }
+      }
+      lines.push({ kind: 'divider', left: '- - - - - - - - - - - - - - - - ' });
     }
-    if (item.notes) {
-      lines.push({ kind: 'note', left: `* ${item.notes}` });
+  } else {
+    for (const item of order.items) {
+      lines.push({
+        kind: 'item',
+        left: `${item.quantity}x ${isEn ? item.nameEn : item.nameAr}${item.sizeName ? ` (${item.sizeName})` : ''}`,
+        right: `${item.lineTotal.toFixed(2)}`,
+        bold: true,
+      });
+      if (item.addonNames.length > 0) {
+        lines.push({ kind: 'note', left: `+ ${item.addonNames.join(', ')}` });
+      }
+      if (item.notes) {
+        lines.push({ kind: 'note', left: `* ${item.notes}` });
+      }
     }
   }
 
@@ -139,6 +177,9 @@ export function buildStationKitchenTicket(
       right: item.prepState.toUpperCase(),
       bold: true,
     });
+    if (item.guestName) {
+      lines.push({ kind: 'note', left: `👤 ${item.guestName}` });
+    }
     if (item.sizeName) {
       lines.push({ kind: 'note', left: `• ${item.sizeName}` });
     }
@@ -222,14 +263,43 @@ export async function dispatchHardwareEscPos(
 export function buildWhatsAppReceiptText(restaurant: Restaurant, order: Order, lang: AppLang): string {
   const isEn = lang === 'en';
   const name = isEn ? restaurant.nameEn : restaurant.nameAr;
+
+  const guestBuckets = new Map<string, OrderItem[]>();
+  for (const item of order.items) {
+    const g = (item.guestName || '').trim() || order.customerName || (isEn ? 'Guest' : 'ضيف');
+    const arr = guestBuckets.get(g) || [];
+    arr.push(item);
+    guestBuckets.set(g, arr);
+  }
+  const hasMultipleGuests = guestBuckets.size > 1;
+  const ratio = order.subtotal > 0 ? order.total / order.subtotal : 1;
+
+  const itemLines: string[] = [];
+  if (hasMultipleGuests) {
+    for (const [guest, gItems] of guestBuckets.entries()) {
+      const gSub = gItems.reduce((s, i) => s + i.lineTotal, 0);
+      const gTotal = (gSub * ratio).toFixed(2);
+      itemLines.push(`👤 *${guest}* (${gTotal} ${restaurant.currency}):`);
+      for (const i of gItems) {
+        itemLines.push(
+          `  • ${i.quantity}x ${isEn ? i.nameEn : i.nameAr}${i.sizeName ? ` (${i.sizeName})` : ''} — ${i.lineTotal.toFixed(2)} ${restaurant.currency}`,
+        );
+      }
+    }
+  } else {
+    for (const i of order.items) {
+      itemLines.push(
+        `• ${i.quantity}x ${isEn ? i.nameEn : i.nameAr}${i.sizeName ? ` (${i.sizeName})` : ''} — ${i.lineTotal.toFixed(2)} ${restaurant.currency}`,
+      );
+    }
+  }
+
   const lines = [
     `*${name}* — ${isEn ? 'Order / Receipt' : 'طلب / فاتورة'} #${order.orderNumber}`,
     order.tableNumber ? `${isEn ? 'Table' : 'طاولة'}: ${order.tableNumber}` : `${isEn ? 'Type' : 'النوع'}: ${order.orderType}`,
     order.customerName ? `${isEn ? 'Guest' : 'العميل'}: ${order.customerName}` : '',
     '---',
-    ...order.items.map(
-      (i) => `• ${i.quantity}x ${isEn ? i.nameEn : i.nameAr}${i.sizeName ? ` (${i.sizeName})` : ''} — ${i.lineTotal.toFixed(2)} ${restaurant.currency}`,
-    ),
+    ...itemLines,
     '---',
     `*${isEn ? 'Total' : 'الإجمالي'}: ${order.total.toFixed(2)} ${restaurant.currency}*`,
   ].filter(Boolean);
@@ -272,4 +342,51 @@ export function buildStaffInviteWhatsAppText(
   return isEn
     ? `Hello ${memberName}, your staff portal for *${name}* is ready:\n1) Direct Link: ${portalUrl}\n2) Or enter Code: Type *${pfx}* + Serial *${ser}*\nUsername: ${username}\nTemp Password: ${tempPassword}`
     : `مرحباً ${memberName}، بيانات دخولك لمنشأة *${name}* جاهزة:\n١) الدخول المباشر بالرابط: ${portalUrl}\n٢) أو بالاختيار اليدوي: النوع *${pfx}* + الرقم التسلسلي *${ser}*\nاسم المستخدم: ${username}\nكلمة المرور المؤقتة: ${tempPassword}`;
+}
+
+export function buildBirthdayOfferWhatsAppText(params: {
+  restaurant: Restaurant;
+  recipientName: string;
+  nearestBranchName: string;
+  offerHeadline: string;
+  packagePricePerPerson?: number;
+  discountPercent?: number;
+  promoCode?: string;
+  askPreferredDate?: boolean;
+  menuUrl?: string;
+  lang: AppLang;
+}): string {
+  const isEn = params.lang === 'en';
+  const restName = isEn ? params.restaurant.nameEn : params.restaurant.nameAr;
+  const lines = [
+    isEn
+      ? `🎉 Happy Birthday *${params.recipientName}*! Warm wishes from *${restName}*!`
+      : `🎉 كل عام وأنت بخير يا *${params.recipientName}*! أرق التهاني من أسرة *${restName}*!`,
+    params.offerHeadline,
+    params.discountPercent && params.discountPercent > 0
+      ? isEn
+        ? `🎁 Special Birthday Discount: *${params.discountPercent}% OFF*${params.promoCode ? ` (Code: *${params.promoCode}*)` : ''}`
+        : `🎁 خصم عيد ميلادك الخاص: *${params.discountPercent}%*${params.promoCode ? ` (كود: *${params.promoCode}*)` : ''}`
+      : '',
+    params.packagePricePerPerson && params.packagePricePerPerson > 0
+      ? isEn
+        ? `🍽️ Group Celebration Package: *${params.packagePricePerPerson} ${params.restaurant.currency} / person*`
+        : `🍽️ باقة الاحتفال مع أصدقائك: *${params.packagePricePerPerson} ${params.restaurant.currency} للفرد*`
+      : '',
+    isEn
+      ? `📍 Recommended Nearest Branch: *${params.nearestBranchName}*`
+      : `📍 الفرع الأقرب لموقعك المقترح للاحتفال: *${params.nearestBranchName}*`,
+    params.askPreferredDate
+      ? isEn
+        ? '📅 Please reply with your preferred date & number of guests so we can reserve your celebration table!'
+        : '📅 شاركنا فقط اليوم المناسب لك وعدد الضيوف وسنجهز لك طاولة الاحتفال فوراً!'
+      : '',
+    params.menuUrl
+      ? isEn
+        ? `📲 View your special offer inside our menu:\n${params.menuUrl}`
+        : `📲 عرضك الخاص مفعّل الآن على منيو المطعم:\n${params.menuUrl}`
+      : '',
+  ].filter(Boolean);
+
+  return lines.join('\n');
 }

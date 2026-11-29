@@ -28,6 +28,24 @@ interface PosCartLine {
   unitPrice: number;
   quantity: number;
   notes?: string;
+  guestName?: string;
+}
+
+function formatServiceCallType(callType: string, isEn: boolean): string {
+  switch (callType) {
+    case 'call_waiter':
+      return isEn ? 'Call Waiter' : 'استدعاء كابتن';
+    case 'clean_table':
+      return isEn ? 'Clean Table' : 'تنظيف الطاولة';
+    case 'request_napkins':
+      return isEn ? 'Request Napkins' : 'طلب مناديل';
+    case 'request_bill_cash':
+      return isEn ? 'Request Check (Cash)' : 'طلب الشيك (كاش)';
+    case 'request_bill_card':
+      return isEn ? 'Request Check (Visa)' : 'طلب الشيك (فيزا)';
+    default:
+      return callType.replace(/_/g, ' ');
+  }
 }
 
 export function CashierCaptainPosTab() {
@@ -55,22 +73,37 @@ export function CashierCaptainPosTab() {
   } = useApp();
   const isEn = lang === 'en';
 
+  const perms = activeStaffUser?.permissions;
+  const fullControl = !activeStaffUser || activeStaffUser.role === 'owner' || isSuperAdmin;
+
   const canCashier =
-    !activeStaffUser ||
-    activeStaffUser.role === 'owner' ||
-    isSuperAdmin ||
-    activeStaffUser.permissions.canSettleChecks ||
-    activeStaffUser.permissions.canManageShifts;
+    fullControl ||
+    Boolean(perms?.canSettleChecks || perms?.canManageShifts || activeStaffUser?.allowedScreens.includes('cashier'));
 
   const canCaptain =
-    !activeStaffUser ||
-    activeStaffUser.role === 'owner' ||
-    isSuperAdmin ||
-    activeStaffUser.permissions.canAddEditTableOrders;
+    fullControl ||
+    Boolean(perms?.canAddEditTableOrders || activeStaffUser?.allowedScreens.includes('captain'));
 
-  const [posMode, setPosMode] = useState<'cashier' | 'captain'>(
+  const canManageShifts = fullControl || Boolean(perms?.canManageShifts);
+  const canAddDrawerExpenses = fullControl || Boolean(perms?.canAddDrawerExpenses);
+  const canEditDrawerFloat = fullControl || Boolean(perms?.canEditDrawerFloat);
+  const canSettleChecks = fullControl || Boolean(perms?.canSettleChecks);
+  const canApplyInstantDiscount = fullControl || Boolean(perms?.canApplyInstantDiscount);
+  const canManageServiceCalls = fullControl || Boolean(perms?.canManageServiceCalls);
+  const canCreateTableOrder = fullControl || Boolean(perms?.canAddEditTableOrders);
+
+  const [requestedMode, setRequestedMode] = useState<'cashier' | 'captain'>(
     canCashier ? 'cashier' : 'captain',
   );
+  const posMode: 'cashier' | 'captain' =
+    requestedMode === 'cashier' && canCashier
+      ? 'cashier'
+      : canCaptain
+        ? 'captain'
+        : canCashier
+          ? 'cashier'
+          : 'captain';
+  const setPosMode = (mode: 'cashier' | 'captain') => setRequestedMode(mode);
 
   // Shift & Expense state
   const activeBranch =
@@ -196,9 +229,23 @@ export function CashierCaptainPosTab() {
     setPosCart((prev) => prev.map((l) => (l.key === key ? { ...l, notes } : l)));
   };
 
+  const updateCartLineGuest = (key: string, guestName: string) => {
+    setPosCart((prev) => prev.map((l) => (l.key === key ? { ...l, guestName } : l)));
+  };
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayAssignments = (activeRestaurant.dailyHallAssignments || []).filter(
+    (a) => a.date === todayStr,
+  );
+  const captainAssignedHalls = activeStaffUser
+    ? todayAssignments.filter(
+        (a) => a.captainId === activeStaffUser.id || a.captainName === activeStaffUser.name,
+      )
+    : todayAssignments;
+
   const handleSubmitPosOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (posCart.length === 0) return;
+    if (!canCreateTableOrder || posCart.length === 0) return;
     setSubmittingPos(true);
     try {
       const selectedHall = halls.find((h) => h.id === selectedHallId);
@@ -222,7 +269,7 @@ export function CashierCaptainPosTab() {
               : selectedHall?.nameAr || 'الصالة الرئيسية'
             : undefined,
         tableNumber: posOrderType === 'dine_in' ? selectedTableNumber : undefined,
-        discountAmount: posMode === 'cashier' ? posDiscountVal : 0,
+        discountAmount: posMode === 'cashier' && canApplyInstantDiscount ? posDiscountVal : 0,
         items: posCart.map((c) => ({
           menuItem: c.item,
           quantity: c.quantity,
@@ -230,6 +277,7 @@ export function CashierCaptainPosTab() {
           addonNames: [],
           unitPrice: c.unitPrice,
           notes: c.notes,
+          guestName: c.guestName?.trim() || undefined,
         })),
       });
       setPosCart([]);
@@ -343,6 +391,32 @@ export function CashierCaptainPosTab() {
         </div>
       )}
 
+      {/* Dynamic Captain Daily Hall Distribution Banner (when in Captain mode) */}
+      {posMode === 'captain' && captainAssignedHalls.length > 0 && (
+        <div className="p-3.5 rounded-xl border border-blue-500/30 bg-blue-500/5 flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-bold text-slate-800 dark:text-slate-100">
+            {isEn ? "Today's Floor Assignment:" : 'توزيع الصالات اليوم:'}
+          </span>
+          {captainAssignedHalls.map((a) => {
+            const hallObj = halls.find((h) => h.id === a.hallId);
+            return (
+              <button
+                key={a.id}
+                type="button"
+                onClick={() => {
+                  setSelectedHallId(a.hallId);
+                  const firstTbl = tables.find((t) => t.hallId === a.hallId);
+                  if (firstTbl) setSelectedTableNumber(firstTbl.tableNumber);
+                }}
+                className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-blue-500/30 font-semibold text-blue-700 dark:text-blue-300"
+              >
+                {hallObj ? (isEn ? hallObj.nameEn : hallObj.nameAr) : a.hallId} · {a.shiftSlot} ({a.captainName})
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Pending Service Calls (shown to both Cashier & Captain) */}
       {pendingCalls.length > 0 && (
         <div className="p-4 rounded-xl border border-amber-500/40 bg-amber-500/10 flex flex-wrap items-center justify-between gap-3">
@@ -351,22 +425,24 @@ export function CashierCaptainPosTab() {
             <span>
               {isEn ? 'Active Table Service Calls:' : 'نداءات طاولات نشطة:'}{' '}
               {pendingCalls
-                .map((c) => `${c.tableNumber} (${c.callType.replace(/_/g, ' ')})`)
+                .map((c) => `${c.tableNumber} (${formatServiceCallType(c.callType, isEn)})`)
                 .join(' · ')}
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {pendingCalls.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => resolveServiceCall(c.id)}
-                className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-500 text-slate-950 hover:opacity-90"
-              >
-                {isEn ? `Resolve ${c.tableNumber}` : `تلبية ${c.tableNumber}`}
-              </button>
-            ))}
-          </div>
+          {canManageServiceCalls && (
+            <div className="flex flex-wrap items-center gap-2">
+              {pendingCalls.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => resolveServiceCall(c.id)}
+                  className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-500 text-slate-950 hover:opacity-90"
+                >
+                  {isEn ? `Resolve ${c.tableNumber}` : `تلبية ${c.tableNumber}`}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -374,57 +450,66 @@ export function CashierCaptainPosTab() {
       {posMode === 'cashier' && (
         <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
           {!openShiftRecord ? (
-            <form
-              onSubmit={handleOpenShift}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end"
-            >
-              <div>
-                <label className="block text-xs text-slate-500 mb-1">
-                  {isEn ? 'Work Shift Slot' : 'فترة الوردية'}
-                </label>
-                <select
-                  value={shiftSlotName}
-                  onChange={(e) => setShiftSlotName(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
-                >
-                  {branchShiftSlots.map((slot) => (
-                    <option key={slot.id} value={isEn ? slot.nameEn : slot.nameAr}>
-                      {isEn ? slot.nameEn : slot.nameAr} ({slot.startTime} - {slot.endTime})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs text-slate-500 mb-1">
-                  {isEn ? 'Cashier Name' : 'اسم الكاشير'}
-                </label>
-                <input
-                  type="text"
-                  value={cashierNameInput}
-                  onChange={(e) => setCashierNameInput(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-500 mb-1">
-                  {isEn ? 'Opening Cash Float' : 'رصيد بداية الدرج (العهدة)'}
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={openingFloatInput}
-                  onChange={(e) => setOpeningFloatInput(e.target.value)}
-                  className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 tabular-nums"
-                />
-              </div>
-              <button
-                type="submit"
-                className="px-4 py-2.5 text-xs font-bold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 flex items-center justify-center gap-1.5"
+            canManageShifts ? (
+              <form
+                onSubmit={handleOpenShift}
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end"
               >
-                <Unlock className="w-4 h-4" />
-                <span>{isEn ? 'Open Shift Drawer' : 'فتح وردية الكاشير'}</span>
-              </button>
-            </form>
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">
+                    {isEn ? 'Work Shift Slot' : 'فترة الوردية'}
+                  </label>
+                  <select
+                    value={shiftSlotName}
+                    onChange={(e) => setShiftSlotName(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                  >
+                    {branchShiftSlots.map((slot) => (
+                      <option key={slot.id} value={isEn ? slot.nameEn : slot.nameAr}>
+                        {isEn ? slot.nameEn : slot.nameAr} ({slot.startTime} - {slot.endTime})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">
+                    {isEn ? 'Cashier Name' : 'اسم الكاشير'}
+                  </label>
+                  <input
+                    type="text"
+                    value={cashierNameInput}
+                    onChange={(e) => setCashierNameInput(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-500 mb-1">
+                    {isEn ? 'Opening Cash Float' : 'رصيد بداية الدرج (العهدة)'}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    disabled={!canEditDrawerFloat}
+                    value={openingFloatInput}
+                    onChange={(e) => setOpeningFloatInput(e.target.value)}
+                    className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 tabular-nums disabled:opacity-60"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="px-4 py-2.5 text-xs font-bold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 flex items-center justify-center gap-1.5"
+                >
+                  <Unlock className="w-4 h-4" />
+                  <span>{isEn ? 'Open Shift Drawer' : 'فتح وردية الكاشير'}</span>
+                </button>
+              </form>
+            ) : (
+              <div className="text-xs text-slate-500 dark:text-slate-400">
+                {isEn
+                  ? 'No active shift open. Ask a manager with shift permissions to open the drawer.'
+                  : 'لا توجد وردية مفتوحة حالياً. يتطلب فتح الوردية صلاحية إدارة الورديات.'}
+              </div>
+            )
           ) : (
             <>
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -436,14 +521,16 @@ export function CashierCaptainPosTab() {
                     {isEn ? 'Shift Active & Drawer Open' : 'وردية مفتوحة وتستقبل التحصيل'}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowCloseShiftBox((prev) => !prev)}
-                  className="px-3.5 py-2 text-xs font-bold rounded-lg border border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 flex items-center gap-1.5"
-                >
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>{isEn ? 'Close Shift & Reconcile' : 'تقفيل الوردية وجرد الدرج'}</span>
-                </button>
+                {canManageShifts && (
+                  <button
+                    type="button"
+                    onClick={() => setShowCloseShiftBox((prev) => !prev)}
+                    className="px-3.5 py-2 text-xs font-bold rounded-lg border border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 flex items-center gap-1.5"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>{isEn ? 'Close Shift & Reconcile' : 'تقفيل الوردية وجرد الدرج'}</span>
+                  </button>
+                )}
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
@@ -512,54 +599,56 @@ export function CashierCaptainPosTab() {
               )}
 
               {/* Drawer Expense Form + Recent Expenses */}
-              <form
-                onSubmit={handleAddExpense}
-                className="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end"
-              >
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">
-                    {isEn ? 'Expense Description' : 'بيان مصروف من الدرج'}
-                  </label>
-                  <input
-                    type="text"
-                    value={expDesc}
-                    onChange={(e) => setExpDesc(e.target.value)}
-                    placeholder={isEn ? 'Ice / Supplies' : 'مثال: ثلج / مستلزمات'}
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">
-                    {isEn ? 'Amount' : 'المبلغ'}
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={expAmount}
-                    onChange={(e) => setExpAmount(e.target.value)}
-                    placeholder="150"
-                    className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">
-                    {isEn ? 'Note (Optional)' : 'ملاحظة (اختياري)'}
-                  </label>
-                  <input
-                    type="text"
-                    value={expNote}
-                    onChange={(e) => setExpNote(e.target.value)}
-                    placeholder={isEn ? 'Receipt #...' : 'رقم الإيصال...'}
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-900 text-white dark:bg-slate-800 hover:opacity-90"
+              {canAddDrawerExpenses && (
+                <form
+                  onSubmit={handleAddExpense}
+                  className="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end"
                 >
-                  {isEn ? '+ Record Expense' : '+ خصم مصروف من الدرج'}
-                </button>
-              </form>
+                  <div>
+                    <label className="block text-[11px] text-slate-500 mb-1">
+                      {isEn ? 'Expense Description' : 'بيان مصروف من الدرج'}
+                    </label>
+                    <input
+                      type="text"
+                      value={expDesc}
+                      onChange={(e) => setExpDesc(e.target.value)}
+                      placeholder={isEn ? 'Ice / Supplies' : 'مثال: ثلج / مستلزمات'}
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-500 mb-1">
+                      {isEn ? 'Amount' : 'المبلغ'}
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={expAmount}
+                      onChange={(e) => setExpAmount(e.target.value)}
+                      placeholder="150"
+                      className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-500 mb-1">
+                      {isEn ? 'Note (Optional)' : 'ملاحظة (اختياري)'}
+                    </label>
+                    <input
+                      type="text"
+                      value={expNote}
+                      onChange={(e) => setExpNote(e.target.value)}
+                      placeholder={isEn ? 'Receipt #...' : 'رقم الإيصال...'}
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-900 text-white dark:bg-slate-800 hover:opacity-90"
+                  >
+                    {isEn ? '+ Record Expense' : '+ خصم مصروف من الدرج'}
+                  </button>
+                </form>
+              )}
 
               {shiftExpenses.length > 0 && (
                 <div className="flex flex-wrap gap-2 text-[11px] text-slate-500">
@@ -630,6 +719,11 @@ export function CashierCaptainPosTab() {
                           <span className="font-mono font-bold me-1">{it.quantity}x</span>
                           {isEn ? it.nameEn : it.nameAr}
                           {it.sizeName ? ` (${it.sizeName})` : ''}
+                          {it.guestName && (
+                            <span className="ms-1.5 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold">
+                              {it.guestName}
+                            </span>
+                          )}
                         </span>
                         <span className="text-[11px] font-mono opacity-75">
                           {it.prepState.toUpperCase()}
@@ -638,36 +732,71 @@ export function CashierCaptainPosTab() {
                     ))}
                   </div>
 
+                  {/* Per-person breakdown when multiple guests ordered on this table */}
+                  {order.items.some((i) => i.guestName) && (() => {
+                    const guestMap = new Map<string, { total: number; itemsCount: number }>();
+                    for (const it of order.items) {
+                      const g = it.guestName?.trim() || (isEn ? 'Shared / Table' : 'مشترك');
+                      const cur = guestMap.get(g) || { total: 0, itemsCount: 0 };
+                      cur.total += it.lineTotal;
+                      cur.itemsCount += it.quantity;
+                      guestMap.set(g, cur);
+                    }
+                    return (
+                      <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 space-y-1">
+                        <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                          {isEn ? 'Per-Person Check Breakdown:' : 'تفصيل الحساب حسب الشخص:'}
+                        </div>
+                        {Array.from(guestMap.entries()).map(([gName, info]) => (
+                          <div key={gName} className="flex items-center justify-between text-[11px]">
+                            <span className="font-semibold text-slate-700 dark:text-slate-300">
+                              {gName} ({info.itemsCount})
+                            </span>
+                            {posMode === 'cashier' && (
+                              <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                                {info.total.toFixed(2)} {activeRestaurant.currency}
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
+
                   {posMode === 'cashier' && (
                     <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => settleOrder(order.id, 'cash')}
-                          className="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-900 text-white dark:bg-slate-800 hover:opacity-90 flex items-center gap-1"
-                        >
-                          <Banknote className="w-3.5 h-3.5" />
-                          <span>{isEn ? 'Cash' : 'كاش'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => settleOrder(order.id, 'visa')}
-                          className="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-amber-500 text-slate-950 hover:opacity-90 flex items-center gap-1"
-                        >
-                          <CreditCard className="w-3.5 h-3.5" />
-                          <span>{isEn ? 'Visa' : 'فيزا'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSplittingOrderId(splittingOrderId === order.id ? null : order.id);
-                            setSplitCashValue(String(Math.round(order.total / 2)));
-                          }}
-                          className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1"
-                        >
-                          <Split className="w-3.5 h-3.5" />
-                          <span>{isEn ? 'Split' : 'دفع مقسّم'}</span>
-                        </button>
+                        {canSettleChecks && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => settleOrder(order.id, 'cash')}
+                              className="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-900 text-white dark:bg-slate-800 hover:opacity-90 flex items-center gap-1"
+                            >
+                              <Banknote className="w-3.5 h-3.5" />
+                              <span>{isEn ? 'Cash' : 'كاش'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => settleOrder(order.id, 'visa')}
+                              className="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-amber-500 text-slate-950 hover:opacity-90 flex items-center gap-1"
+                            >
+                              <CreditCard className="w-3.5 h-3.5" />
+                              <span>{isEn ? 'Visa' : 'فيزا'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSplittingOrderId(splittingOrderId === order.id ? null : order.id);
+                                setSplitCashValue(String(Math.round(order.total / 2)));
+                              }}
+                              className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1"
+                            >
+                              <Split className="w-3.5 h-3.5" />
+                              <span>{isEn ? 'Split' : 'دفع مقسّم'}</span>
+                            </button>
+                          </>
+                        )}
                         <button
                           type="button"
                           onClick={() => {
@@ -928,13 +1057,22 @@ export function CashierCaptainPosTab() {
                         )}
                       </div>
                     </div>
-                    <input
-                      type="text"
-                      value={line.notes || ''}
-                      onChange={(e) => updateCartLineNote(line.key, e.target.value)}
-                      placeholder={isEn ? 'Kitchen note...' : 'ملاحظة للمطبخ (اختياري)...'}
-                      className="w-full px-2.5 py-1 text-[11px] rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
-                    />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      <input
+                        type="text"
+                        value={line.guestName || ''}
+                        onChange={(e) => updateCartLineGuest(line.key, e.target.value)}
+                        placeholder={isEn ? 'Person name (optional)...' : 'اسم الشخص على الطاولة (اختياري)...'}
+                        className="w-full px-2.5 py-1 text-[11px] rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+                      />
+                      <input
+                        type="text"
+                        value={line.notes || ''}
+                        onChange={(e) => updateCartLineNote(line.key, e.target.value)}
+                        placeholder={isEn ? 'Kitchen note...' : 'ملاحظة للمطبخ (اختياري)...'}
+                        className="w-full px-2.5 py-1 text-[11px] rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+                      />
+                    </div>
                   </div>
                 ))
               )}
@@ -944,17 +1082,19 @@ export function CashierCaptainPosTab() {
               <>
                 {posMode === 'cashier' && (
                   <div className="flex flex-wrap items-center justify-between gap-3 text-xs pt-1">
-                    <div className="flex items-center gap-2">
-                      <label className="text-slate-500">{isEn ? 'Instant Discount:' : 'خصم مباشر:'}</label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={posDiscount}
-                        onChange={(e) => setPosDiscount(e.target.value)}
-                        className="w-24 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
-                      />
-                    </div>
-                    <div className="text-sm font-bold font-mono tabular-nums">
+                    {canApplyInstantDiscount && (
+                      <div className="flex items-center gap-2">
+                        <label className="text-slate-500">{isEn ? 'Instant Discount:' : 'خصم مباشر:'}</label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={posDiscount}
+                          onChange={(e) => setPosDiscount(e.target.value)}
+                          className="w-24 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
+                        />
+                      </div>
+                    )}
+                    <div className="text-sm font-bold font-mono tabular-nums ms-auto">
                       {isEn ? 'Total:' : 'الإجمالي:'} {posTotal.toFixed(2)} {activeRestaurant.currency}
                     </div>
                   </div>
@@ -962,22 +1102,26 @@ export function CashierCaptainPosTab() {
 
                 <button
                   type="submit"
-                  disabled={submittingPos}
-                  className="w-full py-2.5 text-xs font-bold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 flex items-center justify-center gap-2"
+                  disabled={submittingPos || !canCreateTableOrder}
+                  className="w-full py-2.5 text-xs font-bold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 flex items-center justify-center gap-2"
                 >
                   <Send className="w-4 h-4" />
                   <span>
-                    {submittingPos
+                    {!canCreateTableOrder
                       ? isEn
-                        ? 'Sending...'
-                        : 'جارٍ الإرسال...'
-                      : posMode === 'captain'
+                        ? 'Order Creation Restricted by Role'
+                        : 'صلاحية تسجيل الطلبات غير مفعلة لهذا الحساب'
+                      : submittingPos
                         ? isEn
-                          ? 'Send Captain Order to Kitchen & Cashier'
-                          : 'إرسال طلب الكابتن للمطبخ والكاشير'
-                        : isEn
-                          ? 'Submit POS Order to Kitchen'
-                          : 'تأكيد طلب الكاشير وإرساله للمطبخ'}
+                          ? 'Sending...'
+                          : 'جارٍ الإرسال...'
+                        : posMode === 'captain'
+                          ? isEn
+                            ? 'Send Captain Order to Kitchen & Cashier'
+                            : 'إرسال طلب الكابتن للمطبخ والكاشير'
+                          : isEn
+                            ? 'Submit POS Order to Kitchen'
+                            : 'تأكيد طلب الكاشير وإرساله للمطبخ'}
                   </span>
                 </button>
               </>

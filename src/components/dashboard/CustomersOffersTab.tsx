@@ -1,25 +1,70 @@
 import { useMemo, useState } from 'react';
 import {
+  Cake,
   ExternalLink,
+  Gift,
   Heart,
+  MapPin,
   Plus,
   Search,
   Sparkles,
   Tag,
   Trash2,
   Users,
+  X,
 } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
-import { buildWhatsAppShareUrl } from '../../lib/thermalPrinter';
-import { MenuOffer, OrderType, RestaurantPromoCode } from '../../types/soufra';
+import { buildBirthdayOfferWhatsAppText, buildWhatsAppShareUrl } from '../../lib/thermalPrinter';
+import { MenuOffer, OrderType, RestaurantBranch, RestaurantPromoCode } from '../../types/soufra';
+
+function daysUntilNextBirthday(birthDate?: string): number | null {
+  if (!birthDate) return null;
+  const parts = birthDate.split('-').map((x) => parseInt(x, 10));
+  if (parts.length < 3 || Number.isNaN(parts[1]) || Number.isNaN(parts[2])) return null;
+  const now = new Date();
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let next = new Date(now.getFullYear(), parts[1] - 1, parts[2]);
+  if (next.getTime() < todayMidnight.getTime()) {
+    next = new Date(now.getFullYear() + 1, parts[1] - 1, parts[2]);
+  }
+  return Math.round((next.getTime() - todayMidnight.getTime()) / 86400000);
+}
+
+function findNearestBranch(
+  branches: RestaurantBranch[],
+  address?: string,
+  branchName?: string,
+): RestaurantBranch | undefined {
+  if (!branches || branches.length === 0) return undefined;
+  const needle = `${address || ''} ${branchName || ''}`.trim().toLowerCase();
+  if (needle) {
+    const tokens = needle.split(/[\s,،.-]+/).filter((t) => t.length >= 3);
+    let best: { branch: RestaurantBranch; score: number } | null = null;
+    for (const br of branches) {
+      if (!br.isActive) continue;
+      const hay = `${br.nameAr} ${br.nameEn} ${br.address}`.toLowerCase();
+      let score = 0;
+      for (const tok of tokens) {
+        if (hay.includes(tok)) score += 1;
+      }
+      if (score > 0 && (!best || score > best.score)) {
+        best = { branch: br, score };
+      }
+    }
+    if (best) return best.branch;
+  }
+  return branches.find((b) => b.isMain) || branches[0];
+}
 
 export function CustomersOffersTab() {
   const {
     lang,
     activeRestaurant,
     customers,
+    staff,
     menuOffers,
     restaurantPromos,
+    updateRestaurant,
     addMenuOffer,
     toggleMenuOffer,
     deleteMenuOffer,
@@ -28,10 +73,27 @@ export function CustomersOffersTab() {
     deleteRestaurantPromo,
   } = useApp();
   const isEn = lang === 'en';
+  const branches = activeRestaurant.branches || [];
+  const notifyDays = activeRestaurant.birthdayNotifyDaysBefore ?? 2;
 
   const [subTab, setSubTab] = useState<'customers' | 'offers' | 'promos'>('customers');
   const [custSearch, setCustSearch] = useState('');
   const [orderTypeFilter, setOrderTypeFilter] = useState<'all' | OrderType>('all');
+
+  // Celebration Offer Composer Modal state
+  const [bdayTarget, setBdayTarget] = useState<{
+    name: string;
+    phone: string;
+    kind: 'customer' | 'staff';
+    nearestBranchName: string;
+    daysLeft: number;
+  } | null>(null);
+  const [bdayHeadline, setBdayHeadline] = useState('');
+  const [bdayDiscountPct, setBdayDiscountPct] = useState('20');
+  const [bdayPromoCode, setBdayPromoCode] = useState('BDAY20');
+  const [bdayPkgPerPerson, setBdayPkgPerPerson] = useState('250');
+  const [bdayAskPreferredDate, setBdayAskPreferredDate] = useState(true);
+  const [bdayPublishedNotice, setBdayPublishedNotice] = useState('');
 
   // Offer Builder state
   const [offerTitleAr, setOfferTitleAr] = useState('');
@@ -71,6 +133,117 @@ export function CustomersOffersTab() {
     const claimedFirstPromo = customers.filter((c) => c.firstOrderDiscountUsed).length;
     return { total: customers.length, dineIn, pickupDelivery, claimedFirstPromo };
   }, [customers]);
+
+  const upcomingBirthdays = useMemo(() => {
+    const items: Array<{
+      id: string;
+      name: string;
+      phone: string;
+      kind: 'customer' | 'staff';
+      birthDate: string;
+      daysLeft: number;
+      nearestBranchName: string;
+    }> = [];
+
+    for (const c of customers) {
+      const d = daysUntilNextBirthday(c.birthDate);
+      if (d !== null && d <= notifyDays) {
+        const nearest = findNearestBranch(branches, c.address, c.branchName);
+        items.push({
+          id: `cust_${c.id}`,
+          name: c.fullName,
+          phone: c.phone,
+          kind: 'customer',
+          birthDate: c.birthDate || '',
+          daysLeft: d,
+          nearestBranchName: nearest ? (isEn ? nearest.nameEn : nearest.nameAr) : activeRestaurant.nameAr,
+        });
+      }
+    }
+
+    for (const s of staff) {
+      if (!s.isActive || s.suspendedType) continue;
+      const d = daysUntilNextBirthday(s.birthDate);
+      if (d !== null && d <= notifyDays) {
+        const br = branches.find((b) => b.id === s.branchId) || branches[0];
+        items.push({
+          id: `staff_${s.id}`,
+          name: s.name,
+          phone: s.phone,
+          kind: 'staff',
+          birthDate: s.birthDate || '',
+          daysLeft: d,
+          nearestBranchName: br ? (isEn ? br.nameEn : br.nameAr) : activeRestaurant.nameAr,
+        });
+      }
+    }
+
+    return items.sort((a, b) => a.daysLeft - b.daysLeft);
+  }, [activeRestaurant.nameAr, branches, customers, isEn, notifyDays, staff]);
+
+  const openBirthdayComposer = (entry: (typeof upcomingBirthdays)[number]) => {
+    setBdayTarget({
+      name: entry.name,
+      phone: entry.phone,
+      kind: entry.kind,
+      nearestBranchName: entry.nearestBranchName,
+      daysLeft: entry.daysLeft,
+    });
+    setBdayHeadline(
+      isEn
+        ? `Celebrate your Birthday at ${entry.nearestBranchName} with our VIP Birthday Table & Discount!`
+        : `احتفل بعيد ميلادك معنا في ${entry.nearestBranchName} واستمتع بباقة الاحتفال والخصم الخاص!`,
+    );
+    setBdayPublishedNotice('');
+  };
+
+  const bdayMenuUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}/m/${encodeURIComponent(activeRestaurant.slug)}`
+      : '';
+
+  const bdayWhatsAppUrl = bdayTarget
+    ? buildWhatsAppShareUrl(
+        bdayTarget.phone,
+        buildBirthdayOfferWhatsAppText({
+          restaurant: activeRestaurant,
+          recipientName: bdayTarget.name,
+          nearestBranchName: bdayTarget.nearestBranchName,
+          offerHeadline: bdayHeadline,
+          packagePricePerPerson: Number(bdayPkgPerPerson) || undefined,
+          discountPercent: Number(bdayDiscountPct) || undefined,
+          promoCode: bdayPromoCode.trim().toUpperCase() || undefined,
+          askPreferredDate: bdayAskPreferredDate,
+          menuUrl: bdayMenuUrl,
+          lang,
+        }),
+      )
+    : '#';
+
+  const handlePublishTargetedBirthdayOffer = () => {
+    if (!bdayTarget) return;
+    addMenuOffer({
+      titleAr: `🎂 تهنئة عيد ميلاد ${bdayTarget.name}`,
+      titleEn: `🎂 Happy Birthday ${bdayTarget.name}`,
+      subtitleAr: bdayHeadline,
+      subtitleEn: bdayHeadline,
+      placement: 'popup_welcome',
+      animation: 'bounce',
+      bgColor: '#B45309',
+      textColor: '#FFFFFF',
+      promoCode: bdayPromoCode.trim().toUpperCase() || undefined,
+      discountPercent: Number(bdayDiscountPct) || undefined,
+      targetPhone: bdayTarget.phone,
+      packagePricePerPerson: Number(bdayPkgPerPerson) || undefined,
+      askPreferredDate: bdayAskPreferredDate,
+      isActive: true,
+    });
+    setBdayPublishedNotice(
+      isEn
+        ? `Targeted birthday offer published to ${bdayTarget.name}'s QR Menu!`
+        : `تم تفعيل عرض عيد الميلاد الخاص لـ ${bdayTarget.name} على المنيو فوراً ✓`,
+    );
+  };
 
   const handleCreateOffer = (e: React.FormEvent) => {
     e.preventDefault();
@@ -172,6 +345,92 @@ export function CustomersOffersTab() {
       {/* CUSTOMERS CRM */}
       {subTab === 'customers' && (
         <div className="space-y-4">
+          {/* Smart Birthday Radar (Customers & Staff) + Adjustable Lead Days */}
+          <div className="p-4 rounded-xl border border-amber-500/40 bg-amber-500/5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Cake className="w-5 h-5 text-amber-500 shrink-0" />
+                <div>
+                  <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+                    {isEn
+                      ? `Smart Upcoming Birthday Alerts (${upcomingBirthdays.length})`
+                      : `تنبيهات أعياد الميلاد الذكية (العملاء والموظفون) (${upcomingBirthdays.length})`}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {isEn
+                      ? 'Automatically matches nearest branch and lets you send celebration packages & targeted menu offers.'
+                      : 'يرشح أقرب فرع تلقائياً للعميل ويتيح لك إرسال باقة احتفال وعرض مخصص له على المنيو وواتساب.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 text-xs">
+                <label className="text-slate-600 dark:text-slate-300 font-semibold">
+                  {isEn ? 'Alert before (days):' : 'التنبيه قبل الميلاد بـ (أيام):'}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={30}
+                  value={notifyDays}
+                  onChange={(e) =>
+                    updateRestaurant(activeRestaurant.id, {
+                      birthdayNotifyDaysBefore: Math.max(0, Math.min(30, Number(e.target.value) || 0)),
+                    })
+                  }
+                  className="w-16 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-center font-mono font-bold"
+                />
+              </div>
+            </div>
+
+            {upcomingBirthdays.length === 0 ? (
+              <div className="text-xs text-slate-500">
+                {isEn
+                  ? `No upcoming birthdays in the next ${notifyDays} days.`
+                  : `لا توجد أعياد ميلاد مسجلة خلال الـ ${notifyDays} أيام القادمة.`}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {upcomingBirthdays.map((b) => (
+                  <div
+                    key={b.id}
+                    className="p-3 rounded-xl border border-amber-500/30 bg-white dark:bg-slate-900 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white truncate">
+                        <span>{b.name}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-medium">
+                          {b.kind === 'staff' ? (isEn ? 'Staff' : 'موظف') : isEn ? 'Guest' : 'عميل'}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-amber-600 dark:text-amber-400 font-semibold">
+                        {b.daysLeft === 0
+                          ? isEn
+                            ? 'Today! 🎉'
+                            : 'اليوم! 🎉'
+                          : isEn
+                            ? `In ${b.daysLeft} days (${b.birthDate})`
+                            : `بعد ${b.daysLeft} يوم (${b.birthDate})`}
+                      </div>
+                      <div className="text-[10px] text-slate-500 flex items-center gap-1 truncate">
+                        <MapPin className="w-3 h-3 shrink-0" />
+                        <span>{b.nearestBranchName}</span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openBirthdayComposer(b)}
+                      className="px-2.5 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-[11px] font-bold hover:opacity-90 flex items-center gap-1 shrink-0"
+                    >
+                      <Gift className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'Celebrate' : 'عرض تهنئة'}</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
               <div className="text-xs text-slate-500">{isEn ? 'Registered Guests' : 'إجمالي العملاء المسجلين'}</div>
@@ -255,10 +514,20 @@ export function CustomersOffersTab() {
                           {c.phone}
                         </td>
                         <td className="px-4 py-3 font-medium">
-                          {orderTypeLabel(c.preferredOrderType)}
+                          <div>{orderTypeLabel(c.preferredOrderType)}</div>
+                          {c.birthDate && (
+                            <div className="text-[10px] text-amber-600 dark:text-amber-400 font-mono">
+                              🎂 {c.birthDate}
+                            </div>
+                          )}
                         </td>
-                        <td className="px-4 py-3 font-mono font-bold tabular-nums">
-                          {c.totalOrders}
+                        <td className="px-4 py-3">
+                          <div className="font-mono font-bold tabular-nums">{c.totalOrders}</div>
+                          <div className="text-[10px] text-slate-500 tabular-nums">
+                            {isEn
+                              ? `${c.dineInCount || 0}D · ${c.pickupCount || 0}P · ${c.deliveryCount || 0}Del`
+                              : `صالة ${c.dineInCount || 0} · استلام ${c.pickupCount || 0} · دليفري ${c.deliveryCount || 0}`}
+                          </div>
                         </td>
                         <td className="px-4 py-3">
                           <span className="inline-flex items-center gap-1 font-mono tabular-nums text-rose-500">
@@ -571,6 +840,130 @@ export function CustomersOffersTab() {
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* Birthday Celebration Package & Discount Composer Modal */}
+      {bdayTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
+          onClick={() => setBdayTarget(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4 text-xs shadow-2xl"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <Cake className="w-5 h-5 text-amber-500" />
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    {isEn ? `Birthday Offer — ${bdayTarget.name}` : `تجهيز عرض عيد ميلاد — ${bdayTarget.name}`}
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    {isEn ? 'Suggested Nearest Branch:' : 'أقرب فرع مقترح تلقائياً:'}{' '}
+                    <strong>{bdayTarget.nearestBranchName}</strong>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBdayTarget(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-slate-500 mb-1">
+                  {isEn ? 'Celebration Message' : 'رسالة التهنئة والعرض'}
+                </label>
+                <textarea
+                  rows={2}
+                  value={bdayHeadline}
+                  onChange={(e) => setBdayHeadline(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                <div>
+                  <label className="block text-slate-500 mb-1">{isEn ? 'Discount %' : 'خصم %'}</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={bdayDiscountPct}
+                    onChange={(e) => setBdayDiscountPct(e.target.value)}
+                    className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-500 mb-1">{isEn ? 'Promo Code' : 'كود الخصم'}</label>
+                  <input
+                    type="text"
+                    value={bdayPromoCode}
+                    onChange={(e) => setBdayPromoCode(e.target.value)}
+                    dir="ltr"
+                    className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono uppercase"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-500 mb-1">
+                    {isEn ? `Group Pkg / Person (${activeRestaurant.currency})` : `باقة الفرد (${activeRestaurant.currency})`}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={bdayPkgPerPerson}
+                    onChange={(e) => setBdayPkgPerPerson(e.target.value)}
+                    className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={bdayAskPreferredDate}
+                  onChange={(e) => setBdayAskPreferredDate(e.target.checked)}
+                />
+                <span>
+                  {isEn
+                    ? 'Ask guest to reply with their preferred celebration day & party size'
+                    : 'اطلب من العميل اختيار اليوم المناسب وعدد الضيوف لتجهيز طاولة الاحتفال'}
+                </span>
+              </label>
+
+              {bdayPublishedNotice && (
+                <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-semibold">
+                  {bdayPublishedNotice}
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={handlePublishTargetedBirthdayOffer}
+                className="py-2.5 px-3 rounded-xl bg-amber-500 text-slate-950 font-bold hover:opacity-90 flex items-center justify-center gap-1.5"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>{isEn ? 'Show Offer in Customer Menu' : 'تفعيل العرض داخل منيو العميل'}</span>
+              </button>
+              <a
+                href={bdayWhatsAppUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="py-2.5 px-3 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 flex items-center justify-center gap-1.5"
+              >
+                <ExternalLink className="w-4 h-4" />
+                <span>{isEn ? 'Send via WhatsApp' : 'إرسال التهنئة والباقة واتساب'}</span>
+              </a>
+            </div>
           </div>
         </div>
       )}

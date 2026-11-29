@@ -25,14 +25,15 @@ export function AnalyticsOverviewTab() {
   const {
     lang,
     activeRestaurant,
-    orders,
+    allBranchOrders,
     whatsappMessages,
     stations,
     printJobs,
-    shifts,
-    drawerExpenses,
+    allBranchShifts,
+    allBranchDrawerExpenses,
   } = useApp();
   const isEn = lang === 'en';
+  const branches = activeRestaurant.branches || [];
 
   const todayStr = useMemo(() => toInputDate(new Date()), []);
   const sevenDaysAgoStr = useMemo(() => {
@@ -45,46 +46,66 @@ export function AnalyticsOverviewTab() {
   const [includeWhatsapp, setIncludeWhatsapp] = useState(true);
   const [dateFrom, setDateFrom] = useState<string>(sevenDaysAgoStr);
   const [dateTo, setDateTo] = useState<string>(todayStr);
-  const [selectedShiftId, setSelectedShiftId] = useState<string>('all');
+  const [selectedBranchId, setSelectedBranchId] = useState<string>('all');
+  const [selectedShiftIds, setSelectedShiftIds] = useState<string[]>([]);
+
+  const branchScopedShifts = useMemo(
+    () =>
+      selectedBranchId === 'all'
+        ? allBranchShifts
+        : allBranchShifts.filter((sh) => sh.branchId === selectedBranchId),
+    [allBranchShifts, selectedBranchId],
+  );
+
+  const toggleShiftFilter = (shiftId: string) => {
+    setSelectedShiftIds((prev) =>
+      prev.includes(shiftId) ? prev.filter((id) => id !== shiftId) : [...prev, shiftId],
+    );
+  };
 
   const filteredOrders = useMemo(() => {
     const fromMs = dateFrom ? new Date(`${dateFrom}T00:00:00`).getTime() : 0;
     const toMs = dateTo ? new Date(`${dateTo}T23:59:59.999`).getTime() : Number.MAX_SAFE_INTEGER;
-    return orders.filter((o) => {
-      if (selectedShiftId !== 'all' && o.shiftId !== selectedShiftId) return false;
+    const shiftSet = new Set(selectedShiftIds);
+    return allBranchOrders.filter((o) => {
+      if (selectedBranchId !== 'all' && o.branchId !== selectedBranchId) return false;
+      if (shiftSet.size > 0 && (!o.shiftId || !shiftSet.has(o.shiftId))) return false;
       const t = new Date(o.createdAt).getTime();
       if (!Number.isNaN(t)) {
         if (t < fromMs || t > toMs) return false;
       }
       return true;
     });
-  }, [dateFrom, dateTo, orders, selectedShiftId]);
+  }, [allBranchOrders, dateFrom, dateTo, selectedBranchId, selectedShiftIds]);
 
   const filteredShifts = useMemo(() => {
     const fromMs = dateFrom ? new Date(`${dateFrom}T00:00:00`).getTime() : 0;
     const toMs = dateTo ? new Date(`${dateTo}T23:59:59.999`).getTime() : Number.MAX_SAFE_INTEGER;
-    return shifts.filter((sh) => {
-      if (selectedShiftId !== 'all' && sh.id !== selectedShiftId) return false;
+    const shiftSet = new Set(selectedShiftIds);
+    return branchScopedShifts.filter((sh) => {
+      if (shiftSet.size > 0 && !shiftSet.has(sh.id)) return false;
       const t = new Date(sh.startedAt).getTime();
       if (!Number.isNaN(t)) {
         if (t < fromMs || t > toMs) return false;
       }
       return true;
     });
-  }, [dateFrom, dateTo, selectedShiftId, shifts]);
+  }, [branchScopedShifts, dateFrom, dateTo, selectedShiftIds]);
 
   const filteredExpenses = useMemo(() => {
     const fromMs = dateFrom ? new Date(`${dateFrom}T00:00:00`).getTime() : 0;
     const toMs = dateTo ? new Date(`${dateTo}T23:59:59.999`).getTime() : Number.MAX_SAFE_INTEGER;
-    return drawerExpenses.filter((ex) => {
-      if (selectedShiftId !== 'all' && ex.shiftId !== selectedShiftId) return false;
+    const shiftSet = new Set(selectedShiftIds);
+    return allBranchDrawerExpenses.filter((ex) => {
+      if (selectedBranchId !== 'all' && ex.branchId !== selectedBranchId) return false;
+      if (shiftSet.size > 0 && (!ex.shiftId || !shiftSet.has(ex.shiftId))) return false;
       const t = new Date(ex.createdAt).getTime();
       if (!Number.isNaN(t)) {
         if (t < fromMs || t > toMs) return false;
       }
       return true;
     });
-  }, [dateFrom, dateTo, drawerExpenses, selectedShiftId]);
+  }, [allBranchDrawerExpenses, dateFrom, dateTo, selectedBranchId, selectedShiftIds]);
 
   const kpis = useMemo(() => {
     const nonCancelled = filteredOrders.filter((o) => o.status !== 'cancelled');
@@ -185,7 +206,8 @@ export function AnalyticsOverviewTab() {
   const handleResetFilters = () => {
     setDateFrom('');
     setDateTo('');
-    setSelectedShiftId('all');
+    setSelectedBranchId('all');
+    setSelectedShiftIds([]);
   };
 
   const handleExportPdf = () => {
@@ -245,23 +267,29 @@ export function AnalyticsOverviewTab() {
               onChange={(e) => setDateTo(e.target.value)}
               className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-xs"
             />
-            <select
-              value={selectedShiftId}
-              onChange={(e) => setSelectedShiftId(e.target.value)}
-              className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
-            >
-              <option value="all">{isEn ? 'All Shifts' : 'كل الورديات'}</option>
-              {shifts.map((sh) => (
-                <option key={sh.id} value={sh.id}>
-                  {sh.slotName} ({sh.cashierName})
-                </option>
-              ))}
-            </select>
-            {(dateFrom || dateTo || selectedShiftId !== 'all') && (
+            {branches.length > 0 && (
+              <select
+                value={selectedBranchId}
+                onChange={(e) => {
+                  setSelectedBranchId(e.target.value);
+                  setSelectedShiftIds([]);
+                }}
+                aria-label={isEn ? 'Filter by Branch' : 'تصفية حسب الفرع'}
+                className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-semibold"
+              >
+                <option value="all">{isEn ? 'All Branches' : 'كل الفروع'}</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {isEn ? b.nameEn : b.nameAr}
+                  </option>
+                ))}
+              </select>
+            )}
+            {(dateFrom || dateTo || selectedBranchId !== 'all' || selectedShiftIds.length > 0) && (
               <button
                 type="button"
                 onClick={handleResetFilters}
-                title={isEn ? 'Show all dates' : 'عرض كل التواريخ'}
+                title={isEn ? 'Reset filters' : 'إعادة ضبط الفلاتر'}
                 className="p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -288,6 +316,49 @@ export function AnalyticsOverviewTab() {
           </button>
         </div>
       </div>
+
+      {/* Multi-Select Shifts Filter Bar */}
+      {branchScopedShifts.length > 0 && (
+        <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center gap-2 text-xs no-print">
+          <span className="font-semibold text-slate-700 dark:text-slate-200">
+            {isEn ? 'Select Shifts (1 or more):' : 'تحديد الورديات (وردية أو أكثر):'}
+          </span>
+          <button
+            type="button"
+            onClick={() => setSelectedShiftIds([])}
+            className={`px-2.5 py-1 rounded-lg border font-semibold transition-colors ${
+              selectedShiftIds.length === 0
+                ? 'border-amber-500 bg-amber-500 text-slate-950'
+                : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+            }`}
+          >
+            {isEn ? 'All Shifts' : 'كل الورديات'} ({branchScopedShifts.length})
+          </button>
+          {branchScopedShifts.map((sh) => {
+            const checked = selectedShiftIds.includes(sh.id);
+            return (
+              <label
+                key={sh.id}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border cursor-pointer transition-colors ${
+                  checked
+                    ? 'border-amber-500 bg-amber-500/15 text-slate-900 dark:text-white font-semibold'
+                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() => toggleShiftFilter(sh.id)}
+                  className="rounded border-slate-300 text-amber-500 focus:ring-amber-500"
+                />
+                <span>
+                  {sh.slotName} · {sh.cashierName}
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      )}
 
       {/* PDF Report Section Filters */}
       <div className="flex flex-wrap items-center gap-6 text-xs text-slate-600 dark:text-slate-300 no-print">

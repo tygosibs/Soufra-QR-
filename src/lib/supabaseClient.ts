@@ -47,6 +47,9 @@ DECLARE
 BEGIN
   IF to_regclass('public.restaurants') IS NOT NULL THEN
     EXECUTE 'ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS owner_email text NOT NULL DEFAULT ''''';
+    EXECUTE 'ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS owner_birth_date text DEFAULT ''''';
+    EXECUTE 'ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS birthday_notify_days_before smallint NOT NULL DEFAULT 2';
+    EXECUTE 'ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS daily_hall_assignments jsonb NOT NULL DEFAULT ''[]''::jsonb';
     EXECUTE 'ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS facility_type text NOT NULL DEFAULT ''restaurant''';
     EXECUTE 'ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS facility_prefix text NOT NULL DEFAULT ''RE''';
     EXECUTE 'ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS facility_serial integer';
@@ -77,18 +80,49 @@ BEGIN
     EXECUTE 'CREATE POLICY "restaurants_owner_insert" ON public.restaurants FOR INSERT WITH CHECK (auth.uid() IS NOT NULL AND (owner_id = auth.uid() OR public.is_super_admin()))';
   END IF;
 
+  IF to_regclass('public.menu_categories') IS NOT NULL THEN
+    EXECUTE 'ALTER TABLE public.menu_categories ADD COLUMN IF NOT EXISTS image_url text DEFAULT ''''';
+  END IF;
+
   IF to_regclass('public.menu_items') IS NOT NULL THEN
     EXECUTE 'ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS disabled_branch_ids text[] NOT NULL DEFAULT ARRAY[]::text[]';
+    EXECUTE 'ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS is_hidden boolean NOT NULL DEFAULT false';
+  END IF;
+
+  IF to_regclass('public.prep_stations') IS NOT NULL THEN
+    EXECUTE 'ALTER TABLE public.prep_stations DROP CONSTRAINT IF EXISTS prep_stations_screen_type_check';
+    EXECUTE 'ALTER TABLE public.prep_stations ADD CONSTRAINT prep_stations_screen_type_check CHECK (screen_type IN (''prep'',''captain'',''cashier''))';
   END IF;
 
   IF to_regclass('public.staff_members') IS NOT NULL THEN
     EXECUTE 'ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS branch_id text DEFAULT ''''';
     EXECUTE 'ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS branch_name text DEFAULT ''''';
+    EXECUTE 'ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS birth_date text DEFAULT ''''';
+    EXECUTE 'ALTER TABLE public.staff_members DROP CONSTRAINT IF EXISTS staff_members_role_check';
+    EXECUTE 'ALTER TABLE public.staff_members ADD CONSTRAINT staff_members_role_check CHECK (role IN (''owner'',''general_manager'',''manager'',''branch_manager'',''accountant'',''hall_manager'',''cashier'',''kitchen'',''bar'',''pastry'',''captain'',''station_staff'',''custom''))';
   END IF;
 
   IF to_regclass('public.orders') IS NOT NULL THEN
     EXECUTE 'ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS branch_id text DEFAULT ''''';
     EXECUTE 'ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS branch_name text DEFAULT ''''';
+  END IF;
+
+  IF to_regclass('public.order_items') IS NOT NULL THEN
+    EXECUTE 'ALTER TABLE public.order_items ADD COLUMN IF NOT EXISTS guest_name text DEFAULT ''''';
+  END IF;
+
+  IF to_regclass('public.shifts') IS NOT NULL THEN
+    EXECUTE 'ALTER TABLE public.shifts ADD COLUMN IF NOT EXISTS branch_id text DEFAULT ''''';
+    EXECUTE 'ALTER TABLE public.shifts ADD COLUMN IF NOT EXISTS branch_name text DEFAULT ''''';
+  END IF;
+
+  IF to_regclass('public.drawer_expenses') IS NOT NULL THEN
+    EXECUTE 'ALTER TABLE public.drawer_expenses ADD COLUMN IF NOT EXISTS branch_id text DEFAULT ''''';
+  END IF;
+
+  IF to_regclass('public.service_calls') IS NOT NULL THEN
+    EXECUTE 'ALTER TABLE public.service_calls DROP CONSTRAINT IF EXISTS service_calls_call_type_check';
+    EXECUTE 'ALTER TABLE public.service_calls ADD CONSTRAINT service_calls_call_type_check CHECK (call_type IN (''call_waiter'',''clean_table'',''request_napkins'',''request_bill_cash'',''request_bill_card'',''cutlery_water''))';
   END IF;
 
   FOREACH t IN ARRAY ARRAY[
@@ -112,6 +146,7 @@ BEGIN
   IF to_regclass('public.menu_offers') IS NOT NULL THEN
     EXECUTE 'ALTER TABLE public.menu_offers ADD COLUMN IF NOT EXISTS promo_code text DEFAULT ''''';
     EXECUTE 'ALTER TABLE public.menu_offers ADD COLUMN IF NOT EXISTS discount_percent numeric(5,2) DEFAULT 0';
+    EXECUTE 'ALTER TABLE public.menu_offers ADD COLUMN IF NOT EXISTS target_phone text DEFAULT ''''';
   END IF;
 
   IF to_regclass('public.customers') IS NOT NULL THEN
@@ -119,6 +154,15 @@ BEGIN
     EXECUTE 'ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS last_order_items jsonb NOT NULL DEFAULT ''[]''::jsonb';
     EXECUTE 'ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS branch_id text DEFAULT ''''';
     EXECUTE 'ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS branch_name text DEFAULT ''''';
+    EXECUTE 'ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS birth_date text DEFAULT ''''';
+    EXECUTE 'ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS dine_in_count integer NOT NULL DEFAULT 0';
+    EXECUTE 'ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS pickup_count integer NOT NULL DEFAULT 0';
+    EXECUTE 'ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS delivery_count integer NOT NULL DEFAULT 0';
+  END IF;
+
+  IF to_regclass('public.platform_settings') IS NOT NULL THEN
+    EXECUTE 'ALTER TABLE public.platform_settings ADD COLUMN IF NOT EXISTS owner_birthday_notify_days_before smallint NOT NULL DEFAULT 2';
+    EXECUTE 'ALTER TABLE public.platform_settings ADD COLUMN IF NOT EXISTS platform_logo_url text DEFAULT ''''';
   END IF;
 
   FOREACH t IN ARRAY ARRAY['service_calls','orders','order_items','whatsapp_messages','thermal_print_jobs']

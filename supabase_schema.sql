@@ -109,6 +109,8 @@ ALTER TABLE public.platform_settings ADD COLUMN IF NOT EXISTS dashboard_tabs jso
 ALTER TABLE public.platform_settings ADD COLUMN IF NOT EXISTS landing_sections jsonb NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE public.platform_settings ADD COLUMN IF NOT EXISTS theme_order jsonb NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE public.platform_settings ADD COLUMN IF NOT EXISTS landing_config jsonb NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE public.platform_settings ADD COLUMN IF NOT EXISTS owner_birthday_notify_days_before integer NOT NULL DEFAULT 2;
+ALTER TABLE public.platform_settings ADD COLUMN IF NOT EXISTS platform_logo_url text DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS public.platform_promo_codes (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -179,6 +181,9 @@ ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS loyalty_config jsonb NOT
 ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS operations_config jsonb NOT NULL DEFAULT '{"defaultCashierFloat": 1000, "tableOverdueMinutes": 45}'::jsonb;
 ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS treasury_state jsonb NOT NULL DEFAULT '{"managerCustodyBalance": 0, "ownerVaultCashBalance": 0, "ownerVaultVisaTotal": 0}'::jsonb;
 ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS whatsapp_config jsonb NOT NULL DEFAULT '{"provider": "wa_link", "sharePhone": "", "includeOrderLink": true, "includeItemDetails": true}'::jsonb;
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS owner_birth_date text DEFAULT '';
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS birthday_notify_days_before smallint NOT NULL DEFAULT 2;
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS daily_hall_assignments jsonb NOT NULL DEFAULT '[]'::jsonb;
 
 CREATE OR REPLACE FUNCTION public.assign_restaurant_facility_code()
 RETURNS trigger
@@ -291,7 +296,7 @@ CREATE TABLE IF NOT EXISTS public.prep_stations (
   name_en text DEFAULT '',
   color text NOT NULL DEFAULT '#1E293B',
   icon text NOT NULL DEFAULT 'chef-hat',
-  screen_type text NOT NULL DEFAULT 'prep' CHECK (screen_type IN ('prep', 'captain')),
+  screen_type text NOT NULL DEFAULT 'prep' CHECK (screen_type IN ('prep', 'captain', 'cashier')),
   is_active boolean NOT NULL DEFAULT true,
   is_default_fallback boolean NOT NULL DEFAULT false,
   show_prices boolean NOT NULL DEFAULT false,
@@ -307,6 +312,8 @@ CREATE TABLE IF NOT EXISTS public.prep_stations (
 );
 
 ALTER TABLE public.prep_stations ADD COLUMN IF NOT EXISTS screen_type text NOT NULL DEFAULT 'prep';
+ALTER TABLE public.prep_stations DROP CONSTRAINT IF EXISTS prep_stations_screen_type_check;
+ALTER TABLE public.prep_stations ADD CONSTRAINT prep_stations_screen_type_check CHECK (screen_type IN ('prep', 'captain', 'cashier'));
 ALTER TABLE public.prep_stations ADD COLUMN IF NOT EXISTS is_default_fallback boolean NOT NULL DEFAULT false;
 ALTER TABLE public.prep_stations ADD COLUMN IF NOT EXISTS show_prices boolean NOT NULL DEFAULT false;
 ALTER TABLE public.prep_stations ADD COLUMN IF NOT EXISTS allowed_order_types text[] NOT NULL DEFAULT ARRAY['dine_in', 'delivery', 'pickup'];
@@ -395,6 +402,11 @@ ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS suspended_type text NO
 ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS suspended_until timestamptz;
 ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS suspended_reason text DEFAULT '';
 ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS last_login_at timestamptz;
+ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS birth_date text DEFAULT '';
+ALTER TABLE public.staff_members DROP CONSTRAINT IF EXISTS staff_members_role_check;
+ALTER TABLE public.staff_members ADD CONSTRAINT staff_members_role_check CHECK (
+  role IN ('owner', 'general_manager', 'manager', 'branch_manager', 'accountant', 'hall_manager', 'cashier', 'kitchen', 'bar', 'pastry', 'captain', 'station_staff', 'custom')
+);
 
 CREATE INDEX IF NOT EXISTS idx_staff_rest_user ON public.staff_members(restaurant_id, user_id);
 CREATE INDEX IF NOT EXISTS idx_staff_rest_username ON public.staff_members(restaurant_id, username);
@@ -488,12 +500,14 @@ CREATE TABLE IF NOT EXISTS public.menu_items (
 );
 
 ALTER TABLE public.menu_categories ADD COLUMN IF NOT EXISTS station_ids uuid[] NOT NULL DEFAULT ARRAY[]::uuid[];
+ALTER TABLE public.menu_categories ADD COLUMN IF NOT EXISTS image_url text DEFAULT '';
 
 ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS badge text NOT NULL DEFAULT 'none';
 ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS is_bogo boolean NOT NULL DEFAULT false;
 ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS orders_count integer NOT NULL DEFAULT 0;
 ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS station_ids uuid[] NOT NULL DEFAULT ARRAY[]::uuid[];
 ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS disabled_branch_ids text[] NOT NULL DEFAULT ARRAY[]::text[];
+ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS is_hidden boolean NOT NULL DEFAULT false;
 
 CREATE INDEX IF NOT EXISTS idx_menu_items_rest_cat ON public.menu_items(restaurant_id, category_id);
 
@@ -517,6 +531,9 @@ CREATE TABLE IF NOT EXISTS public.menu_offers (
 
 ALTER TABLE public.menu_offers ADD COLUMN IF NOT EXISTS promo_code text DEFAULT '';
 ALTER TABLE public.menu_offers ADD COLUMN IF NOT EXISTS discount_percent numeric(5, 2) DEFAULT 0;
+ALTER TABLE public.menu_offers ADD COLUMN IF NOT EXISTS target_phone text DEFAULT '';
+ALTER TABLE public.menu_offers ADD COLUMN IF NOT EXISTS package_price_per_person numeric(10, 2);
+ALTER TABLE public.menu_offers ADD COLUMN IF NOT EXISTS ask_preferred_date boolean NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS public.restaurant_promo_codes (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -559,6 +576,10 @@ ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS favorite_item_ids text[] N
 ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS last_order_items jsonb NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS branch_id text DEFAULT '';
 ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS branch_name text DEFAULT '';
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS birth_date text DEFAULT '';
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS dine_in_count integer NOT NULL DEFAULT 0;
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS pickup_count integer NOT NULL DEFAULT 0;
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS delivery_count integer NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS public.table_sessions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -581,12 +602,17 @@ CREATE TABLE IF NOT EXISTS public.service_calls (
   table_number text NOT NULL,
   session_id uuid REFERENCES public.table_sessions(id) ON DELETE SET NULL,
   guest_name text NOT NULL DEFAULT 'Guest',
-  call_type text NOT NULL CHECK (call_type IN ('call_waiter', 'request_bill_cash', 'request_bill_card', 'cutlery_water')),
+  call_type text NOT NULL CHECK (call_type IN ('call_waiter', 'clean_table', 'request_napkins', 'request_bill_cash', 'request_bill_card', 'cutlery_water')),
   status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'acknowledged', 'resolved')),
   handled_by_uid uuid REFERENCES auth.users(id),
   handled_by_name text DEFAULT '',
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.service_calls DROP CONSTRAINT IF EXISTS service_calls_call_type_check;
+ALTER TABLE public.service_calls ADD CONSTRAINT service_calls_call_type_check CHECK (
+  call_type IN ('call_waiter', 'clean_table', 'request_napkins', 'request_bill_cash', 'request_bill_card', 'cutlery_water')
 );
 
 -- ============================================================================
@@ -614,6 +640,9 @@ CREATE TABLE IF NOT EXISTS public.shifts (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE public.shifts ADD COLUMN IF NOT EXISTS branch_id text DEFAULT '';
+ALTER TABLE public.shifts ADD COLUMN IF NOT EXISTS branch_name text DEFAULT '';
+
 CREATE TABLE IF NOT EXISTS public.drawer_expenses (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
@@ -625,6 +654,8 @@ CREATE TABLE IF NOT EXISTS public.drawer_expenses (
   note text DEFAULT '',
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.drawer_expenses ADD COLUMN IF NOT EXISTS branch_id text DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS public.orders (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1183,7 +1214,10 @@ CREATE OR REPLACE FUNCTION public.upsert_guest_customer(
   p_address text DEFAULT '',
   p_favorite_item_ids text[] DEFAULT NULL,
   p_last_order_items jsonb DEFAULT NULL,
-  p_increment_orders boolean DEFAULT false
+  p_increment_orders boolean DEFAULT false,
+  p_birth_date text DEFAULT '',
+  p_branch_id text DEFAULT '',
+  p_branch_name text DEFAULT ''
 )
 RETURNS TABLE (
   id uuid,
@@ -1192,7 +1226,13 @@ RETURNS TABLE (
   phone text,
   preferred_order_type text,
   address text,
+  birth_date text,
+  branch_id text,
+  branch_name text,
   total_orders integer,
+  dine_in_count integer,
+  pickup_count integer,
+  delivery_count integer,
   first_order_discount_used boolean,
   favorite_item_ids text[],
   last_order_items jsonb,
@@ -1211,8 +1251,8 @@ BEGIN
   END IF;
 
   INSERT INTO public.customers (
-    restaurant_id, full_name, phone, preferred_order_type, address,
-    total_orders, favorite_item_ids, last_order_items, last_visit_at
+    restaurant_id, full_name, phone, preferred_order_type, address, birth_date, branch_id, branch_name,
+    total_orders, dine_in_count, pickup_count, delivery_count, favorite_item_ids, last_order_items, last_visit_at
   )
   VALUES (
     p_rest_id,
@@ -1220,7 +1260,13 @@ BEGIN
     v_phone,
     v_type,
     coalesce(p_address, ''),
+    coalesce(nullif(trim(p_birth_date), ''), ''),
+    coalesce(p_branch_id, ''),
+    coalesce(p_branch_name, ''),
     CASE WHEN p_increment_orders THEN 1 ELSE 0 END,
+    CASE WHEN p_increment_orders AND v_type = 'dine_in' THEN 1 ELSE 0 END,
+    CASE WHEN p_increment_orders AND v_type = 'pickup' THEN 1 ELSE 0 END,
+    CASE WHEN p_increment_orders AND v_type = 'delivery' THEN 1 ELSE 0 END,
     coalesce(p_favorite_item_ids, ARRAY[]::text[]),
     coalesce(p_last_order_items, '[]'::jsonb),
     now()
@@ -1229,7 +1275,13 @@ BEGIN
     full_name = coalesce(nullif(trim(EXCLUDED.full_name), ''), public.customers.full_name),
     preferred_order_type = v_type,
     address = CASE WHEN coalesce(EXCLUDED.address, '') <> '' THEN EXCLUDED.address ELSE public.customers.address END,
+    birth_date = CASE WHEN coalesce(EXCLUDED.birth_date, '') <> '' THEN EXCLUDED.birth_date ELSE public.customers.birth_date END,
+    branch_id = CASE WHEN coalesce(EXCLUDED.branch_id, '') <> '' THEN EXCLUDED.branch_id ELSE public.customers.branch_id END,
+    branch_name = CASE WHEN coalesce(EXCLUDED.branch_name, '') <> '' THEN EXCLUDED.branch_name ELSE public.customers.branch_name END,
     total_orders = CASE WHEN p_increment_orders THEN public.customers.total_orders + 1 ELSE public.customers.total_orders END,
+    dine_in_count = CASE WHEN p_increment_orders AND v_type = 'dine_in' THEN public.customers.dine_in_count + 1 ELSE public.customers.dine_in_count END,
+    pickup_count = CASE WHEN p_increment_orders AND v_type = 'pickup' THEN public.customers.pickup_count + 1 ELSE public.customers.pickup_count END,
+    delivery_count = CASE WHEN p_increment_orders AND v_type = 'delivery' THEN public.customers.delivery_count + 1 ELSE public.customers.delivery_count END,
     first_order_discount_used = CASE WHEN p_increment_orders AND public.customers.total_orders = 0 THEN true ELSE public.customers.first_order_discount_used END,
     favorite_item_ids = coalesce(p_favorite_item_ids, public.customers.favorite_item_ids),
     last_order_items = coalesce(p_last_order_items, public.customers.last_order_items),
@@ -1238,8 +1290,9 @@ BEGIN
   RETURN QUERY
   SELECT
     c.id, c.restaurant_id, c.full_name, c.phone, c.preferred_order_type,
-    c.address, c.total_orders, c.first_order_discount_used,
-    c.favorite_item_ids, c.last_order_items, c.last_visit_at
+    c.address, coalesce(c.birth_date, ''), coalesce(c.branch_id, ''), coalesce(c.branch_name, ''),
+    c.total_orders, coalesce(c.dine_in_count, 0), coalesce(c.pickup_count, 0), coalesce(c.delivery_count, 0),
+    c.first_order_discount_used, c.favorite_item_ids, c.last_order_items, c.last_visit_at
   FROM public.customers c
   WHERE c.restaurant_id = p_rest_id AND c.phone = v_phone
   LIMIT 1;
@@ -1254,7 +1307,13 @@ RETURNS TABLE (
   phone text,
   preferred_order_type text,
   address text,
+  birth_date text,
+  branch_id text,
+  branch_name text,
   total_orders integer,
+  dine_in_count integer,
+  pickup_count integer,
+  delivery_count integer,
   first_order_discount_used boolean,
   favorite_item_ids text[],
   last_order_items jsonb,
@@ -1267,8 +1326,9 @@ SET search_path = public
 AS $$
   SELECT
     c.id, c.restaurant_id, c.full_name, c.phone, c.preferred_order_type,
-    c.address, c.total_orders, c.first_order_discount_used,
-    c.favorite_item_ids, c.last_order_items, c.last_visit_at
+    c.address, coalesce(c.birth_date, ''), coalesce(c.branch_id, ''), coalesce(c.branch_name, ''),
+    c.total_orders, coalesce(c.dine_in_count, 0), coalesce(c.pickup_count, 0), coalesce(c.delivery_count, 0),
+    c.first_order_discount_used, c.favorite_item_ids, c.last_order_items, c.last_visit_at
   FROM public.customers c
   WHERE c.restaurant_id = p_rest_id AND trim(c.phone) = trim(p_phone)
   LIMIT 1;
@@ -1281,7 +1341,7 @@ GRANT EXECUTE ON FUNCTION public.lookup_public_menu_by_slug(text) TO anon, authe
 GRANT EXECUTE ON FUNCTION public.update_staff_portal_password(uuid, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_staff_invite(text, text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.can_guest_insert_order_item(uuid, uuid) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.upsert_guest_customer(uuid, text, text, text, text, text[], jsonb, boolean) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.upsert_guest_customer(uuid, text, text, text, text, text[], jsonb, boolean, text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.lookup_guest_profile(uuid, text) TO anon, authenticated;
 
 -- ============================================================================

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppProvider, useApp } from './contexts/AppContext';
 import { MainRoute, TopNav } from './components/TopNav';
 import { LandingHub } from './components/LandingHub';
@@ -86,6 +86,23 @@ function AppShell() {
   const [portalUserParam, setPortalUserParam] = useState<string>('');
   const [resolvingMenu, setResolvingMenu] = useState<boolean>(() => Boolean(getMenuSlugFromLocation()));
   const [menuNotFoundSlug, setMenuNotFoundSlug] = useState<string>('');
+  const urlBootHandledRef = useRef<boolean>(false);
+
+  const clearPortalQueryParams = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('portal') || params.has('user') || params.has('admin')) {
+      params.delete('portal');
+      params.delete('user');
+      params.delete('admin');
+      const nextSearch = params.toString();
+      window.history.replaceState(
+        {},
+        '',
+        `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}`,
+      );
+    }
+  }, []);
 
   const navigateRoute = (nextRoute: MainRoute) => {
     if (nextRoute !== 'menu') {
@@ -115,7 +132,15 @@ function AppShell() {
     const portalUser = params.get('user');
     const adminAccess = params.get('admin');
 
+    if (tbl) setTableParam(tbl);
+    if (hall) setHallParam(hall);
+
+    if (urlBootHandledRef.current || isAuthenticated) {
+      return;
+    }
+
     if (portalSlug) {
+      urlBootHandledRef.current = true;
       const found = restaurants.find(
         (r) =>
           r.slug.toLowerCase() === portalSlug.toLowerCase() ||
@@ -127,13 +152,11 @@ function AppShell() {
       setAuthTab('staff_portal');
       setAuthOpen(true);
     } else if (adminAccess === '1') {
+      urlBootHandledRef.current = true;
       setAuthTab('signin');
       setAuthOpen(true);
-    } else if (tbl || hall) {
-      if (tbl) setTableParam(tbl);
-      if (hall) setHallParam(hall);
     }
-  }, [restaurants, setActiveRestaurantId]);
+  }, [isAuthenticated, restaurants, setActiveRestaurantId]);
 
   useEffect(() => {
     const slug = getMenuSlugFromLocation();
@@ -152,18 +175,34 @@ function AppShell() {
     setResolvingMenu(true);
     setMenuNotFoundSlug('');
 
-    void resolveMenuBySlug(slug).then((resolved) => {
-      if (cancelled) return;
-      if (!resolved) {
+    const failsafeTimer = window.setTimeout(() => {
+      if (!cancelled) {
+        setResolvingMenu(false);
         setMenuNotFoundSlug(slug);
-      } else {
-        setMenuNotFoundSlug('');
       }
-      setResolvingMenu(false);
-    });
+    }, 9000);
+
+    void resolveMenuBySlug(slug)
+      .then((resolved) => {
+        if (cancelled) return;
+        window.clearTimeout(failsafeTimer);
+        if (!resolved) {
+          setMenuNotFoundSlug(slug);
+        } else {
+          setMenuNotFoundSlug('');
+        }
+        setResolvingMenu(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        window.clearTimeout(failsafeTimer);
+        setMenuNotFoundSlug(slug);
+        setResolvingMenu(false);
+      });
 
     return () => {
       cancelled = true;
+      window.clearTimeout(failsafeTimer);
     };
   }, [resolveMenuBySlug]);
 
@@ -240,6 +279,7 @@ function AppShell() {
   };
 
   const handleStaffRouted = (allowedScreens: string[], allowedStations: string[]) => {
+    clearPortalQueryParams();
     const hasAdmin = allowedScreens.some((s) =>
       ['cashier', 'hall_manager', 'staff_management', 'menu_editor', 'shift_reports', 'captain'].includes(s),
     );
@@ -283,10 +323,6 @@ function AppShell() {
         restaurantSlug={activeMenuBranch?.menuSlug || activeRestaurant.slug}
         sidebarOpen={dashboardSidebarOpen}
         onToggleSidebar={() => setDashboardSidebarOpen((prev) => !prev)}
-        onOpenEstablishmentSettings={() => {
-          navigateRoute('admin');
-          setDashboardTab('settings');
-        }}
         onGoWorkspaceHome={handleGoWorkspaceHome}
       />
 
@@ -312,6 +348,7 @@ function AppShell() {
             setRoute('menu');
           }}
           onOpenKds={() => navigateRoute('kds')}
+          onBackToSuperAdmin={isSuperAdmin ? () => navigateRoute('superadmin') : undefined}
         />
       )}
       {route === 'kds' && <KitchenDepartmentsView />}
@@ -353,7 +390,14 @@ function AppShell() {
         )
       )}
       {route === 'superadmin' && (
-        <SuperAdminConsole onOpenAuth={() => openAuthModal('signin')} />
+        <SuperAdminConsole
+          onOpenAuth={() => openAuthModal('signin')}
+          onEnterRestaurant={(restId) => {
+            setActiveRestaurantId(restId);
+            setDashboardTab('analytics');
+            navigateRoute('admin');
+          }}
+        />
       )}
 
       <AuthModal
@@ -361,12 +405,19 @@ function AppShell() {
         initialTab={authTab}
         initialPortalSlug={portalSlugParam}
         initialPortalUsername={portalUserParam}
-        onClose={() => setAuthOpen(false)}
+        onClose={() => {
+          clearPortalQueryParams();
+          setAuthOpen(false);
+        }}
         onOwnerRegistered={() => {
+          clearPortalQueryParams();
           setDashboardTab('analytics');
           navigateRoute('admin');
         }}
-        onSuperAdminAuthenticated={() => navigateRoute('superadmin')}
+        onSuperAdminAuthenticated={() => {
+          clearPortalQueryParams();
+          navigateRoute('superadmin');
+        }}
         onStaffAuthenticated={handleStaffRouted}
       />
     </div>
