@@ -41,7 +41,7 @@ export function TopNav({
       if (item.id === 'superadmin' || item.id === 'landing') return false;
       if (item.id === 'admin') {
         return activeStaffUser.allowedScreens.some((s) =>
-          ['cashier', 'hall_manager', 'staff_management', 'menu_editor', 'shift_reports', 'captain'].includes(s),
+          ['cashier', 'hall_manager', 'staff_management', 'menu_editor', 'shift_reports', 'captain', 'host', 'accountant'].includes(s),
         );
       }
       if (item.id === 'kds') {
@@ -80,7 +80,7 @@ export function TopNav({
       <header className="sticky top-0 z-40 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md no-print">
         <div className="max-w-[1440px] mx-auto px-3 sm:px-5 h-14 flex items-center justify-between gap-2">
           {/* Start Edge: Sidebar Toggle + Establishment Identity (or Soufra QR only for SuperAdmin / Onboarding) */}
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 overflow-hidden">
             {currentRoute === 'admin' && onToggleSidebar && (
               <button
                 type="button"
@@ -113,10 +113,10 @@ export function TopNav({
               <button
                 type="button"
                 onClick={() => onNavigate('superadmin')}
-                className="flex items-center gap-2 min-w-0 px-2.5 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs font-bold text-slate-900 dark:text-white truncate"
+                className="flex items-center gap-1.5 min-w-0 px-2.5 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs font-bold text-slate-900 dark:text-white truncate"
               >
                 <ShieldCheck className="w-4 h-4 text-amber-500 shrink-0" />
-                <span className="truncate">
+                <span className="truncate hidden xs:inline sm:inline">
                   {isEn ? 'Super Admin' : 'إدارة المنصة'}
                 </span>
               </button>
@@ -133,7 +133,7 @@ export function TopNav({
                     referrerPolicy="no-referrer"
                     className="w-8 h-8 rounded-xl object-cover border border-slate-200 dark:border-slate-700 shrink-0"
                   />
-                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate max-w-[160px] sm:max-w-[260px]">
+                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate max-w-[140px] sm:max-w-[260px]">
                     {isEn ? activeRestaurant.nameEn : activeRestaurant.nameAr}
                   </span>
                 </button>
@@ -147,10 +147,13 @@ export function TopNav({
               <button
                 type="button"
                 onClick={() => onNavigate('superadmin')}
-                className="px-3 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap hover:opacity-90 transition-opacity"
+                className="px-2.5 sm:px-3 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity"
               >
                 <ShieldCheck className="w-4 h-4 shrink-0" />
-                <span>{isEn ? 'Back to Super Admin' : 'العودة للوحة السوبر أدمن'}</span>
+                <span className="hidden sm:inline">
+                  {isEn ? 'Back to Super Admin' : 'العودة للوحة السوبر أدمن'}
+                </span>
+                <span className="sm:hidden">{isEn ? 'Admin' : 'الأدمن'}</span>
               </button>
             )}
 

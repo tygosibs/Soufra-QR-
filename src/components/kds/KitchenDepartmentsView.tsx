@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
-import { BellRing, CheckCircle2, Printer, MessageSquare, CreditCard, Banknote, Split } from 'lucide-react';
+import { BellRing, CheckCircle2, Printer, MessageSquare } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import {
-  buildCustomerReceiptTicket,
   buildStationKitchenTicket,
   buildWhatsAppShareUrl,
   FormattedTicket,
 } from '../../lib/thermalPrinter';
 import { ItemPrepState } from '../../types/soufra';
+import { NotificationCenterBar } from '../NotificationCenterBar';
 import { ThermalTicketModal } from '../ThermalTicketModal';
 
 function formatKdsServiceCall(callType: string, isEn: boolean): string {
@@ -37,22 +37,30 @@ export function KitchenDepartmentsView() {
     orders,
     serviceCalls,
     advanceOrderItemPrepState,
-    settleOrder,
     resolveServiceCall,
     sendWhatsAppMessage,
     enqueueThermalPrintJob,
   } = useApp();
   const isEn = lang === 'en';
 
+  const prepStationsOnly = useMemo(
+    () => stations.filter((st) => st.screenType !== 'cashier' && st.stationKey !== 'cashier'),
+    [stations],
+  );
+
   const visibleStations = useMemo(() => {
-    if (!activeStaffUser || activeStaffUser.role === 'owner' || isSuperAdmin) return stations;
-    if (activeStaffUser.role === 'manager' && activeStaffUser.permissions.canViewOrders) return stations;
-    return stations.filter(
+    if (!activeStaffUser || activeStaffUser.role === 'owner' || isSuperAdmin) {
+      return prepStationsOnly;
+    }
+    if (activeStaffUser.role === 'manager' && activeStaffUser.permissions.canViewOrders) {
+      return prepStationsOnly;
+    }
+    return prepStationsOnly.filter(
       (st) =>
         activeStaffUser.allowedStations.includes(st.stationKey) ||
         activeStaffUser.allowedScreens.includes(`station:${st.stationKey}`),
     );
-  }, [activeStaffUser, isSuperAdmin, stations]);
+  }, [activeStaffUser, isSuperAdmin, prepStationsOnly]);
 
   const canUpdatePrep =
     !activeStaffUser ||
@@ -66,43 +74,25 @@ export function KitchenDepartmentsView() {
     isSuperAdmin ||
     activeStaffUser.permissions.canManageServiceCalls;
 
-  const canSettle =
-    !activeStaffUser ||
-    activeStaffUser.role === 'owner' ||
-    isSuperAdmin ||
-    activeStaffUser.permissions.canSettleChecks;
-
-  const canSeeCashier =
-    !activeStaffUser ||
-    activeStaffUser.role === 'owner' ||
-    isSuperAdmin ||
-    activeStaffUser.allowedScreens.includes('cashier') ||
-    activeStaffUser.permissions.canSettleChecks;
-
   const canSeeAllStations =
     !activeStaffUser ||
     activeStaffUser.role === 'owner' ||
     isSuperAdmin ||
-    visibleStations.length === stations.length;
+    visibleStations.length === prepStationsOnly.length;
 
   const [activeStation, setActiveStation] = useState<string>(
-    canSeeAllStations ? 'all' : visibleStations[0]?.stationKey || (canSeeCashier ? 'cashier' : 'all'),
+    canSeeAllStations ? 'all' : visibleStations[0]?.stationKey || 'all',
   );
-  const activeStationObj = stations.find((s) => s.stationKey === activeStation);
-  const isCashierMode =
-    activeStation === 'cashier' ||
-    (activeStationObj?.screenType === 'cashier' && Boolean(activeStationObj.showPrices));
   const [ticketModal, setTicketModal] = useState<FormattedTicket | null>(null);
   const [toast, setToast] = useState<string>('');
-  const [splittingOrderId, setSplittingOrderId] = useState<string | null>(null);
-  const [splitCashInput, setSplitCashInput] = useState('');
 
   const filteredOrders = useMemo(() => {
     const allowedKeys = new Set(visibleStations.map((s) => s.stationKey));
     return orders
+      .filter((o) => o.status !== 'completed' && o.status !== 'cancelled')
       .map((order) => {
         const items =
-          activeStation === 'all' || activeStation === 'cashier'
+          activeStation === 'all'
             ? order.items.filter((i) => canSeeAllStations || allowedKeys.has(i.stationKey))
             : order.items.filter((i) => i.stationKey === activeStation);
         return { ...order, visibleItems: items };
@@ -128,20 +118,15 @@ export function KitchenDepartmentsView() {
   const handlePrintStation = (orderId: string) => {
     const order = orders.find((o) => o.id === orderId);
     if (!order) return;
-    if (isCashierMode) {
-      enqueueThermalPrintJob(order, 'cashier', 'browser', 80);
-      setTicketModal(buildCustomerReceiptTicket(activeRestaurant, order, lang, 80));
-    } else {
-      const stationTarget = activeStation === 'all' ? 'kitchen' : activeStation;
-      const items =
-        activeStation === 'all'
-          ? order.items
-          : order.items.filter((i) => i.stationKey === activeStation);
-      enqueueThermalPrintJob(order, stationTarget, 'browser', 80);
-      setTicketModal(
-        buildStationKitchenTicket(activeRestaurant, order, stationTarget, items, lang, 80),
-      );
-    }
+    const stationTarget = activeStation === 'all' ? 'kitchen' : activeStation;
+    const items =
+      activeStation === 'all'
+        ? order.items
+        : order.items.filter((i) => i.stationKey === activeStation);
+    enqueueThermalPrintJob(order, stationTarget, 'browser', 80);
+    setTicketModal(
+      buildStationKitchenTicket(activeRestaurant, order, stationTarget, items, lang, 80),
+    );
   };
 
   const buildReadyBody = (order: typeof orders[number]) =>
@@ -170,12 +155,12 @@ export function KitchenDepartmentsView() {
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-            {isEn ? 'Kitchen Departments & Cashier KDS' : 'شاشة أقسام المطبخ والكاشير المباشرة'}
+            {isEn ? 'Kitchen Preparation Screens (KDS)' : 'شاشات المطبخ وأقسام التحضير المباشرة'}
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             {isEn
               ? `${activeRestaurant.nameEn} · Automatic per-item routing across preparation stations`
-              : `${activeRestaurant.nameAr} · توزيع آلي للأطباق على أقسام التحضير`}
+              : `${activeRestaurant.nameAr} · توزيع آلي للأصناف على أقسام التحضير (بدون أسعار)`}
           </p>
         </div>
 
@@ -207,21 +192,15 @@ export function KitchenDepartmentsView() {
               {isEn ? st.nameEn : st.nameAr}
             </button>
           ))}
-          {canSeeCashier && (
-            <button
-              type="button"
-              onClick={() => setActiveStation('cashier')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
-                activeStation === 'cashier'
-                  ? 'bg-amber-500 text-slate-950 font-semibold shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              {isEn ? 'Cashier POS' : 'صندوق الكاشير'}
-            </button>
-          )}
         </div>
       </div>
+
+      {/* Station-Scoped Notification Center */}
+      <NotificationCenterBar
+        actorRole={activeStaffUser?.role || 'kitchen'}
+        actorKey={activeStaffUser?.id || 'owner_kds_view'}
+        allowedStations={activeStation === 'all' ? visibleStations.map((s) => s.stationKey) : [activeStation]}
+      />
 
       {toast && (
         <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2">
@@ -376,82 +355,15 @@ export function KitchenDepartmentsView() {
                 </a>
               </div>
 
-              {isCashierMode && canSettle ? (
-                order.status !== 'completed' ? (
-                  <div className="flex flex-col gap-2 w-full sm:w-auto">
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => settleOrder(order.id, 'cash')}
-                        className="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-900 text-white dark:bg-slate-800 hover:opacity-90 flex items-center gap-1"
-                      >
-                        <Banknote className="w-3.5 h-3.5" />
-                        <span>{isEn ? 'Cash' : 'كاش'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => settleOrder(order.id, 'visa')}
-                        className="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-amber-500 text-slate-950 hover:opacity-90 flex items-center gap-1"
-                      >
-                        <CreditCard className="w-3.5 h-3.5" />
-                        <span>{isEn ? 'Visa' : 'فيزا'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSplittingOrderId(splittingOrderId === order.id ? null : order.id);
-                          setSplitCashInput(String(Math.round(order.total / 2)));
-                        }}
-                        className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-white dark:hover:bg-slate-800 flex items-center gap-1"
-                      >
-                        <Split className="w-3.5 h-3.5" />
-                        <span>{isEn ? 'Split' : 'مقسم'}</span>
-                      </button>
-                    </div>
-                    {splittingOrderId === order.id && (
-                      <div className="flex items-center gap-1.5 text-[11px]">
-                        <input
-                          type="number"
-                          min={0}
-                          max={order.total}
-                          value={splitCashInput}
-                          onChange={(e) => setSplitCashInput(e.target.value)}
-                          className="w-20 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
-                        />
-                        <span className="font-mono text-slate-500">
-                          + {Math.max(0, order.total - (Number(splitCashInput) || 0)).toFixed(0)} Visa
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const cashAmt = Math.min(order.total, Math.max(0, Number(splitCashInput) || 0));
-                            const visaAmt = Math.max(0, order.total - cashAmt);
-                            settleOrder(order.id, 'split', { cashAmount: cashAmt, visaAmount: visaAmt });
-                            setSplittingOrderId(null);
-                          }}
-                          className="px-2 py-1 rounded bg-emerald-600 text-white font-bold"
-                        >
-                          {isEn ? 'OK' : 'تأكيد'}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <span className="text-xs font-mono font-bold tabular-nums text-slate-700 dark:text-slate-300">
-                    {order.total.toFixed(2)} {activeRestaurant.currency}
-                  </span>
-                )
-              ) : (
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  {order.visibleItems.every((i) => i.prepState === 'served' || i.prepState === 'ready')
-                    ? isEn
-                      ? 'Ready / Served ✓'
-                      : 'جاهز للتقديم ✓'
-                    : isEn
-                      ? 'Prep Mode · No Prices'
-                      : 'شاشة تحضير · بدون أسعار'}
-                </span>
-              )}
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                {order.visibleItems.every((i) => i.prepState === 'served' || i.prepState === 'ready')
+                  ? isEn
+                    ? 'Ready / Served ✓'
+                    : 'جاهز للتقديم ✓'
+                  : isEn
+                    ? 'Prep Mode · No Prices'
+                    : 'شاشة تحضير · بدون أسعار'}
+              </span>
             </div>
           </div>
         ))}

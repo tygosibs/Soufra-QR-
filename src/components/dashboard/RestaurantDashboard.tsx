@@ -21,11 +21,17 @@ import {
   ExternalLink,
   CreditCard,
   Gift,
+  ClipboardList,
+  DoorOpen,
+  ClipboardCheck,
 } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { SUPABASE_QUICK_GRANT_SQL } from '../../lib/supabaseClient';
 import { AnalyticsOverviewTab } from './AnalyticsOverviewTab';
-import { CashierCaptainPosTab } from './CashierCaptainPosTab';
+import { CashierPosScreen } from './CashierPosScreen';
+import { CaptainFloorScreen } from './CaptainFloorScreen';
+import { HostFloorScreen } from './HostFloorScreen';
+import { AccountantAuditTab } from './AccountantAuditTab';
 import { CustomersOffersTab } from './CustomersOffersTab';
 import { WhatsAppHubTab } from './WhatsAppHubTab';
 import { ThermalPrintQueueTab } from './ThermalPrintQueueTab';
@@ -54,7 +60,10 @@ interface RestaurantDashboardProps {
 
 const TAB_ICONS: Record<DashboardTabConfig['id'], typeof BarChart3> = {
   analytics: BarChart3,
-  pos_cashier: CreditCard,
+  cashier_pos: CreditCard,
+  captain_floor: ClipboardList,
+  host_floor: DoorOpen,
+  accountant_audit: ClipboardCheck,
   customers: Gift,
   whatsapp: MessageSquare,
   printer: Printer,
@@ -98,32 +107,61 @@ export function RestaurantDashboard({
 
   const [copiedGrantSql, setCopiedGrantSql] = useState(false);
 
-  // Enforce strict RBAC tab visibility when an employee is logged in
+  // Enforce strict RBAC & screen isolation when an employee is logged in
   const visibleTabs = platformConfig.dashboardTabs.filter((tab) => {
     if (!tab.visible) return false;
     if (!activeStaffUser || activeStaffUser.role === 'owner' || isSuperAdmin) return true;
     const p = activeStaffUser.permissions;
-    if (tab.id === 'analytics') return p.canViewShiftReports;
-    if (tab.id === 'pos_cashier')
+    const screens = activeStaffUser.allowedScreens || [];
+    const role = activeStaffUser.role;
+    const isManagerRole =
+      role === 'general_manager' || role === 'manager' || role === 'branch_manager';
+
+    if (tab.id === 'analytics') {
+      return p.canViewShiftReports || screens.includes('shift_reports');
+    }
+    if (tab.id === 'cashier_pos') {
+      if (role === 'captain' || role === 'host' || role === 'accountant') {
+        return screens.includes('cashier');
+      }
+      return p.canSettleChecks || p.canManageShifts || screens.includes('cashier');
+    }
+    if (tab.id === 'captain_floor') {
+      if (role === 'cashier' || role === 'host' || role === 'accountant') {
+        return screens.includes('captain');
+      }
       return (
-        p.canSettleChecks ||
-        p.canAddEditTableOrders ||
-        p.canManageShifts ||
-        activeStaffUser.allowedScreens.includes('cashier') ||
-        activeStaffUser.allowedScreens.includes('captain')
+        role === 'captain' ||
+        role === 'hall_manager' ||
+        isManagerRole ||
+        screens.includes('captain') ||
+        p.canAddEditTableOrders
       );
+    }
+    if (tab.id === 'host_floor') {
+      if (role === 'cashier' || role === 'captain' || role === 'accountant') {
+        return screens.includes('host');
+      }
+      return role === 'host' || role === 'hall_manager' || isManagerRole || screens.includes('host');
+    }
+    if (tab.id === 'accountant_audit') {
+      return (
+        role === 'accountant' ||
+        isManagerRole ||
+        screens.includes('accountant') ||
+        p.canEditClosedChecks ||
+        p.canEditDrawerFloat
+      );
+    }
     if (tab.id === 'customers') return p.canManageCustomers;
     if (tab.id === 'whatsapp') return p.canConfigureOperations;
     if (tab.id === 'printer') return p.canSettleChecks || p.canManageStations;
     if (tab.id === 'stations') return p.canManageStations;
-    if (tab.id === 'menu') return p.canEditMenu || p.canPauseItems;
-    if (tab.id === 'tables_qr')
-      return (
-        p.canManageHalls ||
-        p.canManageHallAssignments ||
-        activeStaffUser.allowedScreens.includes('captain')
-      );
-    if (tab.id === 'staff') return p.canManageStaff;
+    if (tab.id === 'menu') return p.canEditMenu || p.canPauseItems || screens.includes('menu_editor');
+    if (tab.id === 'tables_qr') {
+      return p.canManageHalls || p.canManageHallAssignments || screens.includes('hall_manager');
+    }
+    if (tab.id === 'staff') return p.canManageStaff || screens.includes('staff_management');
     if (tab.id === 'themes') return p.canEditMenu || p.canConfigureOperations;
     return false;
   });
@@ -524,7 +562,10 @@ export function RestaurantDashboard({
         ) : (
           <>
             {activeTab === 'analytics' && <AnalyticsOverviewTab />}
-            {activeTab === 'pos_cashier' && <CashierCaptainPosTab />}
+            {activeTab === 'cashier_pos' && <CashierPosScreen />}
+            {activeTab === 'captain_floor' && <CaptainFloorScreen />}
+            {activeTab === 'host_floor' && <HostFloorScreen />}
+            {activeTab === 'accountant_audit' && <AccountantAuditTab />}
             {activeTab === 'customers' && <CustomersOffersTab />}
             {activeTab === 'whatsapp' && <WhatsAppHubTab />}
             {activeTab === 'printer' && <ThermalPrintQueueTab />}

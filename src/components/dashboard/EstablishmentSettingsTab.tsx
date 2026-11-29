@@ -44,6 +44,9 @@ export function EstablishmentSettingsTab() {
   const [currency, setCurrency] = useState(activeRestaurant.currency);
   const [taxRate, setTaxRate] = useState(String(activeRestaurant.taxRate));
   const [serviceCharge, setServiceCharge] = useState(String(activeRestaurant.serviceCharge));
+  const [tableOverdueMinutes, setTableOverdueMinutes] = useState(
+    String(activeRestaurant.tableOverdueMinutes ?? 120),
+  );
   const [isOpen, setIsOpen] = useState(activeRestaurant.isOpen);
   const [savedNotice, setSavedNotice] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -91,6 +94,7 @@ export function EstablishmentSettingsTab() {
     setCurrency(activeRestaurant.currency);
     setTaxRate(String(activeRestaurant.taxRate));
     setServiceCharge(String(activeRestaurant.serviceCharge));
+    setTableOverdueMinutes(String(activeRestaurant.tableOverdueMinutes ?? 120));
     setIsOpen(activeRestaurant.isOpen);
   }, [activeRestaurant]);
 
@@ -123,6 +127,7 @@ export function EstablishmentSettingsTab() {
       currency: currency.trim() || 'EGP',
       taxRate: Math.max(0, Number(taxRate) || 0),
       serviceCharge: Math.max(0, Number(serviceCharge) || 0),
+      tableOverdueMinutes: Math.max(10, Number(tableOverdueMinutes) || 120),
       isOpen,
       whatsappConfig: {
         ...activeRestaurant.whatsappConfig,
@@ -400,7 +405,7 @@ export function EstablishmentSettingsTab() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
               {isEn ? 'Currency' : 'العملة'}
@@ -443,6 +448,22 @@ export function EstablishmentSettingsTab() {
               min="0"
               value={serviceCharge}
               onChange={(e) => setServiceCharge(e.target.value)}
+              dir="ltr"
+              className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono tabular-nums"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              {isEn ? 'Table Overdue Alert (min)' : 'مدة تأخر الطاولة (بالدقائق)'}
+            </label>
+            <input
+              type="number"
+              min="10"
+              max="600"
+              step="5"
+              value={tableOverdueMinutes}
+              onChange={(e) => setTableOverdueMinutes(e.target.value)}
               dir="ltr"
               className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono tabular-nums"
             />

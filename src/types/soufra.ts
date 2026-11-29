@@ -26,6 +26,7 @@ export type StaffRole =
   | 'accountant'
   | 'hall_manager'
   | 'cashier'
+  | 'host'
   | 'kitchen'
   | 'bar'
   | 'pastry'
@@ -92,10 +93,14 @@ export interface DailyHallAssignment {
   id: string;
   date: string; // YYYY-MM-DD
   shiftSlot: string;
-  hallId: string;
+  hallId: string; // 'all' or specific Hall.id
   captainId?: string;
   captainName: string;
   branchId?: string;
+  tableFrom?: string;
+  tableTo?: string;
+  tableNumbers?: string[];
+  assignedByName?: string;
 }
 
 export interface Hall {
@@ -125,6 +130,7 @@ export interface RestaurantTable {
   tableNumber: string;
   seats: number;
   status: 'empty' | 'occupied' | 'bill_requested' | 'overdue';
+  occupiedSince?: string;
   assignedCaptainName?: string;
   qrStyle: QrStyleConfig;
 }
@@ -220,6 +226,13 @@ export interface OrderItem {
   updatedByName?: string;
 }
 
+export interface OrderAuditEntry {
+  at: string;
+  actor: string;
+  action: 'edit' | 'cancel' | 'reopen' | 'discount' | 'add_items';
+  reason: string;
+}
+
 export interface Order {
   id: string;
   restaurantId: string;
@@ -245,6 +258,13 @@ export interface Order {
   paymentMethod?: PaymentMethod;
   cashPaidAmount?: number;
   visaPaidAmount?: number;
+  cashReceived?: number;
+  changeGiven?: number;
+  changeRoundingDiff?: number;
+  closedAt?: string;
+  reopenedBy?: string;
+  reopenReason?: string;
+  auditLogs?: OrderAuditEntry[];
   superAdminUnlocked?: boolean;
   createdAt: string;
 }
@@ -322,12 +342,15 @@ export interface WorkShiftRecord {
   cashSales: number;
   visaSales: number;
   expensesTotal: number;
+  drawerDiffTotal?: number;
   expectedCash: number;
+  netCashToRemit?: number;
   actualCash?: number;
   variance?: number;
   status: 'open' | 'closed';
   startedAt: string;
   endedAt?: string;
+  lastCountedAt?: string;
 }
 
 export interface DrawerExpense {
@@ -452,6 +475,7 @@ export interface Restaurant {
   menuColumns: 1 | 2 | 3;
   taxRate: number;
   serviceCharge: number;
+  tableOverdueMinutes?: number;
   currency: string;
   isOpen: boolean;
   isSuspended: boolean;
@@ -478,7 +502,10 @@ export interface NavButtonConfig {
 export interface DashboardTabConfig {
   id:
     | 'analytics'
-    | 'pos_cashier'
+    | 'cashier_pos'
+    | 'captain_floor'
+    | 'host_floor'
+    | 'accountant_audit'
     | 'customers'
     | 'whatsapp'
     | 'printer'
@@ -513,4 +540,31 @@ export interface PlatformLayoutConfig {
   landingSections: LandingSectionConfig[];
   themeOrder: BuiltinThemeId[];
   disabledThemes: BuiltinThemeId[];
+}
+
+export type OperationalNotificationCategory =
+  | 'new_order'
+  | 'dish_ready'
+  | 'service_call'
+  | 'bill_requested'
+  | 'table_overdue'
+  | 'table_freed'
+  | 'order_edited'
+  | 'check_reopened';
+
+export interface OperationalNotification {
+  id: string;
+  restaurantId: string;
+  category: OperationalNotificationCategory;
+  targetRoles: StaffRole[];
+  targetStations?: string[];
+  targetHallIds?: string[];
+  targetTableNumbers?: string[];
+  titleAr: string;
+  titleEn: string;
+  bodyAr: string;
+  bodyEn: string;
+  severity: 'info' | 'warning' | 'urgent';
+  createdAt: string;
+  dismissedByIds?: string[];
 }

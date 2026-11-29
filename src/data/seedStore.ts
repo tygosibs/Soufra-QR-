@@ -134,6 +134,16 @@ export const CAPTAIN_PERMISSIONS: EffectivePermissions = {
   canPauseItems: false,
 };
 
+export const HOST_PERMISSIONS: EffectivePermissions = {
+  ...STATION_STAFF_PERMISSIONS,
+  canViewOrders: true,
+  canAddEditTableOrders: false,
+  canSettleChecks: false,
+  canManageServiceCalls: true,
+  canUpdatePrepProgress: false,
+  canPauseItems: false,
+};
+
 const TODAY_ISO_DATE = new Date().toISOString().slice(0, 10);
 const UPCOMING_BIRTHDAY_STR = (() => {
   const d = new Date(Date.now() + 86400 * 1000);
@@ -202,6 +212,7 @@ export const INITIAL_RESTAURANTS: Restaurant[] = [
     menuColumns: 2,
     taxRate: 14,
     serviceCharge: 12,
+    tableOverdueMinutes: 120,
     currency: 'EGP',
     isOpen: true,
     isSuspended: false,
@@ -247,6 +258,7 @@ export const INITIAL_RESTAURANTS: Restaurant[] = [
     menuColumns: 2,
     taxRate: 14,
     serviceCharge: 10,
+    tableOverdueMinutes: 120,
     currency: 'EGP',
     isOpen: true,
     isSuspended: false,
@@ -1240,7 +1252,9 @@ export const INITIAL_SHIFTS: WorkShiftRecord[] = [
     cashSales: 1240,
     visaSales: 617.4,
     expensesTotal: 185,
+    drawerDiffTotal: 0,
     expectedCash: 2555,
+    netCashToRemit: 2555,
     status: 'open',
     startedAt: new Date(Date.now() - 4 * 3600 * 1000).toISOString(),
   },
@@ -1255,7 +1269,9 @@ export const INITIAL_SHIFTS: WorkShiftRecord[] = [
     cashSales: 5820,
     visaSales: 4390,
     expensesTotal: 320,
+    drawerDiffTotal: 12,
     expectedCash: 7000,
+    netCashToRemit: 7000,
     actualCash: 7000,
     variance: 0,
     status: 'closed',
@@ -1298,7 +1314,10 @@ export const INITIAL_PLATFORM_CONFIG: PlatformLayoutConfig = {
   ],
   dashboardTabs: [
     { id: 'analytics', labelAr: 'التحليلات والتقارير PDF', labelEn: 'Analytics & PDF', visible: true },
-    { id: 'pos_cashier', labelAr: 'الكاشير وطلبات الكابتن', labelEn: 'Cashier & Captain POS', visible: true },
+    { id: 'cashier_pos', labelAr: 'الكاشير ودرج النقدية', labelEn: 'Cashier & Drawer', visible: true },
+    { id: 'captain_floor', labelAr: 'شاشة الكابتن', labelEn: 'Captain Floor', visible: true },
+    { id: 'host_floor', labelAr: 'شاشة الهوست والاستقبال', labelEn: 'Host & Reception', visible: true },
+    { id: 'accountant_audit', labelAr: 'المحاسب والمراجعة', labelEn: 'Accountant & Audit', visible: true },
     { id: 'customers', labelAr: 'العملاء والعروض والخصومات', labelEn: 'Customers & Offers', visible: true },
     { id: 'whatsapp', labelAr: 'مشاركة واتساب', labelEn: 'WhatsApp Share', visible: true },
     { id: 'printer', labelAr: 'الطباعة الحرارية', labelEn: 'Thermal Print', visible: true },

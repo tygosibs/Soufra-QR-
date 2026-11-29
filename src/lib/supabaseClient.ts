@@ -94,17 +94,31 @@ BEGIN
     EXECUTE 'ALTER TABLE public.prep_stations ADD CONSTRAINT prep_stations_screen_type_check CHECK (screen_type IN (''prep'',''captain'',''cashier''))';
   END IF;
 
+  IF to_regclass('public.restaurants') IS NOT NULL THEN
+    EXECUTE 'ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS table_overdue_minutes integer NOT NULL DEFAULT 120';
+  END IF;
+
+  IF to_regclass('public.restaurant_tables') IS NOT NULL THEN
+    EXECUTE 'ALTER TABLE public.restaurant_tables ADD COLUMN IF NOT EXISTS occupied_since timestamptz';
+  END IF;
+
   IF to_regclass('public.staff_members') IS NOT NULL THEN
     EXECUTE 'ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS branch_id text DEFAULT ''''';
     EXECUTE 'ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS branch_name text DEFAULT ''''';
     EXECUTE 'ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS birth_date text DEFAULT ''''';
     EXECUTE 'ALTER TABLE public.staff_members DROP CONSTRAINT IF EXISTS staff_members_role_check';
-    EXECUTE 'ALTER TABLE public.staff_members ADD CONSTRAINT staff_members_role_check CHECK (role IN (''owner'',''general_manager'',''manager'',''branch_manager'',''accountant'',''hall_manager'',''cashier'',''kitchen'',''bar'',''pastry'',''captain'',''station_staff'',''custom''))';
+    EXECUTE 'ALTER TABLE public.staff_members ADD CONSTRAINT staff_members_role_check CHECK (role IN (''owner'',''general_manager'',''manager'',''branch_manager'',''accountant'',''hall_manager'',''cashier'',''kitchen'',''bar'',''pastry'',''captain'',''host'',''station_staff'',''custom''))';
   END IF;
 
   IF to_regclass('public.orders') IS NOT NULL THEN
     EXECUTE 'ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS branch_id text DEFAULT ''''';
     EXECUTE 'ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS branch_name text DEFAULT ''''';
+    EXECUTE 'ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS cash_received numeric(12,2)';
+    EXECUTE 'ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS change_given numeric(12,2)';
+    EXECUTE 'ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS change_rounding_diff numeric(12,2) NOT NULL DEFAULT 0';
+    EXECUTE 'ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS reopened_by text DEFAULT ''''';
+    EXECUTE 'ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS reopen_reason text DEFAULT ''''';
+    EXECUTE 'ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS audit_logs jsonb NOT NULL DEFAULT ''[]''::jsonb';
   END IF;
 
   IF to_regclass('public.order_items') IS NOT NULL THEN
@@ -114,6 +128,8 @@ BEGIN
   IF to_regclass('public.shifts') IS NOT NULL THEN
     EXECUTE 'ALTER TABLE public.shifts ADD COLUMN IF NOT EXISTS branch_id text DEFAULT ''''';
     EXECUTE 'ALTER TABLE public.shifts ADD COLUMN IF NOT EXISTS branch_name text DEFAULT ''''';
+    EXECUTE 'ALTER TABLE public.shifts ADD COLUMN IF NOT EXISTS drawer_diff_total numeric(12,2) NOT NULL DEFAULT 0';
+    EXECUTE 'ALTER TABLE public.shifts ADD COLUMN IF NOT EXISTS net_cash_to_remit numeric(12,2) NOT NULL DEFAULT 0';
   END IF;
 
   IF to_regclass('public.drawer_expenses') IS NOT NULL THEN
@@ -173,5 +189,266 @@ BEGIN
   END LOOP;
 END;
 $$;
+
+-- Staff Portal SECURITY DEFINER workspace sync RPCs (run full supabase_schema.sql if missing)
+CREATE OR REPLACE FUNCTION public.is_verified_portal_staff(p_rest_id uuid, p_staff_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.staff_members s
+    WHERE s.id = p_staff_id
+      AND s.restaurant_id = p_rest_id
+      AND s.is_active = true
+      AND (s.suspended_type = '' OR (s.suspended_type = 'timed' AND s.suspended_until IS NOT NULL AND s.suspended_until <= now()))
+  ) OR public.has_restaurant_access(p_rest_id);
+$$;
+
+CREATE OR REPLACE FUNCTION public.staff_load_workspace(p_rest_id uuid, p_staff_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_result jsonb;
+BEGIN
+  IF NOT public.is_verified_portal_staff(p_rest_id, p_staff_id) THEN
+    RETURN NULL;
+  END IF;
+
+  SELECT jsonb_build_object(
+    'tables', coalesce((SELECT jsonb_agg(to_jsonb(t)) FROM public.restaurant_tables t WHERE t.restaurant_id = p_rest_id), '[]'::jsonb),
+    'halls', coalesce((SELECT jsonb_agg(to_jsonb(h)) FROM public.halls h WHERE h.restaurant_id = p_rest_id), '[]'::jsonb),
+    'shifts', coalesce((SELECT jsonb_agg(to_jsonb(sh) ORDER BY sh.started_at DESC) FROM public.shifts sh WHERE sh.restaurant_id = p_rest_id), '[]'::jsonb),
+    'expenses', coalesce((SELECT jsonb_agg(to_jsonb(ex) ORDER BY ex.created_at DESC) FROM public.drawer_expenses ex WHERE ex.restaurant_id = p_rest_id), '[]'::jsonb),
+    'orders', coalesce((
+      SELECT jsonb_agg(
+        to_jsonb(o) || jsonb_build_object(
+          'items', coalesce((SELECT jsonb_agg(to_jsonb(oi)) FROM public.order_items oi WHERE oi.order_id = o.id), '[]'::jsonb)
+        )
+        ORDER BY o.created_at DESC
+      )
+      FROM public.orders o WHERE o.restaurant_id = p_rest_id
+    ), '[]'::jsonb),
+    'serviceCalls', coalesce((SELECT jsonb_agg(to_jsonb(sc) ORDER BY sc.created_at DESC) FROM public.service_calls sc WHERE sc.restaurant_id = p_rest_id), '[]'::jsonb)
+  ) INTO v_result;
+
+  RETURN v_result;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.staff_upsert_order(p_rest_id uuid, p_staff_id uuid, p_order jsonb, p_items jsonb DEFAULT '[]'::jsonb)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_order_id uuid;
+  v_item jsonb;
+BEGIN
+  IF NOT public.is_verified_portal_staff(p_rest_id, p_staff_id) THEN
+    RETURN false;
+  END IF;
+
+  v_order_id := (p_order ->> 'id')::uuid;
+
+  INSERT INTO public.orders (
+    id, restaurant_id, order_number, customer_name, customer_phone, order_type,
+    branch_id, branch_name, hall_name, table_number, delivery_address, notes,
+    subtotal, service_charge, tax_amount, discount_amount, promo_code, total, status,
+    shift_id, payment_method, cash_paid_amount, visa_paid_amount,
+    cash_received, change_given, change_rounding_diff,
+    closed_at, reopened_by, reopen_reason, audit_logs, created_at
+  ) VALUES (
+    v_order_id,
+    p_rest_id,
+    coalesce(p_order ->> 'orderNumber', 'ORD-1'),
+    coalesce(p_order ->> 'customerName', 'Guest'),
+    coalesce(p_order ->> 'customerPhone', ''),
+    coalesce(p_order ->> 'orderType', 'dine_in'),
+    coalesce(p_order ->> 'branchId', ''),
+    coalesce(p_order ->> 'branchName', ''),
+    coalesce(p_order ->> 'hallName', ''),
+    coalesce(p_order ->> 'tableNumber', ''),
+    coalesce(p_order ->> 'deliveryAddress', ''),
+    coalesce(p_order ->> 'notes', ''),
+    coalesce((p_order ->> 'subtotal')::numeric, 0),
+    coalesce((p_order ->> 'serviceCharge')::numeric, 0),
+    coalesce((p_order ->> 'taxAmount')::numeric, 0),
+    coalesce((p_order ->> 'discountAmount')::numeric, 0),
+    coalesce(p_order ->> 'promoCode', ''),
+    coalesce((p_order ->> 'total')::numeric, 0),
+    coalesce(p_order ->> 'status', 'pending'),
+    NULLIF(p_order ->> 'shiftId', '')::uuid,
+    NULLIF(p_order ->> 'paymentMethod', ''),
+    coalesce((p_order ->> 'cashPaidAmount')::numeric, 0),
+    coalesce((p_order ->> 'visaPaidAmount')::numeric, 0),
+    NULLIF(p_order ->> 'cashReceived', '')::numeric,
+    NULLIF(p_order ->> 'changeGiven', '')::numeric,
+    coalesce((p_order ->> 'changeRoundingDiff')::numeric, 0),
+    NULLIF(p_order ->> 'closedAt', '')::timestamptz,
+    coalesce(p_order ->> 'reopenedBy', ''),
+    coalesce(p_order ->> 'reopenReason', ''),
+    coalesce(p_order -> 'auditLogs', '[]'::jsonb),
+    coalesce(NULLIF(p_order ->> 'createdAt', '')::timestamptz, now())
+  )
+  ON CONFLICT (id) DO UPDATE SET
+    customer_name = EXCLUDED.customer_name,
+    customer_phone = EXCLUDED.customer_phone,
+    hall_name = EXCLUDED.hall_name,
+    table_number = EXCLUDED.table_number,
+    notes = EXCLUDED.notes,
+    subtotal = EXCLUDED.subtotal,
+    service_charge = EXCLUDED.service_charge,
+    tax_amount = EXCLUDED.tax_amount,
+    discount_amount = EXCLUDED.discount_amount,
+    promo_code = EXCLUDED.promo_code,
+    total = EXCLUDED.total,
+    status = EXCLUDED.status,
+    shift_id = EXCLUDED.shift_id,
+    payment_method = EXCLUDED.payment_method,
+    cash_paid_amount = EXCLUDED.cash_paid_amount,
+    visa_paid_amount = EXCLUDED.visa_paid_amount,
+    cash_received = EXCLUDED.cash_received,
+    change_given = EXCLUDED.change_given,
+    change_rounding_diff = EXCLUDED.change_rounding_diff,
+    closed_at = EXCLUDED.closed_at,
+    reopened_by = EXCLUDED.reopened_by,
+    reopen_reason = EXCLUDED.reopen_reason,
+    audit_logs = EXCLUDED.audit_logs,
+    updated_at = now();
+
+  IF jsonb_typeof(p_items) = 'array' AND jsonb_array_length(p_items) > 0 THEN
+    DELETE FROM public.order_items WHERE order_id = v_order_id AND restaurant_id = p_rest_id;
+    FOR v_item IN SELECT * FROM jsonb_array_elements(p_items) LOOP
+      INSERT INTO public.order_items (
+        id, order_id, restaurant_id, menu_item_id, station_key, station_name,
+        item_name, item_name_en, size_name, addon_names, quantity, unit_price,
+        line_total, notes, guest_name, prep_state, updated_by_name
+      ) VALUES (
+        coalesce(NULLIF(v_item ->> 'id', '')::uuid, gen_random_uuid()),
+        v_order_id,
+        p_rest_id,
+        NULLIF(v_item ->> 'menuItemId', '')::uuid,
+        coalesce(v_item ->> 'stationKey', 'kitchen'),
+        coalesce(v_item ->> 'stationNameAr', ''),
+        coalesce(v_item ->> 'nameAr', ''),
+        coalesce(v_item ->> 'nameEn', ''),
+        coalesce(v_item ->> 'sizeName', ''),
+        coalesce(ARRAY(SELECT jsonb_array_elements_text(v_item -> 'addonNames')), ARRAY[]::text[]),
+        greatest(1, coalesce((v_item ->> 'quantity')::integer, 1)),
+        coalesce((v_item ->> 'unitPrice')::numeric, 0),
+        coalesce((v_item ->> 'lineTotal')::numeric, 0),
+        coalesce(v_item ->> 'notes', ''),
+        coalesce(v_item ->> 'guestName', ''),
+        coalesce(v_item ->> 'prepState', 'pending'),
+        coalesce(v_item ->> 'updatedByName', '')
+      );
+    END LOOP;
+  END IF;
+
+  RETURN true;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.staff_update_table_status(
+  p_rest_id uuid, p_staff_id uuid, p_table_id uuid, p_status text, p_occupied_since timestamptz DEFAULT NULL
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT public.is_verified_portal_staff(p_rest_id, p_staff_id) THEN RETURN false; END IF;
+  UPDATE public.restaurant_tables
+  SET status = CASE WHEN p_status IN ('empty', 'occupied', 'bill_requested', 'overdue') THEN p_status ELSE status END,
+      occupied_since = CASE WHEN p_status = 'empty' THEN NULL ELSE coalesce(p_occupied_since, occupied_since, now()) END,
+      updated_at = now()
+  WHERE id = p_table_id AND restaurant_id = p_rest_id;
+  RETURN FOUND;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.staff_manage_shift(
+  p_rest_id uuid, p_staff_id uuid, p_shift jsonb, p_expense jsonb DEFAULT NULL
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_shift_id uuid;
+BEGIN
+  IF NOT public.is_verified_portal_staff(p_rest_id, p_staff_id) THEN RETURN false; END IF;
+  v_shift_id := (p_shift ->> 'id')::uuid;
+  INSERT INTO public.shifts (
+    id, restaurant_id, branch_id, branch_name, cashier_name, slot_name,
+    opening_float, cash_sales, visa_sales, expenses_total, drawer_diff_total,
+    expected_cash, net_cash_to_remit, actual_cash, variance, status, started_at, ended_at
+  ) VALUES (
+    v_shift_id, p_rest_id,
+    coalesce(p_shift ->> 'branchId', ''), coalesce(p_shift ->> 'branchName', ''),
+    coalesce(p_shift ->> 'cashierName', 'Cashier'), coalesce(p_shift ->> 'slotName', 'Default Shift'),
+    coalesce((p_shift ->> 'openingFloat')::numeric, 0), coalesce((p_shift ->> 'cashSales')::numeric, 0),
+    coalesce((p_shift ->> 'visaSales')::numeric, 0), coalesce((p_shift ->> 'expensesTotal')::numeric, 0),
+    coalesce((p_shift ->> 'drawerDiffTotal')::numeric, 0), coalesce((p_shift ->> 'expectedCash')::numeric, 0),
+    coalesce((p_shift ->> 'netCashToRemit')::numeric, 0), NULLIF(p_shift ->> 'actualCash', '')::numeric,
+    NULLIF(p_shift ->> 'variance', '')::numeric, coalesce(p_shift ->> 'status', 'open'),
+    coalesce(NULLIF(p_shift ->> 'startedAt', '')::timestamptz, now()), NULLIF(p_shift ->> 'endedAt', '')::timestamptz
+  )
+  ON CONFLICT (id) DO UPDATE SET
+    opening_float = EXCLUDED.opening_float, cash_sales = EXCLUDED.cash_sales, visa_sales = EXCLUDED.visa_sales,
+    expenses_total = EXCLUDED.expenses_total, drawer_diff_total = EXCLUDED.drawer_diff_total,
+    expected_cash = EXCLUDED.expected_cash, net_cash_to_remit = EXCLUDED.net_cash_to_remit,
+    actual_cash = EXCLUDED.actual_cash, variance = EXCLUDED.variance, status = EXCLUDED.status,
+    ended_at = EXCLUDED.ended_at, updated_at = now();
+
+  IF p_expense IS NOT NULL AND (p_expense ->> 'id') IS NOT NULL THEN
+    INSERT INTO public.drawer_expenses (
+      id, restaurant_id, branch_id, shift_id, cashier_name, amount, description, note, created_at
+    ) VALUES (
+      (p_expense ->> 'id')::uuid, p_rest_id, coalesce(p_expense ->> 'branchId', ''), v_shift_id,
+      coalesce(p_expense ->> 'cashierName', 'Cashier'), greatest(0.01, coalesce((p_expense ->> 'amount')::numeric, 1)),
+      coalesce(p_expense ->> 'description', 'Expense'), coalesce(p_expense ->> 'note', ''),
+      coalesce(NULLIF(p_expense ->> 'createdAt', '')::timestamptz, now())
+    ) ON CONFLICT (id) DO NOTHING;
+  END IF;
+  RETURN true;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.staff_resolve_service_call(
+  p_rest_id uuid, p_staff_id uuid, p_call_id uuid, p_status text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT public.is_verified_portal_staff(p_rest_id, p_staff_id) THEN RETURN false; END IF;
+  UPDATE public.service_calls
+  SET status = CASE WHEN p_status IN ('pending', 'acknowledged', 'resolved') THEN p_status ELSE status END,
+      updated_at = now()
+  WHERE id = p_call_id AND restaurant_id = p_rest_id;
+  RETURN FOUND;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.is_verified_portal_staff(uuid, uuid) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.staff_load_workspace(uuid, uuid) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.staff_upsert_order(uuid, uuid, jsonb, jsonb) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.staff_update_table_status(uuid, uuid, uuid, text, timestamptz) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.staff_manage_shift(uuid, uuid, jsonb, jsonb) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.staff_resolve_service_call(uuid, uuid, uuid, text) TO anon, authenticated;
 `;
+
 

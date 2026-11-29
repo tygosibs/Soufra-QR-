@@ -241,7 +241,7 @@ function AppShell() {
         setRoute('superadmin');
       } else if (activeStaffUser) {
         const hasAdmin = activeStaffUser.allowedScreens.some((s) =>
-          ['cashier', 'hall_manager', 'staff_management', 'menu_editor', 'shift_reports', 'captain'].includes(s),
+          ['cashier', 'hall_manager', 'staff_management', 'menu_editor', 'shift_reports', 'captain', 'host', 'accountant'].includes(s),
         );
         setRoute(activeStaffUser.allowedStations.length > 0 && !hasAdmin ? 'kds' : 'admin');
       } else {
@@ -281,7 +281,7 @@ function AppShell() {
   const handleStaffRouted = (allowedScreens: string[], allowedStations: string[]) => {
     clearPortalQueryParams();
     const hasAdmin = allowedScreens.some((s) =>
-      ['cashier', 'hall_manager', 'staff_management', 'menu_editor', 'shift_reports', 'captain'].includes(s),
+      ['cashier', 'hall_manager', 'staff_management', 'menu_editor', 'shift_reports', 'captain', 'host', 'accountant'].includes(s),
     );
     if (allowedStations.length > 0 && !hasAdmin) {
       navigateRoute('kds');
@@ -301,7 +301,7 @@ function AppShell() {
     }
     if (activeStaffUser) {
       const hasAdmin = activeStaffUser.allowedScreens.some((s) =>
-        ['cashier', 'hall_manager', 'staff_management', 'menu_editor', 'shift_reports', 'captain'].includes(s),
+        ['cashier', 'hall_manager', 'staff_management', 'menu_editor', 'shift_reports', 'captain', 'host', 'accountant'].includes(s),
       );
       navigateRoute(activeStaffUser.allowedStations.length > 0 && !hasAdmin ? 'kds' : 'admin');
       return;

@@ -79,13 +79,20 @@ export function TablesQrTab({ onOpenTableMenu }: TablesQrTabProps) {
       (s.role === 'captain' || s.role === 'hall_manager' || s.role === 'branch_manager' || s.role === 'manager'),
   );
 
-  const getDynamicCaptainForHall = (hallId: string) => {
+  const getDynamicAssignmentForHall = (hallId: string) => {
     const assignments = activeRestaurant.dailyHallAssignments || [];
-    const exact = assignments.find(
+    return assignments.find(
       (a) => a.hallId === hallId && a.date === assignmentDate && a.shiftSlot === selectedShiftSlot,
     );
-    return exact?.captainName || '';
   };
+
+  const getDynamicCaptainForHall = (hallId: string) => {
+    return getDynamicAssignmentForHall(hallId)?.captainName || '';
+  };
+
+  const [hallRangeDrafts, setHallRangeDrafts] = useState<
+    Record<string, { tableFrom: string; tableTo: string }>
+  >({});
 
   const visibleTables =
     activeHallFilter === 'all' ? tables : tables.filter((t) => t.hallId === activeHallFilter);
@@ -402,50 +409,97 @@ export function TablesQrTab({ onOpenTableMenu }: TablesQrTabProps) {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {halls.map((h) => {
-            const activeCaptain = getDynamicCaptainForHall(h.id);
+            const activeAssign = getDynamicAssignmentForHall(h.id);
+            const activeCaptain = activeAssign?.captainName || '';
+            const draft = hallRangeDrafts[h.id] || {
+              tableFrom: activeAssign?.tableFrom || '',
+              tableTo: activeAssign?.tableTo || '',
+            };
+            const updateAssign = (capName: string, tf: string, tt: string) => {
+              const matched = captainStaffOptions.find((c) => c.name === capName);
+              assignCaptainToHallForShift({
+                hallId: h.id,
+                shiftSlot: selectedShiftSlot,
+                captainId: matched?.id || '',
+                captainName: capName,
+                date: assignmentDate,
+                tableFrom: tf.trim() || undefined,
+                tableTo: tt.trim() || undefined,
+              });
+              if (capName) {
+                showNotice(
+                  isEn
+                    ? `Assigned ${capName} to ${h.nameEn}${tf || tt ? ` (${tf || '1'}–${tt || '∞'})` : ''}`
+                    : `تم توزيع ${capName} على ${h.nameAr}${tf || tt ? ` (من ${tf || '1'} إلى ${tt || 'النهاية'})` : ''}`,
+                );
+              }
+            };
             return (
               <div
                 key={h.id}
-                className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2"
+                className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 space-y-2.5"
               >
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                    {isEn ? h.nameEn : h.nameAr}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                      {isEn ? h.nameEn : h.nameAr}
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {h.hallType.toUpperCase()} · {tables.filter((t) => t.hallId === h.id).length}{' '}
+                      {isEn ? 'tables' : 'طاولات'}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                    {h.hallType.toUpperCase()} · {tables.filter((t) => t.hallId === h.id).length}{' '}
-                    {isEn ? 'tables' : 'طاولات'}
-                  </div>
+                  <select
+                    value={activeCaptain}
+                    onChange={(e) => updateAssign(e.target.value, draft.tableFrom, draft.tableTo)}
+                    className="w-36 px-2 py-1.5 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
+                  >
+                    <option value="">{isEn ? '— Select Captain —' : '— اختر الكابتن —'}</option>
+                    {captainStaffOptions.map((c) => (
+                      <option key={c.id} value={c.name}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                <select
-                  value={activeCaptain}
-                  onChange={(e) => {
-                    const capName = e.target.value;
-                    const matched = captainStaffOptions.find((c) => c.name === capName);
-                    assignCaptainToHallForShift({
-                      hallId: h.id,
-                      shiftSlot: selectedShiftSlot,
-                      captainId: matched?.id || '',
-                      captainName: capName,
-                      date: assignmentDate,
-                    });
-                    if (capName) {
-                      showNotice(
-                        isEn
-                          ? `Assigned ${capName} to ${h.nameEn} (${selectedShiftSlot})`
-                          : `تم توزيع ${capName} على ${h.nameAr} (${selectedShiftSlot})`,
-                      );
+
+                {/* Optional Table Range Scope (Full Hall if left blank) */}
+                <div className="flex items-center gap-1.5 text-[11px]">
+                  <span className="text-slate-500 shrink-0">
+                    {isEn ? 'Tables:' : 'النطاق:'}
+                  </span>
+                  <input
+                    type="text"
+                    value={draft.tableFrom}
+                    onChange={(e) =>
+                      setHallRangeDrafts((prev) => ({
+                        ...prev,
+                        [h.id]: { ...draft, tableFrom: e.target.value },
+                      }))
                     }
-                  }}
-                  className="w-36 px-2 py-1.5 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
-                >
-                  <option value="">{isEn ? '— Select Captain —' : '— اختر الكابتن —'}</option>
-                  {captainStaffOptions.map((c) => (
-                    <option key={c.id} value={c.name}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                    onBlur={() => {
+                      if (activeCaptain) updateAssign(activeCaptain, draft.tableFrom, draft.tableTo);
+                    }}
+                    placeholder={isEn ? 'From (All)' : 'من (الكل)'}
+                    className="w-20 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 font-mono"
+                  />
+                  <span className="text-slate-400">—</span>
+                  <input
+                    type="text"
+                    value={draft.tableTo}
+                    onChange={(e) =>
+                      setHallRangeDrafts((prev) => ({
+                        ...prev,
+                        [h.id]: { ...draft, tableTo: e.target.value },
+                      }))
+                    }
+                    onBlur={() => {
+                      if (activeCaptain) updateAssign(activeCaptain, draft.tableFrom, draft.tableTo);
+                    }}
+                    placeholder={isEn ? 'To' : 'إلى'}
+                    className="w-20 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 font-mono"
+                  />
+                </div>
               </div>
             );
           })}

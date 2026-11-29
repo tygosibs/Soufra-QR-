@@ -23,6 +23,7 @@ import {
   FULL_PERMISSIONS,
   GENERAL_MANAGER_PERMISSIONS,
   HALL_MANAGER_PERMISSIONS,
+  HOST_PERMISSIONS,
   STATION_STAFF_PERMISSIONS,
 } from '../../data/seedStore';
 import { buildStaffInviteWhatsAppText, buildWhatsAppShareUrl } from '../../lib/thermalPrinter';
@@ -218,6 +219,7 @@ export function StaffRbacTab() {
     { role: 'hall_manager', ar: 'مدير صالة', en: 'Hall Manager' },
     { role: 'cashier', ar: 'كاشير', en: 'Cashier' },
     { role: 'captain', ar: 'كابتن صالة', en: 'Hall Captain' },
+    { role: 'host', ar: 'هوست / استقبال', en: 'Host / Reception' },
     { role: 'station_staff', ar: 'شيف قسم', en: 'Station Chef' },
   ];
 
@@ -243,7 +245,9 @@ export function StaffRbacTab() {
                   ? CASHIER_PERMISSIONS
                   : role === 'captain'
                     ? CAPTAIN_PERMISSIONS
-                    : STATION_STAFF_PERMISSIONS;
+                    : role === 'host'
+                      ? HOST_PERMISSIONS
+                      : STATION_STAFF_PERMISSIONS;
 
     // Hierarchy safeguard: non-owner manager can only delegate permissions they themselves hold
     const basePerms = { ...rawBasePerms };
@@ -274,14 +278,18 @@ export function StaffRbacTab() {
       jobTitleEn: roleMeta?.en || 'Staff',
       allowedStations: isManagerTier ? stations.map((s) => s.stationKey) : [stationKey],
       allowedScreens: isManagerTier
-        ? ['cashier', 'captain', ...stations.map((s) => `station:${s.stationKey}`)]
+        ? ['cashier', 'captain', 'host', 'accountant', ...stations.map((s) => `station:${s.stationKey}`)]
         : role === 'accountant'
-          ? ['cashier']
-          : role === 'hall_manager' || role === 'captain'
-            ? ['captain']
-            : role === 'cashier'
-              ? ['cashier']
-              : [`station:${stationKey}`],
+          ? ['accountant', 'shift_reports']
+          : role === 'hall_manager'
+            ? ['captain', 'host', 'hall_manager']
+            : role === 'captain'
+              ? ['captain']
+              : role === 'host'
+                ? ['host']
+                : role === 'cashier'
+                  ? ['cashier']
+                  : [`station:${stationKey}`],
       permissions: basePerms,
       branchId: assignedBranch?.id,
       branchName: assignedBranch
@@ -309,12 +317,18 @@ export function StaffRbacTab() {
   };
 
   const screenOptions = [
-    { key: 'cashier', labelAr: 'شاشة الكاشير POS', labelEn: 'Cashier POS Screen' },
-    { key: 'captain', labelAr: 'شاشة الكابتن والصالة', labelEn: 'Hall Captain Screen' },
+    { key: 'cashier', labelAr: 'شاشة الكاشير ودرج النقدية', labelEn: 'Cashier & Drawer Screen' },
+    { key: 'captain', labelAr: 'شاشة الكابتن (بدون أسعار)', labelEn: 'Captain Floor Screen' },
+    { key: 'host', labelAr: 'شاشة الهوست والاستقبال', labelEn: 'Host & Reception Screen' },
+    { key: 'accountant', labelAr: 'شاشة المحاسب والمراجعة', labelEn: 'Accountant Audit Screen' },
+    { key: 'hall_manager', labelAr: 'إدارة الصالات والتوزيع', labelEn: 'Hall & Table Assignments' },
+    { key: 'menu_editor', labelAr: 'إدارة المنيو والأقسام', labelEn: 'Menu Builder' },
+    { key: 'shift_reports', labelAr: 'التحليلات وتقارير الورديات', labelEn: 'Analytics & Reports' },
+    { key: 'staff_management', labelAr: 'إدارة الموظفين', labelEn: 'Staff Management' },
     ...stations.map((st) => ({
       key: `station:${st.stationKey}`,
-      labelAr: `شاشة: ${st.nameAr}`,
-      labelEn: `Screen: ${st.nameEn}`,
+      labelAr: `شاشة تحضير: ${st.nameAr}`,
+      labelEn: `Prep Screen: ${st.nameEn}`,
     })),
   ];
 
