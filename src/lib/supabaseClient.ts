@@ -256,7 +256,7 @@ BEGIN
     RETURN false;
   END IF;
 
-  v_order_id := (p_order ->> 'id')::uuid;
+  v_order_id := coalesce(NULLIF(p_order ->> 'id', '')::uuid, gen_random_uuid());
 
   INSERT INTO public.orders (
     id, restaurant_id, order_number, customer_name, customer_phone, order_type,
@@ -388,7 +388,7 @@ DECLARE
   v_shift_id uuid;
 BEGIN
   IF NOT public.is_verified_portal_staff(p_rest_id, p_staff_id) THEN RETURN false; END IF;
-  v_shift_id := (p_shift ->> 'id')::uuid;
+  v_shift_id := coalesce(NULLIF(p_shift ->> 'id', '')::uuid, gen_random_uuid());
   INSERT INTO public.shifts (
     id, restaurant_id, branch_id, branch_name, cashier_name, slot_name,
     opening_float, cash_sales, visa_sales, expenses_total, drawer_diff_total,

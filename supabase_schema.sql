@@ -362,7 +362,7 @@ CREATE TABLE IF NOT EXISTS public.staff_members (
   job_title_id uuid REFERENCES public.job_titles(id) ON DELETE SET NULL,
   job_title_name text DEFAULT '',
   role text NOT NULL DEFAULT 'station_staff' CHECK (
-    role IN ('owner', 'manager', 'hall_manager', 'cashier', 'kitchen', 'bar', 'pastry', 'captain', 'station_staff', 'custom')
+    role IN ('owner', 'general_manager', 'manager', 'branch_manager', 'accountant', 'hall_manager', 'cashier', 'kitchen', 'bar', 'pastry', 'captain', 'host', 'station_staff', 'custom')
   ),
   allowed_screens text[] NOT NULL DEFAULT ARRAY[]::text[],
   allowed_stations text[] NOT NULL DEFAULT ARRAY[]::text[],
@@ -911,7 +911,13 @@ BEGIN
         'claim_staff_invite',
         'upsert_guest_customer',
         'lookup_guest_profile',
-        'lookup_public_menu_by_slug'
+        'lookup_public_menu_by_slug',
+        'is_verified_portal_staff',
+        'staff_load_workspace',
+        'staff_upsert_order',
+        'staff_update_table_status',
+        'staff_manage_shift',
+        'staff_resolve_service_call'
       )
   LOOP
     EXECUTE format('DROP FUNCTION IF EXISTS public.%I(%s) CASCADE;', fn.proname, fn.args);
@@ -1412,7 +1418,7 @@ BEGIN
     RETURN false;
   END IF;
 
-  v_order_id := (p_order ->> 'id')::uuid;
+  v_order_id := coalesce(NULLIF(p_order ->> 'id', '')::uuid, gen_random_uuid());
 
   INSERT INTO public.orders (
     id, restaurant_id, order_number, customer_name, customer_phone, order_type,
@@ -1558,7 +1564,7 @@ BEGIN
     RETURN false;
   END IF;
 
-  v_shift_id := (p_shift ->> 'id')::uuid;
+  v_shift_id := coalesce(NULLIF(p_shift ->> 'id', '')::uuid, gen_random_uuid());
 
   INSERT INTO public.shifts (
     id, restaurant_id, branch_id, branch_name, cashier_name, slot_name,

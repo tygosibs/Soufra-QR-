@@ -1,14 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
   Building2,
   Cake,
-  Check,
-  Copy,
-  Database,
-  Download,
   ExternalLink,
   Eye,
   EyeOff,
@@ -34,7 +30,7 @@ import {
 import { useApp } from '../../contexts/AppContext';
 import { MENU_THEMES } from '../../data/themes';
 import { compressImageFileToDataUrl } from '../../lib/imageCompression';
-import { SUPER_ADMIN_EMAIL, SUPABASE_QUICK_GRANT_SQL } from '../../lib/supabaseClient';
+import { SUPER_ADMIN_EMAIL } from '../../lib/supabaseClient';
 import { buildWhatsAppShareUrl } from '../../lib/thermalPrinter';
 import { BuiltinThemeId, FacilityType } from '../../types/soufra';
 
@@ -60,8 +56,7 @@ type SuperAdminTab =
   | 'cms_branding'
   | 'cms_navigation'
   | 'restaurants'
-  | 'governance'
-  | 'database_sql';
+  | 'governance';
 
 function moveArrayItem<T>(arr: T[], from: number, to: number): T[] {
   if (from < 0 || to < 0 || from >= arr.length || to >= arr.length || from === to) return arr;
@@ -98,8 +93,6 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
   );
-  const [sqlText, setSqlText] = useState<string>(SUPABASE_QUICK_GRANT_SQL);
-  const [copiedSql, setCopiedSql] = useState(false);
   const [platformLogoNotice, setPlatformLogoNotice] = useState('');
 
   // Drag & Drop indexes
@@ -118,45 +111,6 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
   const [dishNameAr, setDishNameAr] = useState('');
   const [dishNameEn, setDishNameEn] = useState('');
   const [dishPrice, setDishPrice] = useState('250');
-
-  useEffect(() => {
-    fetch('/api/schema')
-      .then((r) => r.json())
-      .then((data) => {
-        if (data?.sql) setSqlText(data.sql);
-      })
-      .catch(() => {});
-  }, []);
-
-  const handleCopySql = async () => {
-    const content = sqlText || SUPABASE_QUICK_GRANT_SQL;
-    try {
-      await navigator.clipboard.writeText(content);
-    } catch {
-      const el = document.createElement('textarea');
-      el.value = content;
-      el.setAttribute('readonly', '');
-      el.style.position = 'fixed';
-      el.style.opacity = '0';
-      document.body.appendChild(el);
-      el.select();
-      document.execCommand('copy');
-      document.body.removeChild(el);
-    }
-    setCopiedSql(true);
-    setTimeout(() => setCopiedSql(false), 2500);
-  };
-
-  const handleDownloadSql = () => {
-    const content = sqlText || SUPABASE_QUICK_GRANT_SQL;
-    const blob = new Blob([content], { type: 'text/sql;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'soufra_qr_supabase_schema.sql';
-    a.click();
-    URL.revokeObjectURL(url);
-  };
 
   const handleCreateTenant = (e: React.FormEvent) => {
     e.preventDefault();
@@ -215,12 +169,6 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
       ar: 'الرقابة والأكواد الترويجية',
       en: 'Audit & Platform Promos',
       Icon: Lock,
-    },
-    {
-      id: 'database_sql',
-      ar: 'تحديث قاعدة البيانات SQL',
-      en: 'Supabase SQL Migration',
-      Icon: Database,
     },
   ];
 
@@ -375,19 +323,10 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
               <p className="text-[11px] text-slate-500 truncate">
                 {isEn
                   ? 'Full multi-tenant platform administration'
-                  : 'التحكم الكامل بالمنظومة والمشتركين وصلاحيات قاعدة البيانات'}
+                  : 'التحكم الكامل بالمنظومة والمشتركين والثيمات'}
               </p>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('database_sql')}
-            className="px-3.5 py-2 text-xs font-bold rounded-xl bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 hover:opacity-90 flex items-center gap-1.5 whitespace-nowrap shrink-0"
-          >
-            <Database className="w-3.5 h-3.5" />
-            <span>{isEn ? 'SQL Migration' : 'كود SQL لـ Supabase'}</span>
-          </button>
         </div>
 
         {!isSuperAdmin && (
@@ -1318,57 +1257,6 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
           </div>
         )}
 
-        {/* TAB: SQL MIGRATION */}
-        {activeTab === 'database_sql' && (
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-950 text-slate-100 overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-bold text-amber-400 font-mono">
-                  supabase_schema.sql (Idempotent Columns + Staff RPCs + Realtime)
-                </h3>
-                <p className="text-[11px] text-slate-400">
-                  {isEn
-                    ? 'Copy the script below and paste it into Supabase -> SQL Editor -> Run.'
-                    : 'انسخ الكود بالكامل والصقه في Supabase -> SQL Editor -> Run لتفعيل المزامنة السحابية الفورية.'}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleCopySql}
-                  className="px-4 py-2 text-xs font-bold rounded-lg bg-amber-500 text-slate-950 hover:opacity-90 flex items-center gap-1.5"
-                >
-                  {copiedSql ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                  <span>
-                    {copiedSql
-                      ? isEn
-                        ? 'Copied All SQL!'
-                        : 'تم نسخ الكود بالكامل!'
-                      : isEn
-                        ? 'Copy All SQL'
-                        : 'نسخ الكود بالكامل'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDownloadSql}
-                  className="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-700 hover:bg-slate-900 flex items-center gap-1"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>.sql</span>
-                </button>
-              </div>
-            </div>
-            <textarea
-              readOnly
-              translate="no"
-              value={sqlText || SUPABASE_QUICK_GRANT_SQL}
-              dir="ltr"
-              onClick={(e) => (e.target as HTMLTextAreaElement).select()}
-              className="notranslate w-full p-5 text-[11px] font-mono bg-slate-950 text-emerald-300 outline-none resize-none leading-relaxed min-h-[460px]"
-            />
-          </div>
-        )}
       </main>
     </div>
   );

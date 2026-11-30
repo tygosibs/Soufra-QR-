@@ -26,7 +26,6 @@ import { MENU_THEMES } from '../data/themes';
 import {
   isPermissionDeniedError,
   isSuperAdminEmail,
-  SUPABASE_QUICK_GRANT_SQL,
 } from '../lib/supabaseClient';
 import { BuiltinThemeId, FacilityPrefix, FacilityType } from '../types/soufra';
 
@@ -233,7 +232,6 @@ export function AuthModal({
   const [googleClientId, setGoogleClientId] = useState<string | null>(null);
   const [gsiReady, setGsiReady] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [copiedGrantSql, setCopiedGrantSql] = useState(false);
   const [showGoogleHelp, setShowGoogleHelp] = useState(false);
   const [copiedHelpKey, setCopiedHelpKey] = useState<'cid' | 'origin' | 'cb' | ''>('');
 
@@ -1260,47 +1258,8 @@ export function AuthModal({
                       </div>
 
                       {error && (
-                        <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/40 text-xs text-rose-500 leading-relaxed space-y-2.5">
+                        <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/40 text-xs text-rose-500 leading-relaxed">
                           <div>{error}</div>
-                          {isSuperAdmin && isPermissionDeniedError(error) && (
-                            <div className="flex flex-wrap items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  try {
-                                    const resp = await fetch('/api/schema');
-                                    const data = await resp.json();
-                                    const sqlToCopy = data?.sql || SUPABASE_QUICK_GRANT_SQL;
-                                    await navigator.clipboard.writeText(sqlToCopy);
-                                  } catch {
-                                    try {
-                                      await navigator.clipboard.writeText(SUPABASE_QUICK_GRANT_SQL);
-                                    } catch {
-                                      // ignore fallback
-                                    }
-                                  }
-                                  setCopiedGrantSql(true);
-                                  setTimeout(() => setCopiedGrantSql(false), 3000);
-                                }}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 font-bold text-[11px]"
-                              >
-                                {copiedGrantSql ? (
-                                  <Check className="w-3.5 h-3.5" />
-                                ) : (
-                                  <Copy className="w-3.5 h-3.5" />
-                                )}
-                                <span>
-                                  {copiedGrantSql
-                                    ? isEn
-                                      ? 'Copied Full SQL! Paste in Supabase SQL Editor & Run'
-                                      : 'تم نسخ الكود الكامل! الصقه في Supabase SQL Editor واضغط Run'
-                                    : isEn
-                                      ? 'Copy Full SQL Schema & Permissions (Recommended)'
-                                      : 'نسخ الكود الكامل لقاعدة البيانات والصلاحيات (موصى به)'}
-                                </span>
-                              </button>
-                            </div>
-                          )}
                         </div>
                       )}
 

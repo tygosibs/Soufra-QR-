@@ -14,9 +14,6 @@ import {
   Settings,
   X,
   Store,
-  AlertTriangle,
-  Copy,
-  Check,
   ChefHat,
   ExternalLink,
   CreditCard,
@@ -26,7 +23,6 @@ import {
   ClipboardCheck,
 } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
-import { SUPABASE_QUICK_GRANT_SQL } from '../../lib/supabaseClient';
 import { AnalyticsOverviewTab } from './AnalyticsOverviewTab';
 import { CashierPosScreen } from './CashierPosScreen';
 import { CaptainFloorScreen } from './CaptainFloorScreen';
@@ -91,8 +87,6 @@ export function RestaurantDashboard({
     authUserId,
     authEmail,
     isAuthenticated,
-    dbPermissionError,
-    clearDbPermissionError,
     isSuperAdmin,
     activeStaffUser,
     signOutSupabase,
@@ -104,8 +98,6 @@ export function RestaurantDashboard({
     setActiveBranchId,
   } = useApp();
   const isEn = lang === 'en';
-
-  const [copiedGrantSql, setCopiedGrantSql] = useState(false);
 
   // Enforce strict RBAC & screen isolation when an employee is logged in
   const visibleTabs = platformConfig.dashboardTabs.filter((tab) => {
@@ -464,65 +456,6 @@ export function RestaurantDashboard({
               className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 font-bold hover:opacity-90 whitespace-nowrap"
             >
               {isEn ? '← Return to Super Admin Console' : '← العودة للوحة السوبر أدمن'}
-            </button>
-          </div>
-        )}
-
-        {/* Technical Database Alert: Strictly Super Admin Only (never exposed to regular restaurant owners!) */}
-        {isSuperAdmin && dbPermissionError && (
-          <div className="p-4 rounded-2xl border border-rose-500/40 bg-rose-500/10 text-xs space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-2.5">
-                <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
-                <div className="space-y-1">
-                  <div className="font-bold text-rose-600 dark:text-rose-400">
-                    {isEn
-                      ? 'Super Admin Notice: Supabase Schema Permission Required'
-                      : 'إشعار للسوبر أدمن: مطلوب تفعيل صلاحيات الجداول في Supabase'}
-                  </div>
-                  <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
-                    {dbPermissionError}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={clearDbPermissionError}
-                className="p-1 rounded-lg text-slate-500 hover:bg-slate-200/40 shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  const resp = await fetch('/api/schema');
-                  const data = await resp.json();
-                  await navigator.clipboard.writeText(data?.sql || SUPABASE_QUICK_GRANT_SQL);
-                } catch {
-                  try {
-                    await navigator.clipboard.writeText(SUPABASE_QUICK_GRANT_SQL);
-                  } catch {
-                    // ignore clipboard fallback
-                  }
-                }
-                setCopiedGrantSql(true);
-                setTimeout(() => setCopiedGrantSql(false), 3000);
-              }}
-              className="px-3.5 py-2 rounded-lg bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 font-bold text-xs inline-flex items-center gap-1.5 whitespace-nowrap"
-            >
-              {copiedGrantSql ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>
-                {copiedGrantSql
-                  ? isEn
-                    ? 'Copied Full SQL ✓'
-                    : 'تم نسخ الكود الكامل ✓'
-                  : isEn
-                    ? 'Copy Full SQL Schema & Permissions'
-                    : 'نسخ كود SQL الكامل لقاعدة البيانات'}
-              </span>
             </button>
           </div>
         )}
