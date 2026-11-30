@@ -7,8 +7,7 @@ import { KitchenDepartmentsView } from './components/kds/KitchenDepartmentsView'
 import { PublicQrMenuView } from './components/menu/PublicQrMenuView';
 import { SuperAdminConsole } from './components/superadmin/SuperAdminConsole';
 import { AuthModal } from './components/AuthModal';
-import { MENU_THEMES } from './data/themes';
-import { BuiltinThemeId } from './types/soufra';
+import { ThemeId } from './types/soufra';
 
 class AppErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -64,6 +63,7 @@ function AppShell() {
     lang,
     restaurants,
     activeRestaurant,
+    allThemes,
     setActiveRestaurantId,
     updateThemeSettings,
     resolveMenuBySlug,
@@ -258,8 +258,8 @@ function AppShell() {
     setRoute('menu');
   };
 
-  const handlePreviewTheme = (themeId: BuiltinThemeId) => {
-    const meta = MENU_THEMES.find((t) => t.id === themeId);
+  const handlePreviewTheme = (themeId: ThemeId) => {
+    const meta = allThemes.find((t) => t.id === themeId);
     if (meta) {
       updateThemeSettings(
         meta.id,

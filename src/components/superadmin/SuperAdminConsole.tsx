@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
   Building2,
   Cake,
+  Check,
+  Code2,
+  Edit3,
   ExternalLink,
   Eye,
   EyeOff,
@@ -15,6 +18,7 @@ import {
   LogIn,
   LogOut,
   Menu,
+  Moon,
   Palette,
   PanelLeftClose,
   PanelLeftOpen,
@@ -22,17 +26,309 @@ import {
   RotateCcw,
   ShieldCheck,
   Sparkles,
+  Sun,
   Trash2,
   Unlock,
   Upload,
+  Wand2,
   X,
 } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
-import { MENU_THEMES } from '../../data/themes';
+import { INITIAL_CATEGORIES, INITIAL_MENU_ITEMS, INITIAL_RESTAURANTS } from '../../data/seedStore';
+import { CUSTOM_THEME_STARTERS } from '../../data/themes';
 import { compressImageFileToDataUrl } from '../../lib/imageCompression';
 import { SUPER_ADMIN_EMAIL } from '../../lib/supabaseClient';
 import { buildWhatsAppShareUrl } from '../../lib/thermalPrinter';
-import { BuiltinThemeId, FacilityType } from '../../types/soufra';
+import {
+  CustomThemeArchetype,
+  CustomThemeLayoutConfig,
+  CustomThemeRecord,
+  FacilityType,
+  MenuItem,
+  ThemeId,
+  ThemeMeta,
+} from '../../types/soufra';
+import { CartEntry, MenuThemeLayouts } from '../menu/MenuThemeLayouts';
+import { ThemeMiniMockup } from '../menu/ThemeMiniMockup';
+
+function hexLuminance(hex: string): number {
+  const clean = hex.replace('#', '');
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean.padEnd(6, '0').slice(0, 6);
+  const r = parseInt(full.slice(0, 2), 16) / 255;
+  const g = parseInt(full.slice(2, 4), 16) / 255;
+  const b = parseInt(full.slice(4, 6), 16) / 255;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function extractThemeStyleFromCode(rawInput: string): {
+  cssCode: string;
+  colors: Partial<Pick<CustomThemeLayoutConfig, 'bgHex' | 'cardHex' | 'accentHex' | 'textHex' | 'isDark'>>;
+} {
+  const withoutScripts = rawInput.replace(/<script[\s\S]*?<\/script>/gi, '');
+  let cssCode = '';
+  const styleBlocks = Array.from(withoutScripts.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)).map(
+    (m) => m[1].trim(),
+  );
+  if (styleBlocks.length > 0) {
+    cssCode = styleBlocks.join('\n\n');
+  } else if (!/<[a-z][\s\S]*>/i.test(withoutScripts)) {
+    cssCode = withoutScripts.trim();
+  }
+
+  const hexMatches = Array.from(
+    new Set(
+      (withoutScripts.match(/#[0-9a-fA-F]{6}\b/g) || []).map((h) => h.toUpperCase()),
+    ),
+  );
+
+  const colors: Partial<Pick<CustomThemeLayoutConfig, 'bgHex' | 'cardHex' | 'accentHex' | 'textHex' | 'isDark'>> = {};
+  if (hexMatches.length > 0) {
+    const sortedByLum = [...hexMatches].sort((a, b) => hexLuminance(a) - hexLuminance(b));
+    const darkest = sortedByLum[0];
+    const lightest = sortedByLum[sortedByLum.length - 1];
+    const saturated = hexMatches.find((h) => {
+      const lum = hexLuminance(h);
+      return lum > 0.14 && lum < 0.78 && h !== darkest && h !== lightest;
+    });
+
+    const firstBgMatch = withoutScripts.match(/background(?:-color)?\s*:\s*(#[0-9a-fA-F]{6})/i);
+    const detectedBg = firstBgMatch?.[1]?.toUpperCase() || darkest;
+    const isDark = hexLuminance(detectedBg) < 0.45;
+
+    colors.isDark = isDark;
+    colors.bgHex = detectedBg;
+    colors.cardHex = isDark
+      ? hexMatches.find((h) => h !== detectedBg && hexLuminance(h) > hexLuminance(detectedBg) && hexLuminance(h) < 0.35) || '#131C31'
+      : '#FFFFFF';
+    colors.textHex = isDark ? '#F8FAFC' : '#0F172A';
+    colors.accentHex = saturated || (isDark ? lightest : darkest);
+  }
+
+  return { cssCode, colors };
+}
+
+interface LiveThemeInteractivePreviewProps {
+  themeMeta: ThemeMeta;
+  isEn: boolean;
+  isRtl: boolean;
+}
+
+function LiveThemeInteractivePreview({ themeMeta, isEn, isRtl }: LiveThemeInteractivePreviewProps) {
+  const [selectedCat, setSelectedCat] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [cart, setCart] = useState<CartEntry[]>([]);
+  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
+  const [inspectedItem, setInspectedItem] = useState<MenuItem | null>(null);
+  const [previewDarkOverride, setPreviewDarkOverride] = useState<boolean | null>(null);
+
+  const sampleRestaurant = useMemo(() => {
+    const base = INITIAL_RESTAURANTS[0];
+    const isDark = previewDarkOverride ?? themeMeta.isDark;
+    return {
+      ...base,
+      activeTheme: themeMeta.id,
+      primaryColor: themeMeta.recommendedColor,
+      colorMode: (isDark ? 'dark' : 'light') as 'dark' | 'light',
+      menuColumns: 2 as const,
+    };
+  }, [themeMeta, previewDarkOverride]);
+
+  const sampleCategories = useMemo(
+    () => INITIAL_CATEGORIES.filter((c) => c.restaurantId === 'rest_saffron'),
+    [],
+  );
+  const sampleAllItems = useMemo(
+    () => INITIAL_MENU_ITEMS.filter((i) => i.restaurantId === 'rest_saffron'),
+    [],
+  );
+
+  const visibleItems = useMemo(
+    () =>
+      sampleAllItems.filter((item) => {
+        if (selectedCat !== 'all' && item.categoryId !== selectedCat) return false;
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase();
+          return (
+            item.nameAr.toLowerCase().includes(q) ||
+            item.nameEn.toLowerCase().includes(q) ||
+            item.descriptionAr.toLowerCase().includes(q) ||
+            item.descriptionEn.toLowerCase().includes(q)
+          );
+        }
+        return true;
+      }),
+    [sampleAllItems, selectedCat, searchQuery],
+  );
+
+  const cartCount = cart.reduce((s, e) => s + e.quantity, 0);
+  const cartSubtotal = cart.reduce((s, e) => s + e.unitPrice * e.quantity, 0);
+
+  const quickAdd = (item: MenuItem) => {
+    const key = `${item.id}_preview`;
+    setCart((prev) => {
+      const existing = prev.find((e) => e.key === key);
+      if (existing) {
+        return prev.map((e) => (e.key === key ? { ...e, quantity: e.quantity + 1 } : e));
+      }
+      return [...prev, { key, item, addonNames: [], unitPrice: item.basePrice, quantity: 1 }];
+    });
+  };
+
+  const quickDecrement = (itemId: string) => {
+    setCart((prev) => {
+      const target = prev.find((e) => e.item.id === itemId);
+      if (!target) return prev;
+      return prev
+        .map((e) => (e.key === target.key ? { ...e, quantity: e.quantity - 1 } : e))
+        .filter((e) => e.quantity > 0);
+    });
+  };
+
+  const isDarkCanvas = previewDarkOverride ?? themeMeta.isDark;
+
+  return (
+    <div
+      className="rounded-2xl border overflow-hidden relative"
+      style={{
+        backgroundColor: isDarkCanvas
+          ? themeMeta.isDark
+            ? themeMeta.bgPreview
+            : '#0B1120'
+          : themeMeta.isDark
+            ? '#F8FAFC'
+            : themeMeta.bgPreview,
+        color: isDarkCanvas ? '#F8FAFC' : '#0F172A',
+        borderColor: isDarkCanvas ? 'rgba(255,255,255,0.14)' : 'rgba(15,23,42,0.14)',
+      }}
+    >
+      <div className="px-4 py-2.5 border-b border-black/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 bg-black/5 dark:bg-white/5 text-xs">
+        <div className="flex items-center gap-2">
+          <span
+            className="w-2.5 h-2.5 rounded-full"
+            style={{ backgroundColor: themeMeta.recommendedColor }}
+          />
+          <span className="font-bold">
+            #{themeMeta.number} · {isEn ? themeMeta.nameEn : themeMeta.nameAr}
+          </span>
+          {cartCount > 0 && (
+            <span
+              className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white tabular-nums"
+              style={{ backgroundColor: themeMeta.recommendedColor }}
+            >
+              {cartCount} · {cartSubtotal} EGP
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => setPreviewDarkOverride((prev) => !(prev ?? themeMeta.isDark))}
+          className="px-2.5 py-1 rounded-lg border border-current/20 text-[11px] font-semibold inline-flex items-center gap-1 hover:opacity-80"
+        >
+          {isDarkCanvas ? <Sun className="w-3 h-3" /> : <Moon className="w-3 h-3" />}
+          <span>{isDarkCanvas ? (isEn ? 'Light Check' : 'فحص الفاتح') : isEn ? 'Dark Check' : 'فحص الداكن'}</span>
+        </button>
+      </div>
+
+      <div className="p-3 sm:p-4 max-h-[620px] overflow-y-auto">
+        <MenuThemeLayouts
+          themeId={themeMeta.id}
+          customTheme={themeMeta.customTheme}
+          restaurant={sampleRestaurant}
+          categories={sampleCategories}
+          items={visibleItems}
+          allItems={sampleAllItems}
+          selectedCategory={selectedCat}
+          onSelectCategory={setSelectedCat}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          cart={cart}
+          cartCount={cartCount}
+          cartSubtotal={cartSubtotal}
+          onQuickAdd={quickAdd}
+          onQuickDecrement={quickDecrement}
+          onOpenCustomize={(item) => setInspectedItem(item)}
+          onOpenCart={() => {}}
+          favoriteIds={favoriteIds}
+          onToggleFavorite={(id) =>
+            setFavoriteIds((prev) =>
+              prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+            )
+          }
+          isEn={isEn}
+          isRtl={isRtl}
+        />
+      </div>
+
+      {/* Live Dish Customization Popup Preview */}
+      {inspectedItem && (
+        <div
+          className="absolute inset-0 z-20 bg-black/70 flex items-center justify-center p-4"
+          onClick={() => setInspectedItem(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 overflow-hidden shadow-2xl"
+          >
+            <div className="relative h-36 bg-slate-800">
+              <img
+                src={inspectedItem.imageUrl}
+                alt={isEn ? inspectedItem.nameEn : inspectedItem.nameAr}
+                className="w-full h-full object-cover"
+              />
+              <button
+                type="button"
+                onClick={() => setInspectedItem(null)}
+                className="absolute top-2.5 end-2.5 p-1.5 rounded-lg bg-black/60 text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="font-bold text-sm">
+                  {isEn ? inspectedItem.nameEn : inspectedItem.nameAr}
+                </h4>
+                <span
+                  className="font-mono font-bold"
+                  style={{ color: themeMeta.recommendedColor }}
+                >
+                  {inspectedItem.basePrice} EGP
+                </span>
+              </div>
+              <p className="text-[11px] opacity-75">
+                {isEn ? inspectedItem.descriptionEn : inspectedItem.descriptionAr}
+              </p>
+              <div className="pt-2 flex items-center justify-between gap-2 border-t border-slate-200 dark:border-slate-800">
+                <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                  {isEn
+                    ? 'Dish click opens details & addons ✓'
+                    : 'الضغط على البطاقة يفتح التفاصيل والإضافات بنجاح ✓'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    quickAdd(inspectedItem);
+                    setInspectedItem(null);
+                  }}
+                  className="px-3 py-1.5 rounded-lg text-white font-bold"
+                  style={{ backgroundColor: themeMeta.recommendedColor }}
+                >
+                  {isEn ? 'Test Add' : 'تجربة الإضافة'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function daysUntilNextOwnerBday(birthDate?: string): number | null {
   if (!birthDate) return null;
@@ -53,9 +349,10 @@ interface SuperAdminConsoleProps {
 }
 
 type SuperAdminTab =
+  | 'restaurants'
+  | 'theme_studio'
   | 'cms_branding'
   | 'cms_navigation'
-  | 'restaurants'
   | 'governance';
 
 function moveArrayItem<T>(arr: T[], from: number, to: number): T[] {
@@ -69,11 +366,17 @@ function moveArrayItem<T>(arr: T[], from: number, to: number): T[] {
 export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminConsoleProps) {
   const {
     lang,
+    isRtl,
     authEmail,
     isSuperAdmin,
     supabaseReady,
     platformConfig,
     updatePlatformConfig,
+    allThemes,
+    injectCustomTheme,
+    updateCustomTheme,
+    deleteCustomTheme,
+    updateThemeOverride,
     demoZeroed,
     toggleZeroDemoData,
     restaurants,
@@ -101,16 +404,191 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
   const [dragSectionIdx, setDragSectionIdx] = useState<number | null>(null);
   const [dragThemeIdx, setDragThemeIdx] = useState<number | null>(null);
 
+  // Theme Injection Studio state
+  const nextSuggestedThemeNumber = useMemo(
+    () => Math.max(11, ...allThemes.map((t) => Number(t.number || 0))) + 1,
+    [allThemes],
+  );
+  const [editingCustomThemeId, setEditingCustomThemeId] = useState<string | null>(null);
+  const [studioNumber, setStudioNumber] = useState<number>(nextSuggestedThemeNumber);
+  const [studioNameAr, setStudioNameAr] = useState('زمرد القصر');
+  const [studioNameEn, setStudioNameEn] = useState('Emerald Velvet');
+  const [studioDescAr, setStudioDescAr] = useState(
+    'تصميم داكن فاخر بلمسات نحاسية وإطار ناعم للأطباق.',
+  );
+  const [studioDescEn, setStudioDescEn] = useState(
+    'Deep emerald velvet canvas with warm copper-gold accents.',
+  );
+  const [studioConfig, setStudioConfig] = useState<CustomThemeLayoutConfig>(
+    CUSTOM_THEME_STARTERS[0].config,
+  );
+  const [studioCssCode, setStudioCssCode] = useState('');
+  const [studioCodeInput, setStudioCodeInput] = useState('');
+  const [showCodeImporter, setShowCodeImporter] = useState(false);
+  const [codeImportNotice, setCodeImportNotice] = useState('');
+  const [studioBusy, setStudioBusy] = useState(false);
+  const [studioSuccessMsg, setStudioSuccessMsg] = useState('');
+  const [previewModalTheme, setPreviewModalTheme] = useState<ThemeMeta | null>(null);
+  const [confirmDeleteThemeId, setConfirmDeleteThemeId] = useState<string | null>(null);
+
   const [newNameAr, setNewNameAr] = useState('');
   const [newNameEn, setNewNameEn] = useState('');
   const [newSlug, setNewSlug] = useState('');
   const [newOwnerEmail, setNewOwnerEmail] = useState('');
   const [newWhatsapp, setNewWhatsapp] = useState('201000000000');
   const [newFacilityType, setNewFacilityType] = useState<FacilityType>('restaurant');
-  const [newTheme, setNewTheme] = useState<BuiltinThemeId>('theme-5');
+  const [newTheme, setNewTheme] = useState<ThemeId>('theme-5');
   const [dishNameAr, setDishNameAr] = useState('');
   const [dishNameEn, setDishNameEn] = useState('');
   const [dishPrice, setDishPrice] = useState('250');
+
+  const draftThemeMeta: ThemeMeta = useMemo(() => {
+    const customRec: CustomThemeRecord = {
+      id: editingCustomThemeId || 'custom_live_draft',
+      number: studioNumber || nextSuggestedThemeNumber,
+      nameAr: studioNameAr || 'ثيم جديد',
+      nameEn: studioNameEn || 'New Theme',
+      descriptionAr: studioDescAr,
+      descriptionEn: studioDescEn,
+      layoutConfig: studioConfig,
+      cssCode: studioCssCode,
+      isActive: true,
+    };
+    return {
+      id: customRec.id,
+      number: customRec.number,
+      nameAr: customRec.nameAr,
+      nameEn: customRec.nameEn,
+      descriptionAr: customRec.descriptionAr,
+      descriptionEn: customRec.descriptionEn,
+      recommendedColor: studioConfig.accentHex,
+      bgPreview: studioConfig.bgHex,
+      cardPreview: studioConfig.cardHex,
+      textPreview: studioConfig.textHex,
+      isDark: studioConfig.isDark,
+      isCustom: true,
+      customTheme: customRec,
+    };
+  }, [
+    editingCustomThemeId,
+    studioNumber,
+    nextSuggestedThemeNumber,
+    studioNameAr,
+    studioNameEn,
+    studioDescAr,
+    studioDescEn,
+    studioConfig,
+    studioCssCode,
+  ]);
+
+  const resetStudioToNew = (num?: number) => {
+    setEditingCustomThemeId(null);
+    setStudioNumber(num ?? nextSuggestedThemeNumber);
+    const starter = CUSTOM_THEME_STARTERS[0];
+    setStudioNameAr(starter.nameAr);
+    setStudioNameEn(starter.nameEn);
+    setStudioDescAr(starter.descriptionAr);
+    setStudioDescEn(starter.descriptionEn);
+    setStudioConfig(starter.config);
+    setStudioCssCode('');
+    setStudioCodeInput('');
+    setCodeImportNotice('');
+  };
+
+  const handleLoadThemeIntoStudio = (theme: ThemeMeta) => {
+    if (!theme.customTheme) return;
+    setEditingCustomThemeId(theme.id);
+    setStudioNumber(theme.number);
+    setStudioNameAr(theme.nameAr);
+    setStudioNameEn(theme.nameEn);
+    setStudioDescAr(theme.descriptionAr);
+    setStudioDescEn(theme.descriptionEn);
+    setStudioConfig(theme.customTheme.layoutConfig);
+    setStudioCssCode(theme.customTheme.cssCode || '');
+    setStudioSuccessMsg('');
+    setActiveTab('theme_studio');
+  };
+
+  const handleExtractCodeColors = () => {
+    if (!studioCodeInput.trim()) return;
+    const { cssCode, colors } = extractThemeStyleFromCode(studioCodeInput);
+    if (cssCode) setStudioCssCode(cssCode);
+    setStudioConfig((prev) => ({
+      ...prev,
+      ...(colors.bgHex ? { bgHex: colors.bgHex } : {}),
+      ...(colors.cardHex ? { cardHex: colors.cardHex } : {}),
+      ...(colors.accentHex ? { accentHex: colors.accentHex } : {}),
+      ...(colors.textHex ? { textHex: colors.textHex } : {}),
+      ...(typeof colors.isDark === 'boolean' ? { isDark: colors.isDark } : {}),
+    }));
+    setCodeImportNotice(
+      isEn
+        ? 'Extracted palette & CSS cleanly into the live theme!'
+        : 'تم استخراج الألوان والتنسيق بنجاح وتحديث المعاينة الحية!',
+    );
+  };
+
+  const handleSubmitInjectTheme = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStudioBusy(true);
+    setStudioSuccessMsg('');
+    try {
+      if (editingCustomThemeId) {
+        await updateCustomTheme(editingCustomThemeId, {
+          number: studioNumber,
+          nameAr: studioNameAr,
+          nameEn: studioNameEn,
+          descriptionAr: studioDescAr,
+          descriptionEn: studioDescEn,
+          layoutConfig: studioConfig,
+          cssCode: studioCssCode,
+        });
+        const updatedMeta: ThemeMeta = { ...draftThemeMeta, id: editingCustomThemeId };
+        setStudioSuccessMsg(
+          isEn
+            ? `Updated Theme #${studioNumber} globally!`
+            : `تم تحديث وحفظ الثيم #${studioNumber} على المنصة فوراً!`,
+        );
+        setPreviewModalTheme(updatedMeta);
+      } else {
+        const created = await injectCustomTheme({
+          number: studioNumber,
+          nameAr: studioNameAr,
+          nameEn: studioNameEn,
+          descriptionAr: studioDescAr,
+          descriptionEn: studioDescEn,
+          layoutConfig: studioConfig,
+          cssCode: studioCssCode,
+        });
+        if (created) {
+          const createdMeta: ThemeMeta = {
+            id: created.id,
+            number: created.number,
+            nameAr: created.nameAr,
+            nameEn: created.nameEn,
+            descriptionAr: created.descriptionAr,
+            descriptionEn: created.descriptionEn,
+            recommendedColor: created.layoutConfig.accentHex,
+            bgPreview: created.layoutConfig.bgHex,
+            cardPreview: created.layoutConfig.cardHex,
+            textPreview: created.layoutConfig.textHex,
+            isDark: created.layoutConfig.isDark,
+            isCustom: true,
+            customTheme: created,
+          };
+          setStudioSuccessMsg(
+            isEn
+              ? `Injected Theme #${created.number} (${created.nameEn}) — live for all restaurants!`
+              : `تم ضخ الثيم #${created.number} (${created.nameAr}) وتعميمه لكل المطاعم بنجاح!`,
+          );
+          setPreviewModalTheme(createdMeta);
+          resetStudioToNew(created.number + 1);
+        }
+      }
+    } finally {
+      setStudioBusy(false);
+    }
+  };
 
   const handleCreateTenant = (e: React.FormEvent) => {
     e.preventDefault();
@@ -151,6 +629,13 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
       en: 'Restaurants & Tenants',
       Icon: Building2,
       badge: restaurants.length,
+    },
+    {
+      id: 'theme_studio',
+      ar: 'استوديو ضخ الثيمات',
+      en: 'Theme Injection Studio',
+      Icon: Palette,
+      badge: allThemes.length,
     },
     {
       id: 'cms_branding',
@@ -327,6 +812,18 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
               </p>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              resetStudioToNew(nextSuggestedThemeNumber);
+              setActiveTab('theme_studio');
+            }}
+            className="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold hover:opacity-90 inline-flex items-center gap-1.5 shadow-sm shrink-0"
+          >
+            <Wand2 className="w-3.5 h-3.5" />
+            <span>{isEn ? 'Inject New Theme +' : 'ضخ ثيم جديد +'}</span>
+          </button>
         </div>
 
         {!isSuperAdmin && (
@@ -343,6 +840,635 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
             >
               {isEn ? 'Sign In' : 'تسجيل الدخول'}
             </button>
+          </div>
+        )}
+
+        {/* TAB: THEME INJECTION STUDIO + LIVE PREVIEW + FULL REGISTRY */}
+        {activeTab === 'theme_studio' && (
+          <div className="space-y-6">
+            {studioSuccessMsg && (
+              <div className="p-3.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-xs text-emerald-700 dark:text-emerald-300 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 font-bold">
+                  <Check className="w-4 h-4 shrink-0" />
+                  <span>{studioSuccessMsg}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewModalTheme(allThemes[0] || draftThemeMeta)}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold hover:bg-emerald-700 inline-flex items-center gap-1.5"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Open Full Preview' : 'معاينة مكبرة الآن'}</span>
+                </button>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+              {/* Studio Builder Form */}
+              <form
+                onSubmit={(e) => void handleSubmitInjectTheme(e)}
+                className="xl:col-span-5 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4"
+              >
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center gap-2">
+                    <Palette className="w-4 h-4 text-amber-500" />
+                    <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                      {editingCustomThemeId
+                        ? isEn
+                          ? `Edit Theme #${studioNumber}`
+                          : `تعديل الثيم #${studioNumber}`
+                        : isEn
+                          ? 'New Menu Theme Studio'
+                          : 'تصميم وضخ ثيم منيو جديد'}
+                    </h2>
+                  </div>
+                  {editingCustomThemeId && (
+                    <button
+                      type="button"
+                      onClick={() => resetStudioToNew(nextSuggestedThemeNumber)}
+                      className="text-[11px] font-semibold text-slate-500 hover:text-amber-600"
+                    >
+                      {isEn ? 'Cancel Edit' : 'إنشاء جديد بدلاً من التعديل'}
+                    </button>
+                  )}
+                </div>
+
+                {/* 6 Quick Designer Presets */}
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-semibold text-slate-500">
+                    {isEn ? '1-Click Designer Presets:' : 'قوالب احترافية جاهزة بنقرة واحدة:'}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                    {CUSTOM_THEME_STARTERS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          setStudioNameAr(preset.nameAr);
+                          setStudioNameEn(preset.nameEn);
+                          setStudioDescAr(preset.descriptionAr);
+                          setStudioDescEn(preset.descriptionEn);
+                          setStudioConfig(preset.config);
+                        }}
+                        className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-amber-500 text-start transition-colors flex items-center gap-2 text-[11px]"
+                      >
+                        <span
+                          className="w-4 h-4 rounded-md shrink-0 border border-black/10"
+                          style={{ backgroundColor: preset.config.bgHex }}
+                        >
+                          <span
+                            className="block w-2 h-2 m-1 rounded-full"
+                            style={{ backgroundColor: preset.config.accentHex }}
+                          />
+                        </span>
+                        <span className="font-semibold truncate text-slate-800 dark:text-slate-200">
+                          {isEn ? preset.nameEn : preset.nameAr}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Theme Number + Names */}
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 text-xs">
+                  <div className="sm:col-span-3">
+                    <label className="block text-[11px] text-slate-500 mb-1">
+                      {isEn ? 'Number #' : 'الرقم #'}
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={studioNumber}
+                      onChange={(e) => setStudioNumber(Math.max(1, Number(e.target.value) || 12))}
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono font-bold text-center text-slate-900 dark:text-white"
+                    />
+                  </div>
+                  <div className="sm:col-span-4">
+                    <label className="block text-[11px] text-slate-500 mb-1">
+                      {isEn ? 'Name (AR)' : 'الاسم بالعربي'}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={studioNameAr}
+                      onChange={(e) => setStudioNameAr(e.target.value)}
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                    />
+                  </div>
+                  <div className="sm:col-span-5">
+                    <label className="block text-[11px] text-slate-500 mb-1">
+                      {isEn ? 'Name (EN)' : 'الاسم بالإنجليزي'}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      dir="ltr"
+                      value={studioNameEn}
+                      onChange={(e) => setStudioNameEn(e.target.value)}
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                  <div>
+                    <label className="block text-[11px] text-slate-500 mb-1">
+                      {isEn ? 'Description (AR)' : 'الوصف بالعربي'}
+                    </label>
+                    <input
+                      type="text"
+                      value={studioDescAr}
+                      onChange={(e) => setStudioDescAr(e.target.value)}
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-500 mb-1">
+                      {isEn ? 'Description (EN)' : 'الوصف بالإنجليزي'}
+                    </label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={studioDescEn}
+                      onChange={(e) => setStudioDescEn(e.target.value)}
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                    />
+                  </div>
+                </div>
+
+                {/* Archetype & Layout Options */}
+                <div className="grid grid-cols-2 gap-2.5 text-xs">
+                  <div>
+                    <label className="block text-[11px] text-slate-500 mb-1">
+                      {isEn ? 'Base Layout Architecture' : 'الهيكل التخطيطي'}
+                    </label>
+                    <select
+                      value={studioConfig.archetype}
+                      onChange={(e) =>
+                        setStudioConfig((prev) => ({
+                          ...prev,
+                          archetype: e.target.value as CustomThemeArchetype,
+                        }))
+                      }
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                    >
+                      <option value="bento_spotlight">{isEn ? 'Bento Spotlight' : 'شبكة بنتو المميزة'}</option>
+                      <option value="luxury_atelier">{isEn ? 'Luxury Atelier' : 'أتليه فخم كلاسيكي'}</option>
+                      <option value="editorial_magazine">{isEn ? 'Editorial Magazine' : 'مجلة ضيافة حديثة'}</option>
+                      <option value="neon_bistro">{isEn ? 'Neon Bistro' : 'بيسترو جريء داكن'}</option>
+                      <option value="cafe_minimal">{isEn ? 'Warm Cafe Minimal' : 'كافيه دافئ هادئ'}</option>
+                      <option value="kiosk_split">{isEn ? 'Kiosk Split View' : 'طلب سريع منقسم'}</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] text-slate-500 mb-1">
+                      {isEn ? 'Category Navigation Style' : 'شكل أزرار الأقسام'}
+                    </label>
+                    <select
+                      value={studioConfig.categoryStyle}
+                      onChange={(e) =>
+                        setStudioConfig((prev) => ({
+                          ...prev,
+                          categoryStyle: e.target.value as CustomThemeLayoutConfig['categoryStyle'],
+                        }))
+                      }
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                    >
+                      <option value="pills">{isEn ? 'Soft Pills' : 'أزرار ناعمة'}</option>
+                      <option value="tabs">{isEn ? 'Structured Tabs' : 'تبويبات مرتبة'}</option>
+                      <option value="side_rail">{isEn ? 'Side Category Rail' : 'شريط أقسام جانبي'}</option>
+                      <option value="minimal_underline">{isEn ? 'Minimal Underline' : 'خط سفلي أنيق'}</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] text-slate-500 mb-1">
+                      {isEn ? 'Card Corner Radius' : 'حواف البطاقات'}
+                    </label>
+                    <select
+                      value={studioConfig.cardRadius}
+                      onChange={(e) =>
+                        setStudioConfig((prev) => ({
+                          ...prev,
+                          cardRadius: e.target.value as CustomThemeLayoutConfig['cardRadius'],
+                        }))
+                      }
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                    >
+                      <option value="rounded">{isEn ? 'Rounded' : 'دائري معتدل'}</option>
+                      <option value="sharp">{isEn ? 'Sharp Architectural' : 'حواف هندسية حادة'}</option>
+                      <option value="pill">{isEn ? 'Extra Soft Pill' : 'ناعم مستدير جداً'}</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] text-slate-500 mb-1">
+                      {isEn ? 'Hero Banner Style' : 'نمط الترويسة'}
+                    </label>
+                    <select
+                      value={studioConfig.heroStyle}
+                      onChange={(e) =>
+                        setStudioConfig((prev) => ({
+                          ...prev,
+                          heroStyle: e.target.value as CustomThemeLayoutConfig['heroStyle'],
+                        }))
+                      }
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                    >
+                      <option value="spotlight_banner">{isEn ? 'Spotlight Banner' : 'لافتة رئيسية عريضة'}</option>
+                      <option value="crest_header">{isEn ? 'Luxury Crest Header' : 'ترويسة ملكية'}</option>
+                      <option value="split_feature">{isEn ? 'Split Feature Card' : 'بطاقة عرض مقسومة'}</option>
+                      <option value="compact_strip">{isEn ? 'Compact Strip' : 'شريط سريع مدمج'}</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Color Pickers + Mode */}
+                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">
+                      {isEn ? 'Palette & Polarity' : 'لوحة الألوان والوضع'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setStudioConfig((prev) => ({
+                          ...prev,
+                          isDark: !prev.isDark,
+                          bgHex: !prev.isDark ? '#0B1120' : '#FAF7F2',
+                          cardHex: !prev.isDark ? '#131C31' : '#FFFFFF',
+                          textHex: !prev.isDark ? '#F8FAFC' : '#111827',
+                        }))
+                      }
+                      className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-[11px] font-semibold inline-flex items-center gap-1"
+                    >
+                      {studioConfig.isDark ? <Moon className="w-3 h-3" /> : <Sun className="w-3 h-3" />}
+                      <span>{studioConfig.isDark ? (isEn ? 'Dark Mode' : 'ثيم داكن') : isEn ? 'Light Mode' : 'ثيم فاتح'}</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-2 text-[10px]">
+                    {([
+                      { key: 'bgHex' as const, label: isEn ? 'Bg' : 'الخلفية' },
+                      { key: 'cardHex' as const, label: isEn ? 'Card' : 'البطاقة' },
+                      { key: 'accentHex' as const, label: isEn ? 'Accent' : 'المميز' },
+                      { key: 'textHex' as const, label: isEn ? 'Text' : 'النص' },
+                    ]).map((c) => (
+                      <label key={c.key} className="space-y-1 text-center cursor-pointer">
+                        <span className="block text-slate-500 font-semibold">{c.label}</span>
+                        <div className="flex flex-col items-center gap-1 p-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                          <input
+                            type="color"
+                            value={studioConfig[c.key].startsWith('#') ? studioConfig[c.key] : '#D4AF37'}
+                            onChange={(e) =>
+                              setStudioConfig((prev) => ({ ...prev, [c.key]: e.target.value.toUpperCase() }))
+                            }
+                            className="w-full h-6 rounded cursor-pointer border-0 bg-transparent"
+                          />
+                          <span className="font-mono text-[9px] text-slate-500" dir="ltr">
+                            {studioConfig[c.key]}
+                          </span>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Feature Switches */}
+                <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                  {([
+                    { key: 'showSearch' as const, ar: 'شريط البحث', en: 'Search Bar' },
+                    { key: 'showDescription' as const, ar: 'وصف الطبق', en: 'Dish Description' },
+                    { key: 'showCalories' as const, ar: 'السعرات الحرارية', en: 'Calories' },
+                  ]).map((opt) => (
+                    <label key={opt.key} className="inline-flex items-center gap-1.5 cursor-pointer text-slate-700 dark:text-slate-300">
+                      <input
+                        type="checkbox"
+                        checked={studioConfig[opt.key] !== false}
+                        onChange={(e) =>
+                          setStudioConfig((prev) => ({ ...prev, [opt.key]: e.target.checked }))
+                        }
+                        className="rounded border-slate-300 text-amber-500"
+                      />
+                      <span>{isEn ? opt.en : opt.ar}</span>
+                    </label>
+                  ))}
+                </div>
+
+                {/* Collapsible Smart CSS / HTML Extractor */}
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowCodeImporter((v) => !v)}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-between"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Code2 className="w-3.5 h-3.5 text-amber-500" />
+                      <span>
+                        {isEn
+                          ? 'Optional: Paste CSS / HTML to Extract Palette & Styles'
+                          : 'اختياري: لصق كود CSS / HTML لاستخراج الألوان والتنسيق تلقائياً'}
+                      </span>
+                    </span>
+                    <span className="text-[11px] text-amber-600">
+                      {showCodeImporter ? (isEn ? 'Hide' : 'إخفاء') : isEn ? 'Open' : 'فتح'}
+                    </span>
+                  </button>
+                  {showCodeImporter && (
+                    <div className="p-3 space-y-2 border-t border-slate-200 dark:border-slate-800 text-xs">
+                      <textarea
+                        rows={4}
+                        dir="ltr"
+                        value={studioCodeInput}
+                        onChange={(e) => setStudioCodeInput(e.target.value)}
+                        placeholder="/* Paste CSS palette or <style> snippet e.g. background: #0D1B2A; color: #E0E1DD; accent: #F4A261 */"
+                        className="w-full p-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono text-[11px] text-slate-900 dark:text-white"
+                      />
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={handleExtractCodeColors}
+                          className="px-3 py-1.5 rounded-lg bg-slate-900 text-white dark:bg-slate-700 text-[11px] font-bold hover:opacity-90"
+                        >
+                          {isEn ? 'Extract Colors & CSS' : 'استخراج الألوان والستايل'}
+                        </button>
+                        {studioCssCode && (
+                          <button
+                            type="button"
+                            onClick={() => setStudioCssCode('')}
+                            className="text-[11px] text-rose-500 hover:underline"
+                          >
+                            {isEn ? 'Clear CSS' : 'مسح CSS'}
+                          </button>
+                        )}
+                      </div>
+                      {codeImportNotice && (
+                        <div className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                          {codeImportNotice}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Primary Inject CTA */}
+                <button
+                  type="submit"
+                  disabled={studioBusy}
+                  className="w-full py-3 px-4 rounded-xl bg-amber-500 text-slate-950 text-xs font-black hover:opacity-90 disabled:opacity-60 flex items-center justify-center gap-2 shadow-sm"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>
+                    {studioBusy
+                      ? isEn
+                        ? 'Saving & Injecting...'
+                        : 'جاري الضخ والحفظ...'
+                      : editingCustomThemeId
+                        ? isEn
+                          ? 'Save & Update Theme Live'
+                          : 'حفظ تعديلات الثيم وتحديثه فوراً'
+                        : isEn
+                          ? 'Inject & Publish Theme Now'
+                          : 'ضخ وحفظ الثيم الآن'}
+                  </span>
+                </button>
+              </form>
+
+              {/* Live Side-by-Side Interactive Preview */}
+              <div className="xl:col-span-7 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      <Eye className="w-4 h-4 text-amber-500" />
+                      <span>
+                        {isEn
+                          ? 'Real-Time Interactive Menu Preview'
+                          : 'معاينة حية تفاعلية للمنيو (جرّب الضغط على أي طبق)'}
+                      </span>
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      {isEn
+                        ? 'Clicking any dish card opens customization; + adds to test cart; 100% bilingual.'
+                        : 'كل بطاقة قابلة للضغط لفتح نافذة التخصيص، مع سلة وبحث وتبديل لغة بنفس قوة الثيمات الأساسية.'}
+                    </p>
+                  </div>
+                  <div className="w-48">
+                    <ThemeMiniMockup
+                      themeId={draftThemeMeta.id}
+                      isEn={isEn}
+                      customTheme={draftThemeMeta.customTheme}
+                    />
+                  </div>
+                </div>
+
+                <LiveThemeInteractivePreview
+                  themeMeta={draftThemeMeta}
+                  isEn={isEn}
+                  isRtl={isRtl}
+                />
+              </div>
+            </div>
+
+            {/* Full Global Themes Registry (All Built-in + Custom Injected) */}
+            <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    {isEn
+                      ? `All Platform Menu Themes (${allThemes.length}) — Rename, Reorder, Preview & Toggle`
+                      : `سجل كل ثيمات المنصة (${allThemes.length}) — تعديل الأسماء، الترتيب، المعاينة، والإظهار`}
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    {isEn
+                      ? 'Changes apply immediately across Landing Page, Restaurant Studios, and Public QR Menus.'
+                      : 'أي تعديل على الاسم أو الترتيب أو الإظهار ينعكس فوراً على صفحة الهبوط ولوحة كل مطعم.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                {allThemes.map((t, idx) => {
+                  const disabled = platformConfig.disabledThemes.includes(t.id);
+                  return (
+                    <div
+                      key={t.id}
+                      draggable
+                      onDragStart={() => setDragThemeIdx(idx)}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={() => {
+                        if (dragThemeIdx !== null) {
+                          updatePlatformConfig({
+                            themeOrder: moveArrayItem(
+                              allThemes.map((x) => x.id),
+                              dragThemeIdx,
+                              idx,
+                            ),
+                          });
+                          setDragThemeIdx(null);
+                        }
+                      }}
+                      className={`p-3 rounded-xl border bg-slate-50 dark:bg-slate-950 flex flex-col lg:flex-row lg:items-center gap-3 text-xs ${
+                        disabled
+                          ? 'opacity-65 border-slate-200 dark:border-slate-800'
+                          : 'border-slate-200 dark:border-slate-800'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        <GripVertical className="w-4 h-4 text-slate-400 cursor-grab shrink-0" />
+                        <span
+                          className="w-6 h-6 rounded-lg border border-black/10 flex items-center justify-center text-[10px] font-mono font-bold text-white shrink-0"
+                          style={{ backgroundColor: t.recommendedColor }}
+                        >
+                          {t.number}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            t.isCustom
+                              ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                              : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          {t.isCustom ? (isEn ? 'Injected' : 'محقون') : isEn ? 'Built-in' : 'أساسي'}
+                        </span>
+                      </div>
+
+                      <div className="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <input
+                          type="text"
+                          value={t.nameAr}
+                          onChange={(e) => updateThemeOverride(t.id, { nameAr: e.target.value })}
+                          placeholder={isEn ? 'AR Name' : 'الاسم بالعربي'}
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 font-semibold text-slate-900 dark:text-white"
+                        />
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={t.nameEn}
+                          onChange={(e) => updateThemeOverride(t.id, { nameEn: e.target.value })}
+                          placeholder="EN Name"
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 font-semibold text-slate-900 dark:text-white"
+                        />
+                        <input
+                          type="text"
+                          value={isEn ? t.descriptionEn : t.descriptionAr}
+                          onChange={(e) =>
+                            updateThemeOverride(
+                              t.id,
+                              isEn ? { descriptionEn: e.target.value } : { descriptionAr: e.target.value },
+                            )
+                          }
+                          placeholder={isEn ? 'Short description' : 'وصف مختصر للثيم'}
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updatePlatformConfig({
+                              themeOrder: moveArrayItem(
+                                allThemes.map((x) => x.id),
+                                idx,
+                                idx - 1,
+                              ),
+                            })
+                          }
+                          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-500 hover:text-amber-500"
+                          title={isEn ? 'Move Up' : 'لأعلى'}
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updatePlatformConfig({
+                              themeOrder: moveArrayItem(
+                                allThemes.map((x) => x.id),
+                                idx,
+                                idx + 1,
+                              ),
+                            })
+                          }
+                          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-500 hover:text-amber-500"
+                          title={isEn ? 'Move Down' : 'لأسفل'}
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewModalTheme(t)}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 font-bold inline-flex items-center gap-1 hover:opacity-90"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>{isEn ? 'Preview' : 'معاينة'}</span>
+                        </button>
+                        {t.isCustom && (
+                          <button
+                            type="button"
+                            onClick={() => handleLoadThemeIntoStudio(t)}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>{isEn ? 'Edit' : 'تعديل'}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextDisabled = disabled
+                              ? platformConfig.disabledThemes.filter((x) => x !== t.id)
+                              : [...platformConfig.disabledThemes, t.id];
+                            updatePlatformConfig({ disabledThemes: nextDisabled });
+                          }}
+                          className={`p-1.5 rounded-lg border ${
+                            !disabled
+                              ? 'border-emerald-500/40 text-emerald-600 dark:text-emerald-400'
+                              : 'border-slate-300 dark:border-slate-700 text-slate-400'
+                          }`}
+                          title={disabled ? (isEn ? 'Hidden — click to enable' : 'مخفي — اضغط للتفعيل') : isEn ? 'Visible' : 'ظاهر'}
+                        >
+                          {!disabled ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                        </button>
+                        {t.isCustom && (
+                          confirmDeleteThemeId === t.id ? (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void deleteCustomTheme(t.id);
+                                  setConfirmDeleteThemeId(null);
+                                }}
+                                className="px-2 py-1 rounded bg-rose-600 text-white text-[10px] font-bold"
+                              >
+                                {isEn ? 'Confirm' : 'تأكيد'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteThemeId(null)}
+                                className="px-2 py-1 rounded border border-slate-300 text-[10px]"
+                              >
+                                {isEn ? 'Cancel' : 'إلغاء'}
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteThemeId(t.id)}
+                              className="p-1.5 rounded-lg border border-rose-500/30 text-rose-500 hover:bg-rose-500/10"
+                              title={isEn ? 'Delete custom theme' : 'حذف الثيم المحقون'}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         )}
 
@@ -749,20 +1875,28 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
               </div>
             </div>
 
-            {/* 4. Drag & Drop 10 Menu Themes Order */}
+            {/* 4. Drag & Drop All Menu Themes Order, Rename & Visibility */}
             <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <Palette className="w-4 h-4 text-amber-500" />
                   <span>
-                    {isEn ? 'Global 10 Themes Order & Visibility' : 'ترتيب وتفعيل الثيمات الـ 10'}
+                    {isEn
+                      ? `All Themes (${allThemes.length}) Order, Rename & Visibility`
+                      : `ترتيب وتعديل أسماء وتفعيل الثيمات (${allThemes.length})`}
                   </span>
                 </h3>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('theme_studio')}
+                  className="text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:underline"
+                >
+                  {isEn ? 'Open Theme Studio →' : 'فتح استوديو الضخ الكامل ←'}
+                </button>
               </div>
               <div className="space-y-2 max-h-[380px] overflow-y-auto">
-                {platformConfig.themeOrder.map((tId, idx) => {
-                  const meta = MENU_THEMES.find((m) => m.id === tId);
-                  if (!meta) return null;
+                {allThemes.map((meta, idx) => {
+                  const tId = meta.id;
                   const disabled = platformConfig.disabledThemes.includes(tId);
                   return (
                     <div
@@ -773,7 +1907,11 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                       onDrop={() => {
                         if (dragThemeIdx !== null) {
                           updatePlatformConfig({
-                            themeOrder: moveArrayItem(platformConfig.themeOrder, dragThemeIdx, idx),
+                            themeOrder: moveArrayItem(
+                              allThemes.map((x) => x.id),
+                              dragThemeIdx,
+                              idx,
+                            ),
                           });
                           setDragThemeIdx(null);
                         }
@@ -785,14 +1923,37 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                         className="w-3.5 h-3.5 rounded-full shrink-0"
                         style={{ backgroundColor: meta.recommendedColor }}
                       />
-                      <span className="flex-1 font-semibold text-slate-900 dark:text-white truncate">
-                        #{meta.number} · {isEn ? meta.nameEn : meta.nameAr}
+                      <span className="font-mono text-[11px] text-slate-400 shrink-0">
+                        #{meta.number}
                       </span>
+                      <input
+                        type="text"
+                        value={isEn ? meta.nameEn : meta.nameAr}
+                        onChange={(e) =>
+                          updateThemeOverride(
+                            tId,
+                            isEn ? { nameEn: e.target.value } : { nameAr: e.target.value },
+                          )
+                        }
+                        className="flex-1 min-w-0 bg-transparent border-b border-transparent focus:border-amber-500 outline-none font-semibold text-slate-900 dark:text-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setPreviewModalTheme(meta)}
+                        className="p-1 text-slate-500 hover:text-amber-500"
+                        title={isEn ? 'Preview' : 'معاينة'}
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                      </button>
                       <button
                         type="button"
                         onClick={() =>
                           updatePlatformConfig({
-                            themeOrder: moveArrayItem(platformConfig.themeOrder, idx, idx - 1),
+                            themeOrder: moveArrayItem(
+                              allThemes.map((x) => x.id),
+                              idx,
+                              idx - 1,
+                            ),
                           })
                         }
                         className="p-1 text-slate-500 hover:text-amber-500"
@@ -803,7 +1964,11 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                         type="button"
                         onClick={() =>
                           updatePlatformConfig({
-                            themeOrder: moveArrayItem(platformConfig.themeOrder, idx, idx + 1),
+                            themeOrder: moveArrayItem(
+                              allThemes.map((x) => x.id),
+                              idx,
+                              idx + 1,
+                            ),
                           })
                         }
                         className="p-1 text-slate-500 hover:text-amber-500"
@@ -900,14 +2065,16 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                 </select>
                 <select
                   value={newTheme}
-                  onChange={(e) => setNewTheme(e.target.value as BuiltinThemeId)}
+                  onChange={(e) => setNewTheme(e.target.value as ThemeId)}
                   className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
                 >
-                  {MENU_THEMES.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      #{t.number} · {isEn ? t.nameEn : t.nameAr}
-                    </option>
-                  ))}
+                  {allThemes
+                    .filter((t) => !platformConfig.disabledThemes.includes(t.id))
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        #{t.number} · {isEn ? t.nameEn : t.nameAr}
+                      </option>
+                    ))}
                 </select>
               </div>
 
@@ -1258,6 +2425,64 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
         )}
 
       </main>
+
+      {/* Full Interactive Theme Preview Modal */}
+      {previewModalTheme && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setPreviewModalTheme(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-4xl rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+          >
+            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span
+                  className="w-4 h-4 rounded-full"
+                  style={{ backgroundColor: previewModalTheme.recommendedColor }}
+                />
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    #{previewModalTheme.number} · {isEn ? previewModalTheme.nameEn : previewModalTheme.nameAr}
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    {isEn ? previewModalTheme.descriptionEn : previewModalTheme.descriptionAr}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {previewModalTheme.isCustom && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleLoadThemeIntoStudio(previewModalTheme);
+                      setPreviewModalTheme(null);
+                    }}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    {isEn ? 'Edit in Studio' : 'تعديل في الاستوديو'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setPreviewModalTheme(null)}
+                  className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="p-4 overflow-y-auto">
+              <LiveThemeInteractivePreview
+                themeMeta={previewModalTheme}
+                isEn={isEn}
+                isRtl={isRtl}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

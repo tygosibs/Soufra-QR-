@@ -272,10 +272,12 @@ CREATE TABLE IF NOT EXISTS public.custom_themes (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   restaurant_id uuid REFERENCES public.restaurants(id) ON DELETE CASCADE,
   is_global boolean NOT NULL DEFAULT true,
+  theme_number integer,
   name text NOT NULL,
   name_en text DEFAULT '',
   description text DEFAULT '',
   description_en text DEFAULT '',
+  layout_config jsonb NOT NULL DEFAULT '{}'::jsonb,
   html_code text NOT NULL DEFAULT '',
   css_code text NOT NULL DEFAULT '',
   js_code text NOT NULL DEFAULT '',
@@ -284,6 +286,9 @@ CREATE TABLE IF NOT EXISTS public.custom_themes (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.custom_themes ADD COLUMN IF NOT EXISTS theme_number integer;
+ALTER TABLE public.custom_themes ADD COLUMN IF NOT EXISTS layout_config jsonb NOT NULL DEFAULT '{}'::jsonb;
 
 -- ============================================================================
 -- 4. KITCHEN DEPARTMENTS / CUSTOM PREP SCREENS
@@ -917,7 +922,11 @@ BEGIN
         'staff_upsert_order',
         'staff_update_table_status',
         'staff_manage_shift',
-        'staff_resolve_service_call'
+        'staff_resolve_service_call',
+        'staff_update_order_item_prep',
+        'guest_submit_order',
+        'guest_create_service_call',
+        'safe_uuid'
       )
   LOOP
     EXECUTE format('DROP FUNCTION IF EXISTS public.%I(%s) CASCADE;', fn.proname, fn.args);
@@ -1404,6 +1413,21 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public.safe_uuid(p_text text)
+RETURNS uuid
+LANGUAGE plpgsql
+IMMUTABLE
+AS $$
+BEGIN
+  IF p_text IS NULL OR trim(p_text) = '' THEN
+    RETURN NULL;
+  END IF;
+  RETURN trim(p_text)::uuid;
+EXCEPTION WHEN others THEN
+  RETURN NULL;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.staff_upsert_order(p_rest_id uuid, p_staff_id uuid, p_order jsonb, p_items jsonb DEFAULT '[]'::jsonb)
 RETURNS boolean
 LANGUAGE plpgsql
@@ -1412,13 +1436,27 @@ SET search_path = public
 AS $$
 DECLARE
   v_order_id uuid;
+  v_shift_id uuid;
+  v_order_type text;
+  v_table_number text;
+  v_status text;
   v_item jsonb;
 BEGIN
   IF NOT public.is_verified_portal_staff(p_rest_id, p_staff_id) THEN
     RETURN false;
   END IF;
 
-  v_order_id := coalesce(NULLIF(p_order ->> 'id', '')::uuid, gen_random_uuid());
+  v_order_id := coalesce(public.safe_uuid(p_order ->> 'id'), gen_random_uuid());
+  v_shift_id := public.safe_uuid(p_order ->> 'shiftId');
+  IF v_shift_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM public.shifts sh WHERE sh.id = v_shift_id AND sh.restaurant_id = p_rest_id
+  ) THEN
+    v_shift_id := NULL;
+  END IF;
+
+  v_order_type := coalesce(nullif(p_order ->> 'orderType', ''), 'dine_in');
+  v_table_number := trim(coalesce(p_order ->> 'tableNumber', ''));
+  v_status := coalesce(nullif(p_order ->> 'status', ''), 'pending');
 
   INSERT INTO public.orders (
     id, restaurant_id, order_number, customer_name, customer_phone, order_type,
@@ -1433,11 +1471,11 @@ BEGIN
     coalesce(p_order ->> 'orderNumber', 'ORD-1'),
     coalesce(p_order ->> 'customerName', 'Guest'),
     coalesce(p_order ->> 'customerPhone', ''),
-    coalesce(p_order ->> 'orderType', 'dine_in'),
+    v_order_type,
     coalesce(p_order ->> 'branchId', ''),
     coalesce(p_order ->> 'branchName', ''),
     coalesce(p_order ->> 'hallName', ''),
-    coalesce(p_order ->> 'tableNumber', ''),
+    v_table_number,
     coalesce(p_order ->> 'deliveryAddress', ''),
     coalesce(p_order ->> 'notes', ''),
     coalesce((p_order ->> 'subtotal')::numeric, 0),
@@ -1446,9 +1484,9 @@ BEGIN
     coalesce((p_order ->> 'discountAmount')::numeric, 0),
     coalesce(p_order ->> 'promoCode', ''),
     coalesce((p_order ->> 'total')::numeric, 0),
-    coalesce(p_order ->> 'status', 'pending'),
-    NULLIF(p_order ->> 'shiftId', '')::uuid,
-    NULLIF(p_order ->> 'paymentMethod', ''),
+    v_status,
+    v_shift_id,
+    CASE WHEN (p_order ->> 'paymentMethod') IN ('cash', 'visa', 'split') THEN (p_order ->> 'paymentMethod') ELSE NULL END,
     coalesce((p_order ->> 'cashPaidAmount')::numeric, 0),
     coalesce((p_order ->> 'visaPaidAmount')::numeric, 0),
     NULLIF(p_order ->> 'cashReceived', '')::numeric,
@@ -1494,10 +1532,10 @@ BEGIN
         item_name, item_name_en, size_name, addon_names, quantity, unit_price,
         line_total, notes, guest_name, prep_state, updated_by_name
       ) VALUES (
-        coalesce(NULLIF(v_item ->> 'id', '')::uuid, gen_random_uuid()),
+        coalesce(public.safe_uuid(v_item ->> 'id'), gen_random_uuid()),
         v_order_id,
         p_rest_id,
-        NULLIF(v_item ->> 'menuItemId', '')::uuid,
+        public.safe_uuid(v_item ->> 'menuItemId'),
         coalesce(v_item ->> 'stationKey', 'kitchen'),
         coalesce(v_item ->> 'stationNameAr', ''),
         coalesce(v_item ->> 'nameAr', ''),
@@ -1509,11 +1547,241 @@ BEGIN
         coalesce((v_item ->> 'lineTotal')::numeric, 0),
         coalesce(v_item ->> 'notes', ''),
         coalesce(v_item ->> 'guestName', ''),
-        coalesce(v_item ->> 'prepState', 'pending'),
+        CASE WHEN (v_item ->> 'prepState') IN ('pending', 'preparing', 'ready', 'served') THEN (v_item ->> 'prepState') ELSE 'pending' END,
         coalesce(v_item ->> 'updatedByName', '')
       );
     END LOOP;
   END IF;
+
+  -- Keep table status synced automatically
+  IF v_order_type = 'dine_in' AND v_table_number <> '' THEN
+    IF v_status IN ('pending', 'preparing') THEN
+      UPDATE public.restaurant_tables
+      SET status = CASE WHEN status = 'empty' THEN 'occupied' ELSE status END,
+          occupied_since = coalesce(occupied_since, now()),
+          updated_at = now()
+      WHERE restaurant_id = p_rest_id AND lower(trim(table_number)) = lower(v_table_number);
+    ELSIF v_status IN ('completed', 'cancelled') THEN
+      IF NOT EXISTS (
+        SELECT 1 FROM public.orders o
+        WHERE o.restaurant_id = p_rest_id
+          AND o.order_type = 'dine_in'
+          AND lower(trim(coalesce(o.table_number, ''))) = lower(v_table_number)
+          AND o.status NOT IN ('completed', 'cancelled')
+      ) THEN
+        UPDATE public.restaurant_tables
+        SET status = 'empty', occupied_since = NULL, updated_at = now()
+        WHERE restaurant_id = p_rest_id AND lower(trim(table_number)) = lower(v_table_number);
+      END IF;
+    END IF;
+  END IF;
+
+  RETURN true;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.guest_submit_order(
+  p_rest_id uuid,
+  p_order jsonb,
+  p_items jsonb DEFAULT '[]'::jsonb
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_order_id uuid;
+  v_shift_id uuid;
+  v_order_type text;
+  v_table_number text;
+  v_item jsonb;
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.restaurants r
+    WHERE r.id = p_rest_id
+      AND ((r.is_open = true AND r.is_suspended = false) OR public.has_restaurant_access(p_rest_id))
+  ) THEN
+    RETURN false;
+  END IF;
+
+  v_order_id := coalesce(public.safe_uuid(p_order ->> 'id'), gen_random_uuid());
+  v_shift_id := public.safe_uuid(p_order ->> 'shiftId');
+  IF v_shift_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM public.shifts sh WHERE sh.id = v_shift_id AND sh.restaurant_id = p_rest_id
+  ) THEN
+    v_shift_id := NULL;
+  END IF;
+
+  v_order_type := CASE WHEN (p_order ->> 'orderType') IN ('dine_in', 'delivery', 'pickup') THEN (p_order ->> 'orderType') ELSE 'dine_in' END;
+  v_table_number := trim(coalesce(p_order ->> 'tableNumber', ''));
+
+  INSERT INTO public.orders (
+    id, restaurant_id, order_number, customer_name, customer_phone, order_type,
+    branch_id, branch_name, hall_name, table_number, delivery_address, notes,
+    subtotal, service_charge, tax_amount, discount_amount, promo_code, total, status,
+    shift_id, created_at
+  ) VALUES (
+    v_order_id,
+    p_rest_id,
+    coalesce(p_order ->> 'orderNumber', 'ORD-1'),
+    coalesce(p_order ->> 'customerName', 'Guest'),
+    coalesce(p_order ->> 'customerPhone', ''),
+    v_order_type,
+    coalesce(p_order ->> 'branchId', ''),
+    coalesce(p_order ->> 'branchName', ''),
+    coalesce(p_order ->> 'hallName', ''),
+    v_table_number,
+    coalesce(p_order ->> 'deliveryAddress', ''),
+    coalesce(p_order ->> 'notes', ''),
+    coalesce((p_order ->> 'subtotal')::numeric, 0),
+    coalesce((p_order ->> 'serviceCharge')::numeric, 0),
+    coalesce((p_order ->> 'taxAmount')::numeric, 0),
+    coalesce((p_order ->> 'discountAmount')::numeric, 0),
+    coalesce(p_order ->> 'promoCode', ''),
+    coalesce((p_order ->> 'total')::numeric, 0),
+    'pending',
+    v_shift_id,
+    coalesce(NULLIF(p_order ->> 'createdAt', '')::timestamptz, now())
+  )
+  ON CONFLICT (id) DO NOTHING;
+
+  IF jsonb_typeof(p_items) = 'array' AND jsonb_array_length(p_items) > 0 THEN
+    FOR v_item IN SELECT * FROM jsonb_array_elements(p_items) LOOP
+      INSERT INTO public.order_items (
+        id, order_id, restaurant_id, menu_item_id, station_key, station_name,
+        item_name, item_name_en, size_name, addon_names, quantity, unit_price,
+        line_total, notes, guest_name, prep_state
+      ) VALUES (
+        coalesce(public.safe_uuid(v_item ->> 'id'), gen_random_uuid()),
+        v_order_id,
+        p_rest_id,
+        public.safe_uuid(v_item ->> 'menuItemId'),
+        coalesce(v_item ->> 'stationKey', 'kitchen'),
+        coalesce(v_item ->> 'stationNameAr', ''),
+        coalesce(v_item ->> 'nameAr', ''),
+        coalesce(v_item ->> 'nameEn', ''),
+        coalesce(v_item ->> 'sizeName', ''),
+        coalesce(ARRAY(SELECT jsonb_array_elements_text(v_item -> 'addonNames')), ARRAY[]::text[]),
+        greatest(1, coalesce((v_item ->> 'quantity')::integer, 1)),
+        coalesce((v_item ->> 'unitPrice')::numeric, 0),
+        coalesce((v_item ->> 'lineTotal')::numeric, 0),
+        coalesce(v_item ->> 'notes', ''),
+        coalesce(v_item ->> 'guestName', ''),
+        'pending'
+      )
+      ON CONFLICT (id) DO NOTHING;
+    END LOOP;
+  END IF;
+
+  IF v_order_type = 'dine_in' AND v_table_number <> '' THEN
+    UPDATE public.restaurant_tables
+    SET status = CASE WHEN status = 'empty' THEN 'occupied' ELSE status END,
+        occupied_since = coalesce(occupied_since, now()),
+        updated_at = now()
+    WHERE restaurant_id = p_rest_id AND lower(trim(table_number)) = lower(v_table_number);
+  END IF;
+
+  RETURN true;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.guest_create_service_call(
+  p_id uuid,
+  p_rest_id uuid,
+  p_hall_name text,
+  p_table_number text,
+  p_guest_name text,
+  p_call_type text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_call_type text;
+  v_table_number text := trim(coalesce(p_table_number, ''));
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.restaurants r
+    WHERE r.id = p_rest_id
+      AND ((r.is_open = true AND r.is_suspended = false) OR public.has_restaurant_access(p_rest_id))
+  ) THEN
+    RETURN false;
+  END IF;
+
+  v_call_type := CASE
+    WHEN p_call_type IN ('call_waiter', 'clean_table', 'request_napkins', 'request_bill_cash', 'request_bill_card', 'cutlery_water')
+      THEN p_call_type
+    ELSE 'call_waiter'
+  END;
+
+  INSERT INTO public.service_calls (
+    id, restaurant_id, hall_name, table_number, guest_name, call_type, status
+  ) VALUES (
+    coalesce(p_id, gen_random_uuid()),
+    p_rest_id,
+    coalesce(p_hall_name, ''),
+    v_table_number,
+    coalesce(nullif(trim(p_guest_name), ''), 'Guest'),
+    v_call_type,
+    'pending'
+  )
+  ON CONFLICT (id) DO NOTHING;
+
+  IF v_call_type IN ('request_bill_cash', 'request_bill_card') AND v_table_number <> '' THEN
+    UPDATE public.restaurant_tables
+    SET status = 'bill_requested',
+        occupied_since = coalesce(occupied_since, now()),
+        updated_at = now()
+    WHERE restaurant_id = p_rest_id AND lower(trim(table_number)) = lower(v_table_number);
+  END IF;
+
+  RETURN true;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.staff_update_order_item_prep(
+  p_rest_id uuid,
+  p_staff_id uuid,
+  p_order_id uuid,
+  p_item_id uuid,
+  p_prep_state text,
+  p_actor_name text DEFAULT ''
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_state text;
+BEGIN
+  IF NOT public.is_verified_portal_staff(p_rest_id, p_staff_id) THEN
+    RETURN false;
+  END IF;
+
+  v_state := CASE WHEN p_prep_state IN ('pending', 'preparing', 'ready', 'served') THEN p_prep_state ELSE 'pending' END;
+
+  UPDATE public.order_items
+  SET prep_state = v_state,
+      updated_by_name = coalesce(p_actor_name, ''),
+      updated_at = now()
+  WHERE id = p_item_id AND order_id = p_order_id AND restaurant_id = p_rest_id;
+
+  IF NOT FOUND THEN
+    RETURN false;
+  END IF;
+
+  UPDATE public.orders o
+  SET status = CASE
+    WHEN o.status IN ('completed', 'cancelled') THEN o.status
+    WHEN EXISTS (SELECT 1 FROM public.order_items oi WHERE oi.order_id = o.id AND oi.prep_state IN ('preparing', 'ready')) THEN 'preparing'
+    ELSE 'pending'
+  END,
+  updated_at = now()
+  WHERE o.id = p_order_id AND o.restaurant_id = p_rest_id;
 
   RETURN true;
 END;
@@ -1559,12 +1827,13 @@ SET search_path = public
 AS $$
 DECLARE
   v_shift_id uuid;
+  v_exp_id uuid;
 BEGIN
   IF NOT public.is_verified_portal_staff(p_rest_id, p_staff_id) THEN
     RETURN false;
   END IF;
 
-  v_shift_id := coalesce(NULLIF(p_shift ->> 'id', '')::uuid, gen_random_uuid());
+  v_shift_id := coalesce(public.safe_uuid(p_shift ->> 'id'), gen_random_uuid());
 
   INSERT INTO public.shifts (
     id, restaurant_id, branch_id, branch_name, cashier_name, slot_name,
@@ -1586,7 +1855,7 @@ BEGIN
     coalesce((p_shift ->> 'netCashToRemit')::numeric, 0),
     NULLIF(p_shift ->> 'actualCash', '')::numeric,
     NULLIF(p_shift ->> 'variance', '')::numeric,
-    coalesce(p_shift ->> 'status', 'open'),
+    CASE WHEN (p_shift ->> 'status') = 'closed' THEN 'closed' ELSE 'open' END,
     coalesce(NULLIF(p_shift ->> 'startedAt', '')::timestamptz, now()),
     NULLIF(p_shift ->> 'endedAt', '')::timestamptz
   )
@@ -1605,10 +1874,11 @@ BEGIN
     updated_at = now();
 
   IF p_expense IS NOT NULL AND (p_expense ->> 'id') IS NOT NULL THEN
+    v_exp_id := coalesce(public.safe_uuid(p_expense ->> 'id'), gen_random_uuid());
     INSERT INTO public.drawer_expenses (
       id, restaurant_id, branch_id, shift_id, cashier_name, amount, description, note, created_at
     ) VALUES (
-      (p_expense ->> 'id')::uuid,
+      v_exp_id,
       p_rest_id,
       coalesce(p_expense ->> 'branchId', ''),
       v_shift_id,
@@ -1659,9 +1929,13 @@ GRANT EXECUTE ON FUNCTION public.claim_staff_invite(text, text, text) TO authent
 GRANT EXECUTE ON FUNCTION public.can_guest_insert_order_item(uuid, uuid) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.upsert_guest_customer(uuid, text, text, text, text, text[], jsonb, boolean, text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.lookup_guest_profile(uuid, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.safe_uuid(text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.is_verified_portal_staff(uuid, uuid) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.staff_load_workspace(uuid, uuid) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.staff_upsert_order(uuid, uuid, jsonb, jsonb) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.guest_submit_order(uuid, jsonb, jsonb) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.guest_create_service_call(uuid, uuid, text, text, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.staff_update_order_item_prep(uuid, uuid, uuid, uuid, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.staff_update_table_status(uuid, uuid, uuid, text, timestamptz) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.staff_manage_shift(uuid, uuid, jsonb, jsonb) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.staff_resolve_service_call(uuid, uuid, uuid, text) TO anon, authenticated;
@@ -2018,7 +2292,9 @@ BEGIN
       'whatsapp_messages',
       'thermal_print_jobs',
       'table_sessions',
-      'platform_settings'
+      'platform_settings',
+      'custom_themes',
+      'restaurants'
     ]
     LOOP
       BEGIN

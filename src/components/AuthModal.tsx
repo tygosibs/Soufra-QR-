@@ -22,12 +22,11 @@ import {
   Cake,
 } from 'lucide-react';
 import { createDefaultWorkShifts, useApp } from '../contexts/AppContext';
-import { MENU_THEMES } from '../data/themes';
 import {
   isPermissionDeniedError,
   isSuperAdminEmail,
 } from '../lib/supabaseClient';
-import { BuiltinThemeId, FacilityPrefix, FacilityType } from '../types/soufra';
+import { FacilityPrefix, FacilityType, ThemeId } from '../types/soufra';
 
 interface GoogleCredentialResponse {
   credential?: string;
@@ -141,6 +140,8 @@ export function AuthModal({
     isAuthenticated,
     isSuperAdmin,
     activeStaffUser,
+    allThemes,
+    platformConfig,
     restaurants,
     activeRestaurant,
     signInWithSupabase,
@@ -192,7 +193,7 @@ export function AuthModal({
   const [mainBranchNameAr, setMainBranchNameAr] = useState('الفرع الرئيسي');
   const [mainBranchAddress, setMainBranchAddress] = useState('');
   const [shiftCount, setShiftCount] = useState<1 | 2 | 3>(3);
-  const [restTheme, setRestTheme] = useState<BuiltinThemeId>('theme-5');
+  const [restTheme, setRestTheme] = useState<ThemeId>('theme-5');
 
   // Staff Portal Login (2 ways: QR/Invite URL OR Prefix + Serial Verify -> Name/Logo -> Username & Password)
   const [portalSlug, setPortalSlug] = useState(initialPortalSlug || '');
@@ -1198,14 +1199,16 @@ export function AuthModal({
                         <div>
                           <select
                             value={restTheme}
-                            onChange={(e) => setRestTheme(e.target.value as BuiltinThemeId)}
+                            onChange={(e) => setRestTheme(e.target.value as ThemeId)}
                             className="w-full px-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
                           >
-                            {MENU_THEMES.map((t) => (
-                              <option key={t.id} value={t.id}>
-                                #{t.number} · {isEn ? t.nameEn : t.nameAr}
-                              </option>
-                            ))}
+                            {allThemes
+                              .filter((t) => !platformConfig.disabledThemes.includes(t.id))
+                              .map((t) => (
+                                <option key={t.id} value={t.id}>
+                                  #{t.number} · {isEn ? t.nameEn : t.nameAr}
+                                </option>
+                              ))}
                           </select>
                         </div>
                       </div>

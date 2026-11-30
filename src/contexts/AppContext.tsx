@@ -41,6 +41,8 @@ import {
   AppLang,
   BuiltinThemeId,
   Category,
+  CustomThemeLayoutConfig,
+  CustomThemeRecord,
   CustomerOrderItemSnapshot,
   CustomerProfile,
   DailyHallAssignment,
@@ -70,6 +72,9 @@ import {
   EffectivePermissions,
   StaffMember,
   StaffRole,
+  ThemeId,
+  ThemeMeta,
+  ThemeMetaOverride,
   ThermalPrintJob,
   WhatsAppConfig,
   WhatsAppMessage,
@@ -149,7 +154,7 @@ interface CreateRestaurantInput {
   ownerEmail: string;
   ownerBirthDate?: string;
   whatsappNumber: string;
-  activeTheme: BuiltinThemeId;
+  activeTheme: ThemeId;
   facilityType?: FacilityType;
   mainBranchNameAr?: string;
   mainBranchNameEn?: string;
@@ -169,7 +174,7 @@ interface RegisterRestaurantOwnerInput {
   nameEn: string;
   slug: string;
   whatsappNumber: string;
-  activeTheme: BuiltinThemeId;
+  activeTheme: ThemeId;
   facilityType?: FacilityType;
   mainBranchNameAr?: string;
   mainBranchNameEn?: string;
@@ -268,6 +273,35 @@ interface AppContextValue {
   platformConfig: PlatformLayoutConfig;
   updatePlatformConfig: (patch: Partial<PlatformLayoutConfig>) => void;
 
+  customThemes: CustomThemeRecord[];
+  allThemes: ThemeMeta[];
+  injectCustomTheme: (input: {
+    number: number;
+    nameAr: string;
+    nameEn: string;
+    descriptionAr: string;
+    descriptionEn: string;
+    layoutConfig: CustomThemeLayoutConfig;
+    cssCode?: string;
+    htmlCode?: string;
+  }) => Promise<CustomThemeRecord | null>;
+  updateCustomTheme: (
+    themeId: string,
+    patch: Partial<{
+      number: number;
+      nameAr: string;
+      nameEn: string;
+      descriptionAr: string;
+      descriptionEn: string;
+      layoutConfig: CustomThemeLayoutConfig;
+      cssCode: string;
+      htmlCode: string;
+      isActive: boolean;
+    }>,
+  ) => Promise<boolean>;
+  deleteCustomTheme: (themeId: string) => Promise<void>;
+  updateThemeOverride: (themeId: ThemeId, override: ThemeMetaOverride) => void;
+
   demoZeroed: boolean;
   toggleZeroDemoData: (zeroOut: boolean) => void;
 
@@ -332,7 +366,7 @@ interface AppContextValue {
     restaurantId: string,
     options?: { clearMenuAndLayout?: boolean },
   ) => Promise<{ ok: boolean; error?: string }>;
-  updateThemeSettings: (theme: BuiltinThemeId, primaryColor: string, colorMode: MenuColorMode, menuColumns: 1 | 2 | 3) => void;
+  updateThemeSettings: (theme: ThemeId, primaryColor: string, colorMode: MenuColorMode, menuColumns: 1 | 2 | 3) => void;
   updateWhatsappConfig: (config: Partial<WhatsAppConfig>) => void;
 
   // Dynamic Kitchen Screens / Stations
@@ -610,6 +644,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [roleMode, setRoleMode] = useState<ActiveRoleMode>('owner');
   const [activeStaffUserId, setActiveStaffUserId] = useState<string | null>(null);
   const [platformConfig, setPlatformConfig] = useState<PlatformLayoutConfig>(INITIAL_PLATFORM_CONFIG);
+  const [customThemes, setCustomThemes] = useState<CustomThemeRecord[]>(() => {
+    try {
+      const raw = typeof window !== 'undefined' ? localStorage.getItem('soufra_custom_themes_v1') : null;
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed as CustomThemeRecord[];
+      }
+    } catch {
+      // ignore
+    }
+    return [];
+  });
   const [demoZeroed, setDemoZeroed] = useState<boolean>(initialZeroed);
 
   const [restaurants, setRestaurants] = useState<Restaurant[]>(initialZeroed ? [] : INITIAL_RESTAURANTS);
@@ -655,6 +701,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const lastLoadedAtRef = useRef<number>(0);
   const restaurantsRef = useRef<Restaurant[]>(restaurants);
   restaurantsRef.current = restaurants;
+  const customThemesRef = useRef<CustomThemeRecord[]>(customThemes);
+  customThemesRef.current = customThemes;
   const authEmailRef = useRef<string>(authEmail);
   authEmailRef.current = authEmail;
   const authUserIdRef = useRef<string | null>(authUserId);
@@ -671,7 +719,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   allTablesRef.current = allTables;
   const allShiftsRef = useRef<WorkShiftRecord[]>(allShifts);
   allShiftsRef.current = allShifts;
+  const allServiceCallsRef = useRef<ServiceCall[]>(allServiceCalls);
+  allServiceCallsRef.current = allServiceCalls;
   const overdueAlertedRef = useRef<Set<string>>(new Set());
+  const instanceIdRef = useRef<string>(
+    `inst_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+  );
+  const liveChannelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
+  const liveChannelRestIdRef = useRef<string>('');
+  const isFlushingOutboxRef = useRef<boolean>(false);
+  const locallyEmittedIdsRef = useRef<Map<string, number>>(new Map());
+  const liveSnapshotCacheRef = useRef<
+    Record<
+      string,
+      {
+        initialized: boolean;
+        orderIds: Set<string>;
+        readyItemIds: Set<string>;
+        pendingCallIds: Set<string>;
+        tableStatuses: Map<string, RestaurantTable['status']>;
+      }
+    >
+  >({});
 
   const isRtl = lang === 'ar';
   const isSuperAdmin = (isSuperAdminEmail(authEmail) || roleMode === 'superadmin') && !activeStaffUserId;
@@ -1351,18 +1420,470 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
   }, []);
 
-  const hydrateStaffWorkspaceRpc = useCallback(async (restId: string, staffId: string) => {
-    if (!supabase || !isUuid(restId) || !isUuid(staffId)) return false;
-    try {
-      const { data, error } = await supabase.rpc('staff_load_workspace', {
-        p_rest_id: restId,
-        p_staff_id: staffId,
-      });
-      if (error || !data || typeof data !== 'object') return false;
-      const payload = data as Record<string, any>;
-      const hallMap = new Map<string, { nameAr: string; nameEn: string }>();
-      if (Array.isArray(payload.halls)) {
-        const mappedH: Hall[] = payload.halls.map((h: Record<string, any>) => {
+  const markLocallyEmitted = useCallback((key: string) => {
+    const now = Date.now();
+    locallyEmittedIdsRef.current.set(key, now);
+    if (locallyEmittedIdsRef.current.size > 200) {
+      for (const [k, ts] of locallyEmittedIdsRef.current.entries()) {
+        if (now - ts > 15000) locallyEmittedIdsRef.current.delete(k);
+      }
+    }
+  }, []);
+
+  const wasLocallyEmitted = useCallback((key: string) => {
+    const ts = locallyEmittedIdsRef.current.get(key);
+    if (!ts) return false;
+    if (Date.now() - ts > 15000) {
+      locallyEmittedIdsRef.current.delete(key);
+      return false;
+    }
+    return true;
+  }, []);
+
+  const broadcastCloudPulse = useCallback((restId: string, eventLabel: string) => {
+    broadcastStateSync(instanceIdRef.current, restId);
+    if (!supabase || !isUuid(restId)) return;
+    if (liveChannelRef.current && liveChannelRestIdRef.current === restId) {
+      void liveChannelRef.current
+        .send({
+          type: 'broadcast',
+          event: 'workspace_pulse',
+          payload: {
+            restId,
+            senderId: instanceIdRef.current,
+            eventLabel,
+            at: Date.now(),
+          },
+        })
+        .catch(() => {});
+    }
+  }, []);
+
+  const applyOperationalSnapshotWithAlerts = useCallback(
+    (
+      restId: string,
+      snapshot: {
+        halls?: Hall[];
+        tables?: RestaurantTable[];
+        shifts?: WorkShiftRecord[];
+        expenses?: DrawerExpense[];
+        orders?: Order[];
+        serviceCalls?: ServiceCall[];
+      },
+    ) => {
+      const pendingOps = getSyncOutbox().filter((op) => op.restaurantId === restId);
+      const pendingOrderById = new Map<string, Order>();
+      const pendingShiftById = new Map<string, WorkShiftRecord>();
+      const pendingExpenseById = new Map<string, DrawerExpense>();
+      const pendingTableById = new Map<string, { status: RestaurantTable['status']; occupiedSince?: string }>();
+      const pendingCallIds = new Set<string>();
+
+      for (const op of pendingOps) {
+        if (op.type === 'upsert_order' || op.type === 'guest_submit_order') {
+          const o = op.payload as Order;
+          if (o?.id) pendingOrderById.set(o.id, o);
+        } else if (op.type === 'manage_shift') {
+          const p = op.payload as { shift?: WorkShiftRecord; expense?: DrawerExpense | null };
+          if (p?.shift?.id) pendingShiftById.set(p.shift.id, p.shift);
+          if (p?.expense?.id) pendingExpenseById.set(p.expense.id, p.expense);
+        } else if (op.type === 'update_table_status') {
+          const p = op.payload as { tableId: string; status: RestaurantTable['status']; occupiedSince?: string };
+          if (p?.tableId) pendingTableById.set(p.tableId, { status: p.status, occupiedSince: p.occupiedSince });
+        } else if (op.type === 'guest_service_call') {
+          const p = op.payload as { id?: string };
+          if (p?.id) pendingCallIds.add(p.id);
+        }
+      }
+
+      if (snapshot.halls && snapshot.halls.length > 0) {
+        setAllHalls((prev) => [...prev.filter((h) => h.restaurantId !== restId), ...snapshot.halls!]);
+      }
+
+      const mergedTables = snapshot.tables
+        ? snapshot.tables.map((t) => {
+            const pendingT = pendingTableById.get(t.id);
+            return pendingT ? { ...t, status: pendingT.status, occupiedSince: pendingT.occupiedSince } : t;
+          })
+        : undefined;
+      if (mergedTables && mergedTables.length > 0) {
+        setAllTables((prev) => [...prev.filter((t) => t.restaurantId !== restId), ...mergedTables]);
+      }
+
+      if (snapshot.shifts) {
+        const seenShIds = new Set(snapshot.shifts.map((s) => s.id));
+        const mergedSh = snapshot.shifts.map((s) => pendingShiftById.get(s.id) || s);
+        for (const [sid, ps] of pendingShiftById.entries()) {
+          if (!seenShIds.has(sid)) mergedSh.unshift(ps);
+        }
+        setAllShifts((prev) => [...prev.filter((s) => s.restaurantId !== restId), ...mergedSh]);
+      }
+
+      if (snapshot.expenses) {
+        const seenExIds = new Set(snapshot.expenses.map((e) => e.id));
+        const mergedEx = [...snapshot.expenses];
+        for (const [eid, pe] of pendingExpenseById.entries()) {
+          if (!seenExIds.has(eid)) mergedEx.unshift(pe);
+        }
+        setAllDrawerExpenses((prev) => [...prev.filter((e) => e.restaurantId !== restId), ...mergedEx]);
+      }
+
+      const mergedOrders = snapshot.orders
+        ? (() => {
+            const seenOIds = new Set(snapshot.orders.map((o) => o.id));
+            const base = snapshot.orders.map((o) => pendingOrderById.get(o.id) || o);
+            for (const [oid, po] of pendingOrderById.entries()) {
+              if (!seenOIds.has(oid)) base.unshift(po);
+            }
+            return base;
+          })()
+        : undefined;
+      if (mergedOrders) {
+        setAllOrders((prev) => [...prev.filter((o) => o.restaurantId !== restId), ...mergedOrders]);
+      }
+
+      const mergedCalls = snapshot.serviceCalls
+        ? (() => {
+            const localPendingCalls = allServiceCallsRef.current.filter(
+              (c) => c.restaurantId === restId && pendingCallIds.has(c.id),
+            );
+            const seenCIds = new Set(snapshot.serviceCalls.map((c) => c.id));
+            return [
+              ...localPendingCalls.filter((c) => !seenCIds.has(c.id)),
+              ...snapshot.serviceCalls,
+            ];
+          })()
+        : undefined;
+      if (mergedCalls) {
+        setAllServiceCalls((prev) => [...prev.filter((s) => s.restaurantId !== restId), ...mergedCalls]);
+      }
+
+      // Cross-device diff alerts (after first snapshot hydration for this restaurant)
+      let cache = liveSnapshotCacheRef.current[restId];
+      if (!cache) {
+        cache = {
+          initialized: false,
+          orderIds: new Set<string>(),
+          readyItemIds: new Set<string>(),
+          pendingCallIds: new Set<string>(),
+          tableStatuses: new Map<string, RestaurantTable['status']>(),
+        };
+        liveSnapshotCacheRef.current[restId] = cache;
+      }
+
+      const nextOrderIds = new Set((mergedOrders || []).map((o) => o.id));
+      const nextReadyIds = new Set<string>();
+      for (const o of mergedOrders || []) {
+        for (const item of o.items) {
+          if (item.prepState === 'ready') nextReadyIds.add(item.id);
+        }
+      }
+      const nextPendingCallIds = new Set(
+        (mergedCalls || []).filter((c) => c.status === 'pending').map((c) => c.id),
+      );
+      const nextTableMap = new Map<string, RestaurantTable['status']>(
+        (mergedTables || []).map((t) => [t.id, t.status]),
+      );
+
+      if (cache.initialized) {
+        for (const o of mergedOrders || []) {
+          if (
+            !cache.orderIds.has(o.id) &&
+            o.status !== 'completed' &&
+            o.status !== 'cancelled' &&
+            !wasLocallyEmitted(`ord_${o.id}`)
+          ) {
+            const uniqueStations = Array.from(new Set(o.items.map((i) => i.stationKey)));
+            emitNotification({
+              restaurantId: restId,
+              category: 'new_order',
+              targetRoles: ['kitchen', 'bar', 'pastry', 'station_staff', 'cashier', 'general_manager', 'manager', 'owner'],
+              targetStations: uniqueStations.length > 0 ? uniqueStations : undefined,
+              targetTableNumbers: o.tableNumber ? [o.tableNumber] : undefined,
+              titleAr: `طلب جديد #${o.orderNumber}${o.tableNumber ? ` · طاولة ${o.tableNumber}` : ''}`,
+              titleEn: `New Order #${o.orderNumber}${o.tableNumber ? ` · Table ${o.tableNumber}` : ''}`,
+              bodyAr: `${o.items.length} أصناف · ${o.customerName}`,
+              bodyEn: `${o.items.length} items · ${o.customerName}`,
+              severity: 'urgent',
+            });
+          }
+          for (const item of o.items) {
+            if (
+              item.prepState === 'ready' &&
+              !cache.readyItemIds.has(item.id) &&
+              !wasLocallyEmitted(`ready_${item.id}`)
+            ) {
+              emitNotification({
+                restaurantId: restId,
+                category: 'dish_ready',
+                targetRoles: ['captain', 'hall_manager'],
+                targetTableNumbers: o.tableNumber ? [o.tableNumber] : undefined,
+                titleAr: `صنف جاهز للتقديم${o.tableNumber ? ` · طاولة ${o.tableNumber}` : ''}`,
+                titleEn: `Dish Ready${o.tableNumber ? ` · Table ${o.tableNumber}` : ''}`,
+                bodyAr: `${item.nameAr} (#${o.orderNumber}) جاهز الآن${item.updatedByName ? ` من ${item.updatedByName}` : ''}`,
+                bodyEn: `${item.nameEn} (#${o.orderNumber}) ready${item.updatedByName ? ` from ${item.updatedByName}` : ''}`,
+                severity: 'warning',
+              });
+            }
+          }
+        }
+
+        for (const sc of mergedCalls || []) {
+          if (
+            sc.status === 'pending' &&
+            !cache.pendingCallIds.has(sc.id) &&
+            !wasLocallyEmitted(`sc_${sc.id}`)
+          ) {
+            const isBill = sc.callType === 'request_bill_cash' || sc.callType === 'request_bill_card';
+            emitNotification({
+              restaurantId: restId,
+              category: isBill ? 'bill_requested' : 'service_call',
+              targetRoles: isBill
+                ? ['cashier', 'general_manager', 'manager', 'owner']
+                : ['captain', 'hall_manager'],
+              targetTableNumbers: sc.tableNumber ? [sc.tableNumber] : undefined,
+              titleAr: isBill
+                ? `طلب شيك (${sc.callType === 'request_bill_card' ? 'فيزا' : 'كاش'}) · طاولة ${sc.tableNumber}`
+                : `نداء خدمة · طاولة ${sc.tableNumber}`,
+              titleEn: isBill
+                ? `Check Requested (${sc.callType === 'request_bill_card' ? 'Card' : 'Cash'}) · Table ${sc.tableNumber}`
+                : `Service Call · Table ${sc.tableNumber}`,
+              bodyAr: `${sc.guestName} (${sc.hallName})`,
+              bodyEn: `${sc.guestName} (${sc.hallName})`,
+              severity: 'urgent',
+            });
+          }
+        }
+
+        for (const tbl of mergedTables || []) {
+          const prevStatus = cache.tableStatuses.get(tbl.id);
+          if (
+            prevStatus &&
+            prevStatus !== 'empty' &&
+            tbl.status === 'empty' &&
+            !wasLocallyEmitted(`tbl_empty_${tbl.id}`)
+          ) {
+            emitNotification({
+              restaurantId: restId,
+              category: 'table_freed',
+              targetRoles: ['host', 'hall_manager'],
+              targetHallIds: tbl.hallId ? [tbl.hallId] : undefined,
+              targetTableNumbers: [tbl.tableNumber],
+              titleAr: `طاولة ${tbl.tableNumber} أصبحت متاحة`,
+              titleEn: `Table ${tbl.tableNumber} Now Available`,
+              bodyAr: `الطاولة جاهزة لاستقبال ضيوف جدد (${tbl.hallNameAr}).`,
+              bodyEn: `Table ready for new guests (${tbl.hallNameEn}).`,
+              severity: 'info',
+            });
+          }
+        }
+      }
+
+      if (mergedOrders) {
+        cache.orderIds = nextOrderIds;
+        cache.readyItemIds = nextReadyIds;
+      }
+      if (mergedCalls) cache.pendingCallIds = nextPendingCallIds;
+      if (mergedTables) cache.tableStatuses = nextTableMap;
+      cache.initialized = true;
+    },
+    [emitNotification, wasLocallyEmitted],
+  );
+
+  const hydrateStaffWorkspaceRpc = useCallback(
+    async (restId: string, staffId: string) => {
+      if (!supabase || !isUuid(restId) || !isUuid(staffId)) return false;
+      try {
+        const { data, error } = await supabase.rpc('staff_load_workspace', {
+          p_rest_id: restId,
+          p_staff_id: staffId,
+        });
+        if (error || !data || typeof data !== 'object') return false;
+        const payload = data as Record<string, any>;
+        const hallMap = new Map<string, { nameAr: string; nameEn: string }>();
+        let mappedH: Hall[] | undefined;
+        if (Array.isArray(payload.halls)) {
+          mappedH = payload.halls.map((h: Record<string, any>) => {
+            hallMap.set(h.id, { nameAr: h.name, nameEn: h.name_en || h.name });
+            return {
+              id: h.id,
+              restaurantId: h.restaurant_id,
+              nameAr: h.name,
+              nameEn: h.name_en || h.name,
+              hallType: h.hall_type || 'indoor',
+              sortOrder: Number(h.sort_order ?? 0),
+            };
+          });
+        }
+        const mappedT: RestaurantTable[] | undefined = Array.isArray(payload.tables)
+          ? payload.tables.map((t: Record<string, any>) => {
+              const hInfo = hallMap.get(t.hall_id || '');
+              return {
+                id: t.id,
+                restaurantId: t.restaurant_id,
+                hallId: t.hall_id || '',
+                hallNameAr: hInfo?.nameAr || 'الصالة الرئيسية',
+                hallNameEn: hInfo?.nameEn || 'Main Dining',
+                tableNumber: t.table_number,
+                seats: Number(t.seats ?? 4),
+                status: t.status || 'empty',
+                occupiedSince: t.occupied_since || undefined,
+                qrStyle: t.qr_style_config || {
+                  dotStyle: 'rounded',
+                  cornerStyle: 'extra-rounded',
+                  fgColor: '#0F172A',
+                  bgColor: '#FFFFFF',
+                  includeLogo: true,
+                },
+              };
+            })
+          : undefined;
+
+        const mappedSh: WorkShiftRecord[] | undefined = Array.isArray(payload.shifts)
+          ? payload.shifts.map((sh: Record<string, any>) => ({
+              id: sh.id,
+              restaurantId: sh.restaurant_id,
+              branchId: sh.branch_id || undefined,
+              branchName: sh.branch_name || undefined,
+              cashierName: sh.cashier_name,
+              slotName: sh.slot_name || 'الوردية الحالية',
+              openingFloat: Number(sh.opening_float || 0),
+              cashSales: Number(sh.cash_sales || 0),
+              visaSales: Number(sh.visa_sales || 0),
+              expensesTotal: Number(sh.expenses_total || 0),
+              drawerDiffTotal: Number(sh.drawer_diff_total || 0),
+              expectedCash: Number(sh.expected_cash || 0),
+              netCashToRemit: Number(
+                sh.net_cash_to_remit ??
+                  Number(sh.opening_float || 0) + Number(sh.cash_sales || 0) - Number(sh.expenses_total || 0),
+              ),
+              actualCash: sh.actual_cash !== null && sh.actual_cash !== undefined ? Number(sh.actual_cash) : undefined,
+              variance: sh.variance !== null && sh.variance !== undefined ? Number(sh.variance) : undefined,
+              status: sh.status === 'closed' ? 'closed' : 'open',
+              startedAt: sh.started_at || sh.created_at,
+              endedAt: sh.ended_at || undefined,
+            }))
+          : undefined;
+
+        const mappedEx: DrawerExpense[] | undefined = Array.isArray(payload.expenses)
+          ? payload.expenses.map((ex: Record<string, any>) => ({
+              id: ex.id,
+              restaurantId: ex.restaurant_id,
+              branchId: ex.branch_id || undefined,
+              shiftId: ex.shift_id,
+              cashierName: ex.cashier_name,
+              amount: Number(ex.amount || 0),
+              description: ex.description,
+              note: ex.note || '',
+              createdAt: ex.created_at,
+            }))
+          : undefined;
+
+        const mappedO: Order[] | undefined = Array.isArray(payload.orders)
+          ? payload.orders.map((o: Record<string, any>) => ({
+              id: o.id,
+              restaurantId: o.restaurant_id,
+              orderNumber: o.order_number,
+              customerName: o.customer_name || 'ضيف',
+              customerPhone: o.customer_phone || '',
+              orderType: o.order_type || 'dine_in',
+              branchId: o.branch_id || undefined,
+              branchName: o.branch_name || undefined,
+              hallName: o.hall_name || undefined,
+              tableNumber: o.table_number || undefined,
+              deliveryAddress: o.delivery_address || undefined,
+              notes: o.notes || undefined,
+              items: Array.isArray(o.items)
+                ? o.items.map((oi: Record<string, any>) => ({
+                    id: oi.id,
+                    orderId: oi.order_id,
+                    menuItemId: oi.menu_item_id || '',
+                    nameAr: oi.item_name,
+                    nameEn: oi.item_name_en || oi.item_name,
+                    sizeName: oi.size_name || undefined,
+                    addonNames: Array.isArray(oi.addon_names) ? oi.addon_names : [],
+                    quantity: Number(oi.quantity || 1),
+                    unitPrice: Number(oi.unit_price || 0),
+                    lineTotal: Number(oi.line_total || 0),
+                    notes: oi.notes || undefined,
+                    guestName: oi.guest_name || undefined,
+                    stationKey: oi.station_key || 'kitchen',
+                    stationNameAr: oi.station_name || 'المطبخ',
+                    stationNameEn: oi.station_name || 'Kitchen',
+                    prepState: oi.prep_state || 'pending',
+                    updatedByName: oi.updated_by_name || undefined,
+                  }))
+                : [],
+              subtotal: Number(o.subtotal || 0),
+              serviceCharge: Number(o.service_charge || 0),
+              taxAmount: Number(o.tax_amount || 0),
+              discountAmount: Number(o.discount_amount || 0),
+              promoCode: o.promo_code || undefined,
+              total: Number(o.total || 0),
+              status: o.status || 'pending',
+              shiftId: o.shift_id || undefined,
+              paymentMethod: o.payment_method || undefined,
+              cashPaidAmount:
+                o.cash_paid_amount !== null && o.cash_paid_amount !== undefined ? Number(o.cash_paid_amount) : undefined,
+              visaPaidAmount:
+                o.visa_paid_amount !== null && o.visa_paid_amount !== undefined ? Number(o.visa_paid_amount) : undefined,
+              cashReceived:
+                o.cash_received !== null && o.cash_received !== undefined ? Number(o.cash_received) : undefined,
+              changeGiven: o.change_given !== null && o.change_given !== undefined ? Number(o.change_given) : undefined,
+              changeRoundingDiff: Number(o.change_rounding_diff || 0),
+              closedAt: o.closed_at || undefined,
+              reopenedBy: o.reopened_by || undefined,
+              reopenReason: o.reopen_reason || undefined,
+              auditLogs: Array.isArray(o.audit_logs) ? (o.audit_logs as OrderAuditEntry[]) : [],
+              superAdminUnlocked: Boolean(o.super_admin_unlocked),
+              createdAt: o.created_at,
+            }))
+          : undefined;
+
+        const mappedSc: ServiceCall[] | undefined = Array.isArray(payload.serviceCalls)
+          ? payload.serviceCalls.map((sc: Record<string, any>) => ({
+              id: sc.id,
+              restaurantId: sc.restaurant_id,
+              hallName: sc.hall_name || '',
+              tableNumber: sc.table_number,
+              guestName: sc.guest_name || 'Guest',
+              callType: sc.call_type || 'call_waiter',
+              status: sc.status || 'pending',
+              createdAt: sc.created_at,
+            }))
+          : undefined;
+
+        applyOperationalSnapshotWithAlerts(restId, {
+          halls: mappedH,
+          tables: mappedT,
+          shifts: mappedSh,
+          expenses: mappedEx,
+          orders: mappedO,
+          serviceCalls: mappedSc,
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [applyOperationalSnapshotWithAlerts],
+  );
+
+  const refreshOwnerOperationalWorkspace = useCallback(
+    async (restId: string) => {
+      if (!supabase || !isUuid(restId) || !authUserIdRef.current) return false;
+      try {
+        const [hallRes, tblRes, shiftRes, expRes, ordRes, oiRes, scRes] = await Promise.all([
+          supabase.from('halls').select('*').eq('restaurant_id', restId),
+          supabase.from('restaurant_tables').select('*').eq('restaurant_id', restId),
+          supabase.from('shifts').select('*').eq('restaurant_id', restId).order('started_at', { ascending: false }),
+          supabase.from('drawer_expenses').select('*').eq('restaurant_id', restId).order('created_at', { ascending: false }),
+          supabase.from('orders').select('*').eq('restaurant_id', restId).order('created_at', { ascending: false }).limit(200),
+          supabase.from('order_items').select('*').eq('restaurant_id', restId),
+          supabase.from('service_calls').select('*').eq('restaurant_id', restId).order('created_at', { ascending: false }),
+        ]);
+
+        const hallMap = new Map<string, { nameAr: string; nameEn: string }>();
+        const mappedH: Hall[] = (hallRes.data || []).map((h: Record<string, any>) => {
           hallMap.set(h.id, { nameAr: h.name, nameEn: h.name_en || h.name });
           return {
             id: h.id,
@@ -1373,12 +1894,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             sortOrder: Number(h.sort_order ?? 0),
           };
         });
-        if (mappedH.length > 0) {
-          setAllHalls((prev) => [...prev.filter((h) => h.restaurantId !== restId), ...mappedH]);
-        }
-      }
-      if (Array.isArray(payload.tables)) {
-        const mappedT: RestaurantTable[] = payload.tables.map((t: Record<string, any>) => {
+        const mappedT: RestaurantTable[] = (tblRes.data || []).map((t: Record<string, any>) => {
           const hInfo = hallMap.get(t.hall_id || '');
           return {
             id: t.id,
@@ -1399,12 +1915,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             },
           };
         });
-        if (mappedT.length > 0) {
-          setAllTables((prev) => [...prev.filter((t) => t.restaurantId !== restId), ...mappedT]);
-        }
-      }
-      if (Array.isArray(payload.shifts)) {
-        const mappedSh: WorkShiftRecord[] = payload.shifts.map((sh: Record<string, any>) => ({
+        const mappedSh: WorkShiftRecord[] = (shiftRes.data || []).map((sh: Record<string, any>) => ({
           id: sh.id,
           restaurantId: sh.restaurant_id,
           branchId: sh.branch_id || undefined,
@@ -1427,10 +1938,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           startedAt: sh.started_at || sh.created_at,
           endedAt: sh.ended_at || undefined,
         }));
-        setAllShifts((prev) => [...prev.filter((s) => s.restaurantId !== restId), ...mappedSh]);
-      }
-      if (Array.isArray(payload.expenses)) {
-        const mappedEx: DrawerExpense[] = payload.expenses.map((ex: Record<string, any>) => ({
+        const mappedEx: DrawerExpense[] = (expRes.data || []).map((ex: Record<string, any>) => ({
           id: ex.id,
           restaurantId: ex.restaurant_id,
           branchId: ex.branch_id || undefined,
@@ -1441,10 +1949,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           note: ex.note || '',
           createdAt: ex.created_at,
         }));
-        setAllDrawerExpenses((prev) => [...prev.filter((e) => e.restaurantId !== restId), ...mappedEx]);
-      }
-      if (Array.isArray(payload.orders)) {
-        const mappedO: Order[] = payload.orders.map((o: Record<string, any>) => ({
+        const oiByOrder = new Map<string, OrderItem[]>();
+        for (const oi of oiRes.data || []) {
+          const list = oiByOrder.get(oi.order_id) || [];
+          list.push({
+            id: oi.id,
+            orderId: oi.order_id,
+            menuItemId: oi.menu_item_id || '',
+            nameAr: oi.item_name,
+            nameEn: oi.item_name_en || oi.item_name,
+            sizeName: oi.size_name || undefined,
+            addonNames: Array.isArray(oi.addon_names) ? oi.addon_names : [],
+            quantity: Number(oi.quantity || 1),
+            unitPrice: Number(oi.unit_price || 0),
+            lineTotal: Number(oi.line_total || 0),
+            notes: oi.notes || undefined,
+            guestName: oi.guest_name || undefined,
+            stationKey: oi.station_key || 'kitchen',
+            stationNameAr: oi.station_name || 'المطبخ',
+            stationNameEn: oi.station_name || 'Kitchen',
+            prepState: oi.prep_state || 'pending',
+            updatedByName: oi.updated_by_name || undefined,
+          });
+          oiByOrder.set(oi.order_id, list);
+        }
+        const mappedO: Order[] = (ordRes.data || []).map((o: Record<string, any>) => ({
           id: o.id,
           restaurantId: o.restaurant_id,
           orderNumber: o.order_number,
@@ -1457,27 +1986,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           tableNumber: o.table_number || undefined,
           deliveryAddress: o.delivery_address || undefined,
           notes: o.notes || undefined,
-          items: Array.isArray(o.items)
-            ? o.items.map((oi: Record<string, any>) => ({
-                id: oi.id,
-                orderId: oi.order_id,
-                menuItemId: oi.menu_item_id || '',
-                nameAr: oi.item_name,
-                nameEn: oi.item_name_en || oi.item_name,
-                sizeName: oi.size_name || undefined,
-                addonNames: Array.isArray(oi.addon_names) ? oi.addon_names : [],
-                quantity: Number(oi.quantity || 1),
-                unitPrice: Number(oi.unit_price || 0),
-                lineTotal: Number(oi.line_total || 0),
-                notes: oi.notes || undefined,
-                guestName: oi.guest_name || undefined,
-                stationKey: oi.station_key || 'kitchen',
-                stationNameAr: oi.station_name || 'المطبخ',
-                stationNameEn: oi.station_name || 'Kitchen',
-                prepState: oi.prep_state || 'pending',
-                updatedByName: oi.updated_by_name || undefined,
-              }))
-            : [],
+          items: oiByOrder.get(o.id) || [],
           subtotal: Number(o.subtotal || 0),
           serviceCharge: Number(o.service_charge || 0),
           taxAmount: Number(o.tax_amount || 0),
@@ -1499,10 +2008,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           superAdminUnlocked: Boolean(o.super_admin_unlocked),
           createdAt: o.created_at,
         }));
-        setAllOrders((prev) => [...prev.filter((o) => o.restaurantId !== restId), ...mappedO]);
-      }
-      if (Array.isArray(payload.serviceCalls)) {
-        const mappedSc: ServiceCall[] = payload.serviceCalls.map((sc: Record<string, any>) => ({
+        const mappedSc: ServiceCall[] = (scRes.data || []).map((sc: Record<string, any>) => ({
           id: sc.id,
           restaurantId: sc.restaurant_id,
           hallName: sc.hall_name || '',
@@ -1512,213 +2018,511 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           status: sc.status || 'pending',
           createdAt: sc.created_at,
         }));
-        setAllServiceCalls((prev) => [...prev.filter((s) => s.restaurantId !== restId), ...mappedSc]);
+
+        applyOperationalSnapshotWithAlerts(restId, {
+          halls: mappedH,
+          tables: mappedT,
+          shifts: mappedSh,
+          expenses: mappedEx,
+          orders: mappedO,
+          serviceCalls: mappedSc,
+        });
+        return true;
+      } catch {
+        return false;
       }
-      return true;
-    } catch {
+    },
+    [applyOperationalSnapshotWithAlerts],
+  );
+
+  const isPermanentSyncFailure = (errCode?: string, errMsg?: string): boolean => {
+    const code = (errCode || '').trim();
+    const msg = (errMsg || '').toLowerCase();
+    if (
+      msg.includes('failed to fetch') ||
+      msg.includes('network') ||
+      msg.includes('timeout') ||
+      msg.includes('abort')
+    ) {
       return false;
     }
-  }, []);
+    return code === '22P02' || code === '23505';
+  };
 
-  const executeSyncOperation = useCallback(async (op: OfflineSyncOperation): Promise<boolean> => {
-    if (!supabase || !isUuid(op.restaurantId)) return true;
-    const staffId = op.staffId || activeStaffUserIdRef.current;
-    const hasAuth = Boolean(authUserIdRef.current);
-    try {
-      if (op.type === 'upsert_order') {
-        const order = op.payload as Order;
-        if (!isUuid(order.id)) return true;
-        if (staffId && isUuid(staffId) && !hasAuth) {
-          const { data, error } = await supabase.rpc('staff_upsert_order', {
+  const executeSyncOperation = useCallback(
+    async (op: OfflineSyncOperation): Promise<{ ok: boolean; permanent?: boolean; errorMsg?: string }> => {
+      if (!supabase || !isUuid(op.restaurantId)) return { ok: true };
+      const staffId = op.staffId || activeStaffUserIdRef.current;
+      const hasAuth = Boolean(authUserIdRef.current);
+
+      try {
+        if (op.type === 'guest_submit_order') {
+          const order = op.payload as Order;
+          if (!order || !isUuid(order.id)) return { ok: true };
+          const rpcRes = await supabase.rpc('guest_submit_order', {
             p_rest_id: op.restaurantId,
-            p_staff_id: staffId,
             p_order: order,
             p_items: order.items || [],
           });
-          return !error && Boolean(data);
-        }
-        const { error } = await supabase.from('orders').upsert({
-          id: order.id,
-          restaurant_id: op.restaurantId,
-          order_number: order.orderNumber,
-          customer_name: order.customerName,
-          customer_phone: order.customerPhone,
-          order_type: order.orderType,
-          branch_id: order.branchId || '',
-          branch_name: order.branchName || '',
-          hall_name: order.hallName || '',
-          table_number: order.tableNumber || '',
-          delivery_address: order.deliveryAddress || '',
-          notes: order.notes || '',
-          subtotal: order.subtotal,
-          service_charge: order.serviceCharge,
-          tax_amount: order.taxAmount,
-          discount_amount: order.discountAmount,
-          promo_code: order.promoCode || '',
-          total: order.total,
-          status: order.status,
-          shift_id: order.shiftId && isUuid(order.shiftId) ? order.shiftId : null,
-          payment_method: order.paymentMethod || null,
-          cash_paid_amount: order.cashPaidAmount ?? 0,
-          visa_paid_amount: order.visaPaidAmount ?? 0,
-          cash_received: order.cashReceived ?? null,
-          change_given: order.changeGiven ?? null,
-          change_rounding_diff: order.changeRoundingDiff ?? 0,
-          closed_at: order.closedAt || null,
-          reopened_by: order.reopenedBy || '',
-          reopen_reason: order.reopenReason || '',
-          audit_logs: order.auditLogs || [],
-        });
-        if (error) return false;
-        if (Array.isArray(order.items) && order.items.length > 0) {
-          await supabase.from('order_items').upsert(
-            order.items
-              .filter((oi) => isUuid(oi.id))
-              .map((oi) => ({
-                id: oi.id,
-                order_id: order.id,
-                restaurant_id: op.restaurantId,
-                menu_item_id: isUuid(oi.menuItemId) ? oi.menuItemId : null,
-                station_key: oi.stationKey,
-                station_name: oi.stationNameAr,
-                item_name: oi.nameAr,
-                item_name_en: oi.nameEn,
-                size_name: oi.sizeName || '',
-                addon_names: oi.addonNames,
-                quantity: oi.quantity,
-                unit_price: oi.unitPrice,
-                line_total: oi.lineTotal,
-                notes: oi.notes || '',
-                guest_name: oi.guestName || '',
-                prep_state: oi.prepState,
-                updated_by_name: oi.updatedByName || '',
-              })),
-          );
-        }
-        return true;
-      }
+          if (!rpcRes.error && Boolean(rpcRes.data)) return { ok: true };
 
-      if (op.type === 'update_table_status') {
-        const { tableId, status, occupiedSince } = op.payload as {
-          tableId: string;
-          status: RestaurantTable['status'];
-          occupiedSince?: string;
-        };
-        if (!isUuid(tableId)) return true;
-        if (staffId && isUuid(staffId) && !hasAuth) {
-          const { data, error } = await supabase.rpc('staff_update_table_status', {
-            p_rest_id: op.restaurantId,
-            p_staff_id: staffId,
-            p_table_id: tableId,
-            p_status: status,
-            p_occupied_since: occupiedSince || null,
-          });
-          return !error && Boolean(data);
-        }
-        const { error } = await supabase
-          .from('restaurant_tables')
-          .update({
-            status,
-            occupied_since: status === 'empty' ? null : occupiedSince || new Date().toISOString(),
-          })
-          .eq('id', tableId);
-        return !error;
-      }
-
-      if (op.type === 'manage_shift') {
-        const { shift, expense } = op.payload as { shift: WorkShiftRecord; expense?: DrawerExpense | null };
-        if (!isUuid(shift.id)) return true;
-        if (staffId && isUuid(staffId) && !hasAuth) {
-          const { data, error } = await supabase.rpc('staff_manage_shift', {
-            p_rest_id: op.restaurantId,
-            p_staff_id: staffId,
-            p_shift: shift,
-            p_expense: expense || null,
-          });
-          return !error && Boolean(data);
-        }
-        const { error } = await supabase.from('shifts').upsert({
-          id: shift.id,
-          restaurant_id: op.restaurantId,
-          branch_id: shift.branchId || '',
-          branch_name: shift.branchName || '',
-          cashier_name: shift.cashierName,
-          slot_name: shift.slotName,
-          opening_float: shift.openingFloat,
-          cash_sales: shift.cashSales,
-          visa_sales: shift.visaSales,
-          expenses_total: shift.expensesTotal,
-          drawer_diff_total: shift.drawerDiffTotal ?? 0,
-          expected_cash: shift.expectedCash,
-          net_cash_to_remit: shift.netCashToRemit ?? shift.expectedCash,
-          actual_cash: shift.actualCash ?? null,
-          variance: shift.variance ?? null,
-          status: shift.status,
-          started_at: shift.startedAt,
-          ended_at: shift.endedAt || null,
-        });
-        if (error) return false;
-        if (expense && isUuid(expense.id)) {
-          await supabase.from('drawer_expenses').upsert({
-            id: expense.id,
+          // Fallback to legacy direct insert if RPC not installed yet in Supabase
+          const fallbackPayload: Record<string, any> = {
+            id: order.id,
             restaurant_id: op.restaurantId,
-            branch_id: expense.branchId || '',
-            shift_id: shift.id,
-            cashier_name: expense.cashierName,
-            amount: expense.amount,
-            description: expense.description,
-            note: expense.note || '',
-          });
+            order_number: order.orderNumber,
+            customer_name: order.customerName,
+            customer_phone: order.customerPhone,
+            order_type: order.orderType,
+            branch_id: order.branchId || '',
+            branch_name: order.branchName || '',
+            hall_name: order.hallName || '',
+            table_number: order.tableNumber || '',
+            delivery_address: order.deliveryAddress || '',
+            notes: order.notes || '',
+            subtotal: order.subtotal,
+            service_charge: order.serviceCharge,
+            tax_amount: order.taxAmount,
+            discount_amount: order.discountAmount,
+            promo_code: order.promoCode || '',
+            total: order.total,
+            status: 'pending',
+            shift_id: order.shiftId && isUuid(order.shiftId) ? order.shiftId : null,
+          };
+          let ins = await supabase.from('orders').insert(fallbackPayload);
+          if (ins.error?.code === '23503') {
+            ins = await supabase.from('orders').insert({ ...fallbackPayload, shift_id: null });
+          }
+          if (ins.error) {
+            return {
+              ok: false,
+              permanent: isPermanentSyncFailure(ins.error.code, ins.error.message),
+              errorMsg: ins.error.message,
+            };
+          }
+          if (Array.isArray(order.items) && order.items.length > 0) {
+            await supabase.from('order_items').insert(
+              order.items
+                .filter((oi) => isUuid(oi.id))
+                .map((oi) => ({
+                  id: oi.id,
+                  order_id: order.id,
+                  restaurant_id: op.restaurantId,
+                  menu_item_id: isUuid(oi.menuItemId) ? oi.menuItemId : null,
+                  station_key: oi.stationKey,
+                  station_name: oi.stationNameAr,
+                  item_name: oi.nameAr,
+                  item_name_en: oi.nameEn,
+                  size_name: oi.sizeName || '',
+                  addon_names: oi.addonNames,
+                  quantity: oi.quantity,
+                  unit_price: oi.unitPrice,
+                  line_total: oi.lineTotal,
+                  notes: oi.notes || '',
+                  guest_name: oi.guestName || '',
+                  prep_state: 'pending',
+                })),
+            );
+          }
+          return { ok: true };
         }
-        return true;
-      }
 
-      if (op.type === 'resolve_service_call') {
-        const { callId, status } = op.payload as { callId: string; status: ServiceCall['status'] };
-        if (!isUuid(callId)) return true;
-        if (staffId && isUuid(staffId) && !hasAuth) {
-          const { data, error } = await supabase.rpc('staff_resolve_service_call', {
+        if (op.type === 'guest_service_call') {
+          const call = op.payload as {
+            id: string;
+            hallName: string;
+            tableNumber: string;
+            guestName: string;
+            callType: string;
+          };
+          if (!call || !isUuid(call.id)) return { ok: true };
+          const rpcRes = await supabase.rpc('guest_create_service_call', {
+            p_id: call.id,
             p_rest_id: op.restaurantId,
-            p_staff_id: staffId,
-            p_call_id: callId,
-            p_status: status,
+            p_hall_name: call.hallName || '',
+            p_table_number: call.tableNumber || '',
+            p_guest_name: call.guestName || 'Guest',
+            p_call_type: call.callType || 'call_waiter',
           });
-          return !error && Boolean(data);
+          if (!rpcRes.error && Boolean(rpcRes.data)) return { ok: true };
+
+          const { error } = await supabase.from('service_calls').insert({
+            id: call.id,
+            restaurant_id: op.restaurantId,
+            hall_name: call.hallName || '',
+            table_number: call.tableNumber || '',
+            guest_name: call.guestName || 'Guest',
+            call_type: call.callType || 'call_waiter',
+            status: 'pending',
+          });
+          if (error) {
+            return {
+              ok: false,
+              permanent: isPermanentSyncFailure(error.code, error.message),
+              errorMsg: error.message,
+            };
+          }
+          return { ok: true };
         }
-        const { error } = await supabase.from('service_calls').update({ status }).eq('id', callId);
-        return !error;
+
+        if (op.type === 'update_order_item_prep') {
+          const { orderId, itemId, prepState, actorName, nextOrderStatus } = op.payload as {
+            orderId: string;
+            itemId: string;
+            prepState: ItemPrepState;
+            actorName: string;
+            nextOrderStatus: Order['status'];
+          };
+          if (!isUuid(orderId) || !isUuid(itemId)) return { ok: true };
+          if (staffId && isUuid(staffId) && !hasAuth) {
+            const { data, error } = await supabase.rpc('staff_update_order_item_prep', {
+              p_rest_id: op.restaurantId,
+              p_staff_id: staffId,
+              p_order_id: orderId,
+              p_item_id: itemId,
+              p_prep_state: prepState,
+              p_actor_name: actorName || '',
+            });
+            if (!error && Boolean(data)) return { ok: true };
+            // Fall back to full staff_upsert_order if new prep RPC is not installed yet
+            const fullOrder = allOrdersRef.current.find((o) => o.id === orderId);
+            if (fullOrder) {
+              const fb = await supabase.rpc('staff_upsert_order', {
+                p_rest_id: op.restaurantId,
+                p_staff_id: staffId,
+                p_order: fullOrder,
+                p_items: fullOrder.items || [],
+              });
+              if (!fb.error && Boolean(fb.data)) return { ok: true };
+            }
+            return { ok: false, errorMsg: error?.message || 'staff_update_order_item_prep failed' };
+          }
+          if (!hasAuth) return { ok: true };
+          const { error } = await supabase
+            .from('order_items')
+            .update({ prep_state: prepState, updated_by_name: actorName || '' })
+            .eq('id', itemId);
+          if (error) {
+            return {
+              ok: false,
+              permanent: isPermanentSyncFailure(error.code, error.message),
+              errorMsg: error.message,
+            };
+          }
+          await supabase.from('orders').update({ status: nextOrderStatus }).eq('id', orderId);
+          return { ok: true };
+        }
+
+        if (op.type === 'upsert_order') {
+          const order = op.payload as Order;
+          if (!order || !isUuid(order.id)) return { ok: true };
+          if (staffId && isUuid(staffId) && !hasAuth) {
+            const { data, error } = await supabase.rpc('staff_upsert_order', {
+              p_rest_id: op.restaurantId,
+              p_staff_id: staffId,
+              p_order: order,
+              p_items: order.items || [],
+            });
+            if (!error && Boolean(data)) return { ok: true };
+            return {
+              ok: false,
+              permanent: isPermanentSyncFailure(error?.code, error?.message),
+              errorMsg: error?.message || 'staff_upsert_order returned false',
+            };
+          }
+          if (!hasAuth) {
+            // Anonymous guest fallback — never run admin upsert as anon
+            const gRes = await supabase.rpc('guest_submit_order', {
+              p_rest_id: op.restaurantId,
+              p_order: order,
+              p_items: order.items || [],
+            });
+            return { ok: !gRes.error && Boolean(gRes.data), errorMsg: gRes.error?.message };
+          }
+          const orderRow: Record<string, any> = {
+            id: order.id,
+            restaurant_id: op.restaurantId,
+            order_number: order.orderNumber,
+            customer_name: order.customerName,
+            customer_phone: order.customerPhone,
+            order_type: order.orderType,
+            branch_id: order.branchId || '',
+            branch_name: order.branchName || '',
+            hall_name: order.hallName || '',
+            table_number: order.tableNumber || '',
+            delivery_address: order.deliveryAddress || '',
+            notes: order.notes || '',
+            subtotal: order.subtotal,
+            service_charge: order.serviceCharge,
+            tax_amount: order.taxAmount,
+            discount_amount: order.discountAmount,
+            promo_code: order.promoCode || '',
+            total: order.total,
+            status: order.status,
+            shift_id: order.shiftId && isUuid(order.shiftId) ? order.shiftId : null,
+            payment_method: order.paymentMethod || null,
+            cash_paid_amount: order.cashPaidAmount ?? 0,
+            visa_paid_amount: order.visaPaidAmount ?? 0,
+            cash_received: order.cashReceived ?? null,
+            change_given: order.changeGiven ?? null,
+            change_rounding_diff: order.changeRoundingDiff ?? 0,
+            closed_at: order.closedAt || null,
+            reopened_by: order.reopenedBy || '',
+            reopen_reason: order.reopenReason || '',
+            audit_logs: order.auditLogs || [],
+          };
+          let { error } = await supabase.from('orders').upsert(orderRow);
+          if (error?.code === '23503') {
+            const retryRes = await supabase.from('orders').upsert({ ...orderRow, shift_id: null });
+            error = retryRes.error;
+          }
+          if (error) {
+            return {
+              ok: false,
+              permanent: isPermanentSyncFailure(error.code, error.message),
+              errorMsg: error.message,
+            };
+          }
+          if (Array.isArray(order.items) && order.items.length > 0) {
+            await supabase.from('order_items').upsert(
+              order.items
+                .filter((oi) => isUuid(oi.id))
+                .map((oi) => ({
+                  id: oi.id,
+                  order_id: order.id,
+                  restaurant_id: op.restaurantId,
+                  menu_item_id: isUuid(oi.menuItemId) ? oi.menuItemId : null,
+                  station_key: oi.stationKey,
+                  station_name: oi.stationNameAr,
+                  item_name: oi.nameAr,
+                  item_name_en: oi.nameEn,
+                  size_name: oi.sizeName || '',
+                  addon_names: oi.addonNames,
+                  quantity: oi.quantity,
+                  unit_price: oi.unitPrice,
+                  line_total: oi.lineTotal,
+                  notes: oi.notes || '',
+                  guest_name: oi.guestName || '',
+                  prep_state: oi.prepState,
+                  updated_by_name: oi.updatedByName || '',
+                })),
+            );
+          }
+          return { ok: true };
+        }
+
+        if (op.type === 'update_table_status') {
+          const { tableId, status, occupiedSince } = op.payload as {
+            tableId: string;
+            status: RestaurantTable['status'];
+            occupiedSince?: string;
+          };
+          if (!isUuid(tableId)) return { ok: true };
+          if (staffId && isUuid(staffId) && !hasAuth) {
+            const { data, error } = await supabase.rpc('staff_update_table_status', {
+              p_rest_id: op.restaurantId,
+              p_staff_id: staffId,
+              p_table_id: tableId,
+              p_status: status,
+              p_occupied_since: occupiedSince || null,
+            });
+            return {
+              ok: !error && Boolean(data),
+              permanent: isPermanentSyncFailure(error?.code, error?.message),
+              errorMsg: error?.message,
+            };
+          }
+          // Guests cannot directly mutate restaurant_tables via anon RLS; server RPCs handle it atomically
+          if (!hasAuth) return { ok: true };
+          const { error } = await supabase
+            .from('restaurant_tables')
+            .update({
+              status,
+              occupied_since: status === 'empty' ? null : occupiedSince || new Date().toISOString(),
+            })
+            .eq('id', tableId);
+          return {
+            ok: !error,
+            permanent: isPermanentSyncFailure(error?.code, error?.message),
+            errorMsg: error?.message,
+          };
+        }
+
+        if (op.type === 'manage_shift') {
+          const { shift, expense } = op.payload as { shift: WorkShiftRecord; expense?: DrawerExpense | null };
+          if (!shift || !isUuid(shift.id)) return { ok: true };
+          if (staffId && isUuid(staffId) && !hasAuth) {
+            const { data, error } = await supabase.rpc('staff_manage_shift', {
+              p_rest_id: op.restaurantId,
+              p_staff_id: staffId,
+              p_shift: shift,
+              p_expense: expense || null,
+            });
+            return {
+              ok: !error && Boolean(data),
+              permanent: isPermanentSyncFailure(error?.code, error?.message),
+              errorMsg: error?.message,
+            };
+          }
+          if (!hasAuth) return { ok: true };
+          const { error } = await supabase.from('shifts').upsert({
+            id: shift.id,
+            restaurant_id: op.restaurantId,
+            branch_id: shift.branchId || '',
+            branch_name: shift.branchName || '',
+            cashier_name: shift.cashierName,
+            slot_name: shift.slotName,
+            opening_float: shift.openingFloat,
+            cash_sales: shift.cashSales,
+            visa_sales: shift.visaSales,
+            expenses_total: shift.expensesTotal,
+            drawer_diff_total: shift.drawerDiffTotal ?? 0,
+            expected_cash: shift.expectedCash,
+            net_cash_to_remit: shift.netCashToRemit ?? shift.expectedCash,
+            actual_cash: shift.actualCash ?? null,
+            variance: shift.variance ?? null,
+            status: shift.status,
+            started_at: shift.startedAt,
+            ended_at: shift.endedAt || null,
+          });
+          if (error) {
+            return {
+              ok: false,
+              permanent: isPermanentSyncFailure(error.code, error.message),
+              errorMsg: error.message,
+            };
+          }
+          if (expense && isUuid(expense.id)) {
+            await supabase.from('drawer_expenses').upsert({
+              id: expense.id,
+              restaurant_id: op.restaurantId,
+              branch_id: expense.branchId || '',
+              shift_id: shift.id,
+              cashier_name: expense.cashierName,
+              amount: expense.amount,
+              description: expense.description,
+              note: expense.note || '',
+            });
+          }
+          return { ok: true };
+        }
+
+        if (op.type === 'resolve_service_call') {
+          const { callId, status } = op.payload as { callId: string; status: ServiceCall['status'] };
+          if (!isUuid(callId)) return { ok: true };
+          if (staffId && isUuid(staffId) && !hasAuth) {
+            const { data, error } = await supabase.rpc('staff_resolve_service_call', {
+              p_rest_id: op.restaurantId,
+              p_staff_id: staffId,
+              p_call_id: callId,
+              p_status: status,
+            });
+            return {
+              ok: !error && Boolean(data),
+              permanent: isPermanentSyncFailure(error?.code, error?.message),
+              errorMsg: error?.message,
+            };
+          }
+          if (!hasAuth) return { ok: true };
+          const { error } = await supabase.from('service_calls').update({ status }).eq('id', callId);
+          return {
+            ok: !error,
+            permanent: isPermanentSyncFailure(error?.code, error?.message),
+            errorMsg: error?.message,
+          };
+        }
+
+        return { ok: true };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        return { ok: false, errorMsg: msg };
       }
-      return true;
-    } catch {
-      return false;
-    }
-  }, []);
+    },
+    [],
+  );
 
   const flushSyncOutbox = useCallback(async () => {
-    const queue = getSyncOutbox();
-    if (queue.length === 0) {
+    if (isFlushingOutboxRef.current) return;
+    const rawQueue = getSyncOutbox();
+    // Clean up corrupted / stale ops without valid restaurant UUID or stuck guest table mutations
+    const cleanedQueue = rawQueue.filter(
+      (op) =>
+        isUuid(op.restaurantId) &&
+        !(op.type === 'update_table_status' && !op.staffId && !activeStaffUserIdRef.current && !authUserIdRef.current),
+    );
+    if (cleanedQueue.length !== rawQueue.length) {
+      setSyncOutbox(cleanedQueue);
+    }
+    if (cleanedQueue.length === 0) {
       setPendingSyncCount(0);
       return;
     }
-    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-    const remaining: OfflineSyncOperation[] = [];
-    for (const op of queue) {
-      const ok = await executeSyncOperation(op);
-      if (!ok) remaining.push(op);
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setPendingSyncCount(cleanedQueue.length);
+      return;
     }
-    setSyncOutbox(remaining);
-    setPendingSyncCount(remaining.length);
-  }, [executeSyncOperation]);
+
+    const opPriority: Record<OfflineSyncOperation['type'], number> = {
+      manage_shift: 1,
+      update_table_status: 2,
+      guest_submit_order: 3,
+      upsert_order: 4,
+      update_order_item_prep: 5,
+      guest_service_call: 6,
+      resolve_service_call: 7,
+    };
+    const sortedQueue = [...cleanedQueue].sort(
+      (a, b) => (opPriority[a.type] ?? 9) - (opPriority[b.type] ?? 9),
+    );
+
+    isFlushingOutboxRef.current = true;
+    const remaining: OfflineSyncOperation[] = [];
+    const syncedRestaurants = new Set<string>();
+    try {
+      for (const op of sortedQueue) {
+        const res = await executeSyncOperation(op);
+        if (res.ok) {
+          syncedRestaurants.add(op.restaurantId);
+          continue;
+        }
+        const nextAttempts = (op.attempts || 0) + 1;
+        const msgLower = (res.errorMsg || '').toLowerCase();
+        const isNetworkIssue =
+          msgLower.includes('failed to fetch') ||
+          msgLower.includes('network') ||
+          msgLower.includes('timeout') ||
+          msgLower.includes('abort');
+        // Drop permanent SQL/permission failures or items failing repeatedly when not a network issue
+        if (res.permanent || (!isNetworkIssue && nextAttempts >= 3)) {
+          continue;
+        }
+        remaining.push({
+          ...op,
+          attempts: nextAttempts,
+          lastError: res.errorMsg,
+        });
+      }
+      setSyncOutbox(remaining);
+      setPendingSyncCount(remaining.length);
+      for (const rid of syncedRestaurants) {
+        broadcastCloudPulse(rid, 'outbox_flushed');
+      }
+    } finally {
+      isFlushingOutboxRef.current = false;
+    }
+  }, [broadcastCloudPulse, executeSyncOperation]);
 
   const queueAndSync = useCallback(
-    (type: OfflineSyncOperation['type'], restaurantId: string, payload: unknown) => {
-      broadcastStateSync(type, restaurantId);
+    (type: OfflineSyncOperation['type'], restaurantId: string, payload: unknown, entityKey?: string) => {
+      broadcastStateSync(instanceIdRef.current, restaurantId);
       if (!supabase || !isUuid(restaurantId)) return;
       const op: OfflineSyncOperation = {
         id: `op_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         type,
         restaurantId,
         staffId: activeStaffUserIdRef.current || undefined,
+        entityKey,
+        attempts: 0,
         payload,
         createdAt: new Date().toISOString(),
       };
@@ -1727,18 +2531,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setPendingSyncCount(next.length);
         return;
       }
-      void executeSyncOperation(op).then((ok) => {
-        if (!ok) {
-          const next = enqueueSyncOperation(op);
+      broadcastCloudPulse(restaurantId, type);
+      void executeSyncOperation(op).then((res) => {
+        if (res.ok) {
+          broadcastCloudPulse(restaurantId, `${type}_committed`);
+          // Remove any older queued op for the same entity if it existed
+          if (entityKey) {
+            const current = getSyncOutbox();
+            const pruned = current.filter(
+              (item) => !(item.type === type && item.restaurantId === restaurantId && item.entityKey === entityKey),
+            );
+            if (pruned.length !== current.length) {
+              setSyncOutbox(pruned);
+              setPendingSyncCount(pruned.length);
+            }
+          }
+        } else if (!res.permanent) {
+          const next = enqueueSyncOperation({ ...op, attempts: 1, lastError: res.errorMsg });
           setPendingSyncCount(next.length);
         }
       });
     },
-    [executeSyncOperation],
+    [broadcastCloudPulse, executeSyncOperation],
   );
 
-  // Hydrate offline snapshot immediately if cached for this browser
+  // Hydrate offline snapshot immediately if cached for this browser & purge legacy invalid outbox items
   useEffect(() => {
+    void flushSyncOutbox();
     const snap = loadLocalSnapshot();
     if (!snap) return;
     if (snap.restaurants && snap.restaurants.length > 0 && restaurantsRef.current.length === 0) {
@@ -1774,7 +2593,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return Array.from(map.values());
       });
     }
-  }, []);
+  }, [flushSyncOutbox]);
 
   // Persist durable local snapshot + online/offline queue flush + cross-tab broadcast
   useEffect(() => {
@@ -1799,8 +2618,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       void flushSyncOutbox();
       if (activeStaffUserIdRef.current && activeRestaurantIdRef.current) {
         void hydrateStaffWorkspaceRpc(activeRestaurantIdRef.current, activeStaffUserIdRef.current);
-      } else if (authUserIdRef.current) {
-        void loadRestaurantsFromSupabase(authUserIdRef.current, true, authEmailRef.current);
+      } else if (authUserIdRef.current && activeRestaurantIdRef.current) {
+        void refreshOwnerOperationalWorkspace(activeRestaurantIdRef.current);
       }
     };
     const onOffline = () => setIsOnline(false);
@@ -1811,11 +2630,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (navigator.onLine) {
         void flushSyncOutbox();
       }
-    }, 15000);
+    }, 10000);
 
     const unsubBroadcast = subscribeStateSync((msg) => {
-      if (activeStaffUserIdRef.current && msg.restaurantId === activeRestaurantIdRef.current) {
+      if (msg.senderId === instanceIdRef.current) return;
+      if (msg.restaurantId !== activeRestaurantIdRef.current) return;
+      if (activeStaffUserIdRef.current) {
         void hydrateStaffWorkspaceRpc(msg.restaurantId, activeStaffUserIdRef.current);
+      } else if (authUserIdRef.current) {
+        void refreshOwnerOperationalWorkspace(msg.restaurantId);
       }
     });
 
@@ -1825,7 +2648,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       window.clearInterval(interval);
       unsubBroadcast();
     };
-  }, [flushSyncOutbox, hydrateStaffWorkspaceRpc, loadRestaurantsFromSupabase]);
+  }, [flushSyncOutbox, hydrateStaffWorkspaceRpc, refreshOwnerOperationalWorkspace]);
 
   // Overdue table detector (runs every 30s against restaurant.tableOverdueMinutes, default 120m)
   useEffect(() => {
@@ -2029,14 +2852,113 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 : prev.landingSections,
             themeOrder:
               Array.isArray(data.theme_order) && data.theme_order.length > 0
-                ? data.theme_order
+                ? (data.theme_order as ThemeId[])
                 : prev.themeOrder,
+            disabledThemes: Array.isArray(data.landing_config?.disabledThemes)
+              ? (data.landing_config.disabledThemes as ThemeId[])
+              : prev.disabledThemes,
+            themeOverrides:
+              data.landing_config?.themeOverrides &&
+              typeof data.landing_config.themeOverrides === 'object'
+                ? (data.landing_config.themeOverrides as Record<string, ThemeMetaOverride>)
+                : prev.themeOverrides || {},
             ownerBirthdayNotifyDaysBefore: Number(
               data.owner_birthday_notify_days_before ?? prev.ownerBirthdayNotifyDaysBefore ?? 2,
             ),
           };
         });
       });
+
+    // Load globally injected custom themes from Supabase
+    const parseCustomThemeRow = (row: Record<string, unknown>, fallbackIdx: number): CustomThemeRecord => {
+      const rawHtml = String(row.html_code || '');
+      let parsedBlueprint: Partial<CustomThemeLayoutConfig> & { themeNumber?: number } = {};
+      const markerMatch = rawHtml.match(/<!--SOUFRA_BLUEPRINT:([\s\S]*?)-->/);
+      if (markerMatch && markerMatch[1]) {
+        try {
+          parsedBlueprint = JSON.parse(markerMatch[1]);
+        } catch {
+          // ignore
+        }
+      }
+      const dbLayout =
+        row.layout_config && typeof row.layout_config === 'object'
+          ? (row.layout_config as Partial<CustomThemeLayoutConfig>)
+          : {};
+      const mergedCfg: CustomThemeLayoutConfig = {
+        archetype: (dbLayout.archetype || parsedBlueprint.archetype || 'bento_spotlight') as CustomThemeLayoutConfig['archetype'],
+        badgeAr: String(dbLayout.badgeAr || parsedBlueprint.badgeAr || 'تصميم خاص'),
+        badgeEn: String(dbLayout.badgeEn || parsedBlueprint.badgeEn || 'Custom Theme'),
+        bgHex: String(dbLayout.bgHex || parsedBlueprint.bgHex || '#0B1120'),
+        cardHex: String(dbLayout.cardHex || parsedBlueprint.cardHex || '#131C31'),
+        accentHex: String(dbLayout.accentHex || parsedBlueprint.accentHex || '#D4AF37'),
+        textHex: String(dbLayout.textHex || parsedBlueprint.textHex || '#F8FAFC'),
+        mutedTextHex: String(dbLayout.mutedTextHex || parsedBlueprint.mutedTextHex || '#94A3B8'),
+        borderHex: String(dbLayout.borderHex || parsedBlueprint.borderHex || 'rgba(255,255,255,0.12)'),
+        isDark: typeof dbLayout.isDark === 'boolean' ? dbLayout.isDark : Boolean(parsedBlueprint.isDark ?? true),
+        cardRadius: (dbLayout.cardRadius || parsedBlueprint.cardRadius || 'rounded') as CustomThemeLayoutConfig['cardRadius'],
+        categoryStyle: (dbLayout.categoryStyle || parsedBlueprint.categoryStyle || 'pills') as CustomThemeLayoutConfig['categoryStyle'],
+        heroStyle: (dbLayout.heroStyle || parsedBlueprint.heroStyle || 'spotlight_banner') as CustomThemeLayoutConfig['heroStyle'],
+        showCalories: dbLayout.showCalories ?? parsedBlueprint.showCalories ?? true,
+        showDescription: dbLayout.showDescription ?? parsedBlueprint.showDescription ?? true,
+        showSearch: dbLayout.showSearch ?? parsedBlueprint.showSearch ?? true,
+      };
+      const dbId = String(row.id || '');
+      const cleanHtml = rawHtml.replace(/<!--SOUFRA_BLUEPRINT:[\s\S]*?-->/g, '').trim();
+      return {
+        id: `custom_${dbId}`,
+        dbId,
+        number: Number(row.theme_number || parsedBlueprint.themeNumber || 12 + fallbackIdx),
+        nameAr: String(row.name || `ثيم #${12 + fallbackIdx}`),
+        nameEn: String(row.name_en || row.name || `Theme #${12 + fallbackIdx}`),
+        descriptionAr: String(row.description || ''),
+        descriptionEn: String(row.description_en || ''),
+        layoutConfig: mergedCfg,
+        cssCode: String(row.css_code || ''),
+        htmlCode: cleanHtml,
+        isActive: row.is_active !== false,
+        createdAt: String(row.created_at || ''),
+      };
+    };
+
+    const refreshGlobalThemesFromDb = () => {
+      supabase
+        ?.from('custom_themes')
+        .select('*')
+        .eq('is_global', true)
+        .order('created_at', { ascending: true })
+        .then(({ data }) => {
+          if (!Array.isArray(data)) return;
+          const mapped = data.map((row, idx) => parseCustomThemeRow(row as Record<string, unknown>, idx));
+          setCustomThemes(mapped);
+          try {
+            localStorage.setItem('soufra_custom_themes_v1', JSON.stringify(mapped));
+          } catch {
+            // ignore
+          }
+          if (mapped.length > 0) {
+            setPlatformConfig((prev) => {
+              const existing = new Set(prev.themeOrder);
+              const missingIds = mapped.map((t) => t.id).filter((id) => !existing.has(id));
+              if (missingIds.length === 0) return prev;
+              return { ...prev, themeOrder: [...prev.themeOrder, ...missingIds] };
+            });
+          }
+        });
+    };
+
+    refreshGlobalThemesFromDb();
+
+    const globalMetaChannel = supabase
+      .channel('soufra_global_meta_live')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'custom_themes' },
+        () => {
+          refreshGlobalThemesFromDb();
+        },
+      )
+      .subscribe();
 
     const { data: listener } = supabase.auth.onAuthStateChange((_evt, session) => {
       const user = session?.user;
@@ -2094,6 +3016,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => {
       listener.subscription.unsubscribe();
       document.removeEventListener('visibilitychange', onVisibilityOrFocus);
+      void supabase?.removeChannel(globalMetaChannel);
     };
   }, [loadRestaurantsFromSupabase]);
 
@@ -2105,6 +3028,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setPlatformConfig((prev) => {
       const next = { ...prev, ...patch };
       if (supabase) {
+        const landingConfigPayload = {
+          platformLogoUrl: next.platformLogoUrl || '',
+          disabledThemes: next.disabledThemes || [],
+          themeOverrides: next.themeOverrides || {},
+        };
         const basePayload = {
           id: 'global',
           hero_title_ar: next.heroTitleAr,
@@ -2115,7 +3043,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           dashboard_tabs: next.dashboardTabs,
           landing_sections: next.landingSections,
           theme_order: next.themeOrder,
-          landing_config: { platformLogoUrl: next.platformLogoUrl || '' },
+          landing_config: landingConfigPayload,
         };
         supabase
           .from('platform_settings')
@@ -2138,6 +3066,205 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return next;
     });
   }, []);
+
+  const injectCustomTheme = useCallback(
+    async (input: {
+      number: number;
+      nameAr: string;
+      nameEn: string;
+      descriptionAr: string;
+      descriptionEn: string;
+      layoutConfig: CustomThemeLayoutConfig;
+      cssCode?: string;
+      htmlCode?: string;
+    }): Promise<CustomThemeRecord | null> => {
+      const dbId = generateUuid();
+      const themeId = `custom_${dbId}`;
+      const record: CustomThemeRecord = {
+        id: themeId,
+        dbId,
+        number: input.number,
+        nameAr: input.nameAr.trim() || `ثيم #${input.number}`,
+        nameEn: input.nameEn.trim() || input.nameAr.trim() || `Theme #${input.number}`,
+        descriptionAr: input.descriptionAr.trim(),
+        descriptionEn: input.descriptionEn.trim() || input.descriptionAr.trim(),
+        layoutConfig: input.layoutConfig,
+        cssCode: input.cssCode || '',
+        htmlCode: input.htmlCode || '',
+        isActive: true,
+        createdAt: new Date().toISOString(),
+      };
+
+      setCustomThemes((prev) => {
+        const next = [...prev, record];
+        try {
+          localStorage.setItem('soufra_custom_themes_v1', JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+      setPlatformConfig((prev) => {
+        const nextOrder = prev.themeOrder.includes(themeId)
+          ? prev.themeOrder
+          : [themeId, ...prev.themeOrder];
+        return { ...prev, themeOrder: nextOrder };
+      });
+
+      if (supabase) {
+        const blueprintMarker = `<!--SOUFRA_BLUEPRINT:${JSON.stringify({
+          ...record.layoutConfig,
+          themeNumber: record.number,
+        })}-->`;
+        const encodedHtml = `${blueprintMarker}${record.htmlCode || ''}`;
+        const basePayload = {
+          id: dbId,
+          is_global: true,
+          name: record.nameAr,
+          name_en: record.nameEn,
+          description: record.descriptionAr,
+          description_en: record.descriptionEn,
+          html_code: encodedHtml,
+          css_code: record.cssCode || '',
+          js_code: '',
+          is_active: true,
+          created_by: authUserIdRef.current || null,
+        };
+        const { error } = await supabase.from('custom_themes').insert({
+          ...basePayload,
+          theme_number: record.number,
+          layout_config: record.layoutConfig,
+        });
+        if (
+          error &&
+          (error.code === 'PGRST204' ||
+            error.code === '42703' ||
+            (error.message || '').toLowerCase().includes('column'))
+        ) {
+          await supabase.from('custom_themes').insert(basePayload);
+        }
+        updatePlatformConfig({
+          themeOrder: [themeId, ...platformConfig.themeOrder.filter((x) => x !== themeId)],
+        });
+      }
+
+      return record;
+    },
+    [platformConfig.themeOrder, updatePlatformConfig],
+  );
+
+  const updateCustomTheme = useCallback(
+    async (
+      themeId: string,
+      patch: Partial<{
+        number: number;
+        nameAr: string;
+        nameEn: string;
+        descriptionAr: string;
+        descriptionEn: string;
+        layoutConfig: CustomThemeLayoutConfig;
+        cssCode: string;
+        htmlCode: string;
+        isActive: boolean;
+      }>,
+    ): Promise<boolean> => {
+      const existing = customThemesRef.current.find((t) => t.id === themeId);
+      if (!existing) return false;
+      const updatedRecord: CustomThemeRecord = { ...existing, ...patch };
+      setCustomThemes((prev) => {
+        const next = prev.map((t) => (t.id === themeId ? updatedRecord : t));
+        try {
+          localStorage.setItem('soufra_custom_themes_v1', JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+
+      const rawId = themeId.startsWith('custom_') ? themeId.slice(7) : themeId;
+      if (supabase && isUuid(rawId)) {
+        const rec: CustomThemeRecord = updatedRecord;
+        const blueprintMarker = `<!--SOUFRA_BLUEPRINT:${JSON.stringify({
+          ...rec.layoutConfig,
+          themeNumber: rec.number,
+        })}-->`;
+        const basePatch = {
+          name: rec.nameAr,
+          name_en: rec.nameEn,
+          description: rec.descriptionAr,
+          description_en: rec.descriptionEn,
+          html_code: `${blueprintMarker}${rec.htmlCode || ''}`,
+          css_code: rec.cssCode || '',
+          is_active: rec.isActive,
+        };
+        const { error } = await supabase
+          .from('custom_themes')
+          .update({
+            ...basePatch,
+            theme_number: rec.number,
+            layout_config: rec.layoutConfig,
+          })
+          .eq('id', rawId);
+        if (
+          error &&
+          (error.code === 'PGRST204' ||
+            error.code === '42703' ||
+            (error.message || '').toLowerCase().includes('column'))
+        ) {
+          await supabase.from('custom_themes').update(basePatch).eq('id', rawId);
+        }
+      }
+      return true;
+    },
+    [],
+  );
+
+  const deleteCustomTheme = useCallback(
+    async (themeId: string) => {
+      setCustomThemes((prev) => {
+        const next = prev.filter((t) => t.id !== themeId);
+        try {
+          localStorage.setItem('soufra_custom_themes_v1', JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+      updatePlatformConfig({
+        themeOrder: platformConfig.themeOrder.filter((id) => id !== themeId),
+        disabledThemes: platformConfig.disabledThemes.filter((id) => id !== themeId),
+      });
+      const rawId = themeId.startsWith('custom_') ? themeId.slice(7) : themeId;
+      if (supabase && isUuid(rawId)) {
+        await supabase.from('custom_themes').delete().eq('id', rawId);
+      }
+    },
+    [platformConfig.disabledThemes, platformConfig.themeOrder, updatePlatformConfig],
+  );
+
+  const updateThemeOverride = useCallback(
+    (themeId: ThemeId, override: ThemeMetaOverride) => {
+      if (themeId.startsWith('custom_')) {
+        void updateCustomTheme(themeId, {
+          ...(override.nameAr !== undefined ? { nameAr: override.nameAr } : {}),
+          ...(override.nameEn !== undefined ? { nameEn: override.nameEn } : {}),
+          ...(override.descriptionAr !== undefined ? { descriptionAr: override.descriptionAr } : {}),
+          ...(override.descriptionEn !== undefined ? { descriptionEn: override.descriptionEn } : {}),
+        });
+        return;
+      }
+      const currentOverrides = platformConfig.themeOverrides || {};
+      const nextOverrides: Record<string, ThemeMetaOverride> = {
+        ...currentOverrides,
+        [themeId]: {
+          ...(currentOverrides[themeId] || {}),
+          ...override,
+        },
+      };
+      updatePlatformConfig({ themeOverrides: nextOverrides });
+    },
+    [platformConfig.themeOverrides, updateCustomTheme, updatePlatformConfig],
+  );
 
   const signInWithSupabase = useCallback(
     async (email: string, password: string) => {
@@ -2448,11 +3575,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     activeRestaurant.branches?.find((b) => b.isMain)?.id || activeRestaurant.branches?.[0]?.id || '';
   const matchesActiveBranch = useCallback(
     (itemBranchId?: string) => {
+      if ((activeRestaurant.branches?.length || 0) <= 1) return true;
       if (!activeBranchFilterId) return true;
       if (itemBranchId) return itemBranchId === activeBranchFilterId;
       return !mainBranchIdForRest || activeBranchFilterId === mainBranchIdForRest;
     },
-    [activeBranchFilterId, mainBranchIdForRest],
+    [activeRestaurant.branches?.length, activeBranchFilterId, mainBranchIdForRest],
   );
 
   const allBranchOrders = useMemo(
@@ -2955,7 +4083,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       );
       const facilitySerial = maxExistingSerial + 1;
       const facilityCode = `${facilityPrefix}-${facilitySerial}`;
-      const themeMeta = MENU_THEMES.find((t) => t.id === input.activeTheme);
+      const builtinMeta = MENU_THEMES.find((t) => t.id === input.activeTheme);
+      const customMeta = customThemesRef.current.find((t) => t.id === input.activeTheme);
+      const themeRecommendedColor =
+        builtinMeta?.recommendedColor || customMeta?.layoutConfig.accentHex || '#D4AF37';
+      const themeIsDark =
+        builtinMeta ? builtinMeta.isDark : customMeta ? customMeta.layoutConfig.isDark : undefined;
       const mainBranchId = generateUuid();
       const mainBranch: RestaurantBranch = {
         id: mainBranchId,
@@ -2991,8 +4124,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         whatsappNumber: input.whatsappNumber,
         logoUrl: '/assets/aistudio/soufra_QR_logo_3920b39d.png',
         activeTheme: input.activeTheme,
-        primaryColor: themeMeta?.recommendedColor || '#D4AF37',
-        colorMode: themeMeta ? (themeMeta.isDark ? 'dark' : 'light') : 'auto',
+        primaryColor: themeRecommendedColor,
+        colorMode: themeIsDark === undefined ? 'auto' : themeIsDark ? 'dark' : 'light',
         menuColumns: 2,
         taxRate: 14,
         serviceCharge: 12,
@@ -4083,6 +5216,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore storage errors
       }
+      activeRestaurantIdRef.current = resolvedRestId;
+      activeStaffUserIdRef.current = matchedMember.id;
       setPublicMenuRestId(null);
       setActiveRestaurantId(resolvedRestId);
       setActiveStaffUserId(matchedMember.id);
@@ -4827,7 +5962,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateThemeSettings = useCallback(
-    (theme: BuiltinThemeId, primaryColor: string, colorMode: MenuColorMode, menuColumns: 1 | 2 | 3) => {
+    (theme: ThemeId, primaryColor: string, colorMode: MenuColorMode, menuColumns: 1 | 2 | 3) => {
       updateRestaurant(activeRestaurant.id, { activeTheme: theme, primaryColor, colorMode, menuColumns });
     },
     [activeRestaurant.id, updateRestaurant],
@@ -5388,26 +6523,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const updateTableStatus = useCallback(
     (tableId: string, status: RestaurantTable['status']) => {
       const nowIso = new Date().toISOString();
-      let restIdForTable = activeRestaurant.id;
-      let resolvedOccupiedSince: string | undefined = status === 'empty' ? undefined : nowIso;
+      const targetTable = allTablesRef.current.find((t) => t.id === tableId);
+      const restIdForTable = targetTable?.restaurantId || activeRestaurant.id;
+      const resolvedOccupiedSince: string | undefined =
+        status === 'empty' ? undefined : targetTable?.occupiedSince || nowIso;
+      if (status === 'empty') {
+        overdueAlertedRef.current.delete(tableId);
+        markLocallyEmitted(`tbl_empty_${tableId}`);
+      }
       setAllTables((prev) =>
-        prev.map((t) => {
-          if (t.id !== tableId) return t;
-          restIdForTable = t.restaurantId;
-          resolvedOccupiedSince = status === 'empty' ? undefined : t.occupiedSince || nowIso;
-          if (status === 'empty') {
-            overdueAlertedRef.current.delete(t.id);
-          }
-          return { ...t, status, occupiedSince: resolvedOccupiedSince };
-        }),
+        prev.map((t) => (t.id === tableId ? { ...t, status, occupiedSince: resolvedOccupiedSince } : t)),
       );
-      queueAndSync('update_table_status', restIdForTable, {
+      queueAndSync(
+        'update_table_status',
+        restIdForTable,
+        {
+          tableId,
+          status,
+          occupiedSince: resolvedOccupiedSince,
+        },
         tableId,
-        status,
-        occupiedSince: resolvedOccupiedSince,
-      });
+      );
     },
-    [activeRestaurant.id, queueAndSync],
+    [activeRestaurant.id, markLocallyEmitted, queueAndSync],
   );
 
   const currentActorRole: StaffRole | 'superadmin' = isSuperAdmin
@@ -6150,8 +7288,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         status: 'open',
         startedAt: new Date().toISOString(),
       };
+      allShiftsRef.current = [created, ...allShiftsRef.current];
       setAllShifts((prev) => [created, ...prev]);
-      queueAndSync('manage_shift', activeRestaurant.id, { shift: created, expense: null });
+      queueAndSync('manage_shift', activeRestaurant.id, { shift: created, expense: null }, created.id);
       return created;
     },
     [activeRestaurant.activeBranchId, activeRestaurant.branches, activeRestaurant.id, lang, queueAndSync],
@@ -6160,32 +7299,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const closeShift = useCallback(
     (shiftId: string, actualCash: number) => {
       const cleanActual = Math.max(0, Number(actualCash) || 0);
-      let updatedShift: WorkShiftRecord | null = null;
-      setAllShifts((prev) =>
-        prev.map((sh) => {
-          if (sh.id !== shiftId) return sh;
-          const expected = Number((sh.openingFloat + sh.cashSales - sh.expensesTotal).toFixed(2));
-          const variance = Number((cleanActual - expected).toFixed(2));
-          const endedAt = new Date().toISOString();
-          updatedShift = {
-            ...sh,
-            expectedCash: expected,
-            netCashToRemit: expected,
-            actualCash: cleanActual,
-            variance,
-            status: 'closed',
-            endedAt,
-            lastCountedAt: endedAt,
-          };
-          return updatedShift;
-        }),
-      );
-      if (updatedShift) {
-        queueAndSync('manage_shift', (updatedShift as WorkShiftRecord).restaurantId, {
-          shift: updatedShift,
-          expense: null,
-        });
-      }
+      const targetShift = allShiftsRef.current.find((sh) => sh.id === shiftId);
+      if (!targetShift) return;
+      const expected = Number((targetShift.openingFloat + targetShift.cashSales - targetShift.expensesTotal).toFixed(2));
+      const variance = Number((cleanActual - expected).toFixed(2));
+      const endedAt = new Date().toISOString();
+      const updatedShift: WorkShiftRecord = {
+        ...targetShift,
+        expectedCash: expected,
+        netCashToRemit: expected,
+        actualCash: cleanActual,
+        variance,
+        status: 'closed',
+        endedAt,
+        lastCountedAt: endedAt,
+      };
+      allShiftsRef.current = allShiftsRef.current.map((sh) => (sh.id === shiftId ? updatedShift : sh));
+      setAllShifts((prev) => prev.map((sh) => (sh.id === shiftId ? updatedShift : sh)));
+      queueAndSync('manage_shift', updatedShift.restaurantId, { shift: updatedShift, expense: null }, updatedShift.id);
     },
     [queueAndSync],
   );
@@ -6193,26 +7324,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const updateShiftOpeningFloat = useCallback(
     (shiftId: string, newFloat: number, _actorName: string) => {
       const cleanFloat = Math.max(0, Number(newFloat) || 0);
-      let updatedShift: WorkShiftRecord | null = null;
-      setAllShifts((prev) =>
-        prev.map((sh) => {
-          if (sh.id !== shiftId) return sh;
-          const expected = Number((cleanFloat + sh.cashSales - sh.expensesTotal).toFixed(2));
-          updatedShift = {
-            ...sh,
-            openingFloat: cleanFloat,
-            expectedCash: expected,
-            netCashToRemit: expected,
-          };
-          return updatedShift;
-        }),
-      );
-      if (updatedShift) {
-        queueAndSync('manage_shift', (updatedShift as WorkShiftRecord).restaurantId, {
-          shift: updatedShift,
-          expense: null,
-        });
-      }
+      const targetShift = allShiftsRef.current.find((sh) => sh.id === shiftId);
+      if (!targetShift) return;
+      const expected = Number((cleanFloat + targetShift.cashSales - targetShift.expensesTotal).toFixed(2));
+      const updatedShift: WorkShiftRecord = {
+        ...targetShift,
+        openingFloat: cleanFloat,
+        expectedCash: expected,
+        netCashToRemit: expected,
+      };
+      allShiftsRef.current = allShiftsRef.current.map((sh) => (sh.id === shiftId ? updatedShift : sh));
+      setAllShifts((prev) => prev.map((sh) => (sh.id === shiftId ? updatedShift : sh)));
+      queueAndSync('manage_shift', updatedShift.restaurantId, { shift: updatedShift, expense: null }, updatedShift.id);
     },
     [queueAndSync],
   );
@@ -6222,7 +7345,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const amount = Math.max(0, Number(input.amount) || 0);
       if (amount <= 0 || !input.description.trim()) return null;
       const id = isUuid(activeRestaurant.id) ? generateUuid() : `exp_${Date.now()}`;
-      const shiftObj = allShifts.find((s) => s.id === input.shiftId);
+      const shiftObj = allShiftsRef.current.find((s) => s.id === input.shiftId);
       const currentBranchId =
         shiftObj?.branchId ||
         activeRestaurant.activeBranchId ||
@@ -6239,27 +7362,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         createdAt: new Date().toISOString(),
       };
       setAllDrawerExpenses((prev) => [created, ...prev]);
-      let updatedShift: WorkShiftRecord | null = null;
-      setAllShifts((prev) =>
-        prev.map((sh) => {
-          if (sh.id !== input.shiftId) return sh;
-          const nextExpenses = Number((sh.expensesTotal + amount).toFixed(2));
-          const nextExpected = Number((sh.openingFloat + sh.cashSales - nextExpenses).toFixed(2));
-          updatedShift = {
-            ...sh,
-            expensesTotal: nextExpenses,
-            expectedCash: nextExpected,
-            netCashToRemit: nextExpected,
-          };
-          return updatedShift;
-        }),
-      );
-      if (updatedShift) {
-        queueAndSync('manage_shift', activeRestaurant.id, { shift: updatedShift, expense: created });
+      if (shiftObj) {
+        const nextExpenses = Number((shiftObj.expensesTotal + amount).toFixed(2));
+        const nextExpected = Number((shiftObj.openingFloat + shiftObj.cashSales - nextExpenses).toFixed(2));
+        const updatedShift: WorkShiftRecord = {
+          ...shiftObj,
+          expensesTotal: nextExpenses,
+          expectedCash: nextExpected,
+          netCashToRemit: nextExpected,
+        };
+        allShiftsRef.current = allShiftsRef.current.map((sh) => (sh.id === input.shiftId ? updatedShift : sh));
+        setAllShifts((prev) => prev.map((sh) => (sh.id === input.shiftId ? updatedShift : sh)));
+        queueAndSync(
+          'manage_shift',
+          activeRestaurant.id,
+          { shift: updatedShift, expense: created },
+          `${updatedShift.id}_${created.id}`,
+        );
       }
       return created;
     },
-    [activeRestaurant.activeBranchId, activeRestaurant.branches, activeRestaurant.id, allShifts, queueAndSync],
+    [activeRestaurant.activeBranchId, activeRestaurant.branches, activeRestaurant.id, queueAndSync],
   );
 
   const submitOrder = useCallback(
@@ -6345,7 +7468,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         createdAt: nowIso,
       };
 
+      markLocallyEmitted(`ord_${orderId}`);
       setAllOrders((prev) => [newOrder, ...prev]);
+
+      const isStaffOrOwnerActor = Boolean(activeStaffUserIdRef.current || authUserIdRef.current);
 
       // Automatically turn matching table to Occupied (Orange)
       if (input.orderType === 'dine_in' && input.tableNumber) {
@@ -6360,11 +7486,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               t.id === matchedTable.id ? { ...t, status: 'occupied', occupiedSince: nowIso } : t,
             ),
           );
-          queueAndSync('update_table_status', rest.id, {
-            tableId: matchedTable.id,
-            status: 'occupied',
-            occupiedSince: nowIso,
-          });
+          if (isStaffOrOwnerActor) {
+            queueAndSync(
+              'update_table_status',
+              rest.id,
+              {
+                tableId: matchedTable.id,
+                status: 'occupied',
+                occupiedSince: nowIso,
+              },
+              matchedTable.id,
+            );
+          }
         }
       }
 
@@ -6448,92 +7581,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (supabase && isUuid(rest.id)) {
-        if (activeStaffUserIdRef.current && !authUserIdRef.current) {
-          queueAndSync('upsert_order', rest.id, newOrder);
-        } else {
-          const baseOrderInsert = {
-            id: newOrder.id,
-            restaurant_id: rest.id,
-            order_number: newOrder.orderNumber,
-            customer_name: newOrder.customerName,
-            customer_phone: newOrder.customerPhone,
-            order_type: newOrder.orderType,
-            hall_name: newOrder.hallName || '',
-            table_number: newOrder.tableNumber || '',
-            delivery_address: newOrder.deliveryAddress || '',
-            notes: newOrder.notes || '',
-            subtotal: newOrder.subtotal,
-            service_charge: newOrder.serviceCharge,
-            discount_amount: newOrder.discountAmount,
-            promo_code: newOrder.promoCode || '',
-            tax_amount: newOrder.taxAmount,
-            total: newOrder.total,
-            status: 'pending',
-            shift_id: openShiftForRest && isUuid(openShiftForRest.id) ? openShiftForRest.id : null,
-          };
-          const orderInsertPromise = supabase
-            .from('orders')
-            .insert({
-              ...baseOrderInsert,
-              branch_id: resolvedBranchId || '',
-              branch_name: resolvedBranchName || '',
-            })
-            .then(async (firstRes) => {
-              if (
-                firstRes.error &&
-                (firstRes.error.code === 'PGRST204' ||
-                  firstRes.error.code === '42703' ||
-                  (firstRes.error.message || '').toLowerCase().includes('column'))
-              ) {
-                return supabase!.from('orders').insert(baseOrderInsert);
-              }
-              return firstRes;
-            });
-          void orderInsertPromise.then(async ({ error }) => {
-            if (error) {
-              const next = enqueueSyncOperation({
-                id: `op_ord_${Date.now()}`,
-                type: 'upsert_order',
-                restaurantId: rest.id,
-                payload: newOrder,
-                createdAt: nowIso,
-              });
-              setPendingSyncCount(next.length);
-              return;
-            }
-            if (orderItems.length > 0) {
-              const itemsPayload = orderItems.map((oi) => ({
-                id: oi.id,
-                order_id: newOrder.id,
-                restaurant_id: rest.id,
-                menu_item_id: isUuid(oi.menuItemId) ? oi.menuItemId : null,
-                station_key: oi.stationKey,
-                station_name: oi.stationNameAr,
-                item_name: oi.nameAr,
-                item_name_en: oi.nameEn,
-                size_name: oi.sizeName || '',
-                addon_names: oi.addonNames,
-                quantity: oi.quantity,
-                unit_price: oi.unitPrice,
-                line_total: oi.lineTotal,
-                notes: oi.notes || '',
-                guest_name: oi.guestName || '',
-                prep_state: 'pending',
-              }));
-              const oiInsert = await supabase!.from('order_items').insert(itemsPayload);
-              if (
-                oiInsert.error &&
-                (oiInsert.error.code === 'PGRST204' ||
-                  oiInsert.error.code === '42703' ||
-                  (oiInsert.error.message || '').toLowerCase().includes('column'))
-              ) {
-                await supabase!.from('order_items').insert(
-                  itemsPayload.map(({ guest_name: _ignored, ...restItem }) => restItem),
-                );
-              }
-            }
-          });
-        }
+        queueAndSync(
+          isStaffOrOwnerActor ? 'upsert_order' : 'guest_submit_order',
+          rest.id,
+          newOrder,
+          newOrder.id,
+        );
         if (cleanCustPhone && cleanCustPhone !== rest.whatsappNumber) {
           void supabase
             .rpc('upsert_guest_customer', {
@@ -6587,7 +7640,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       return newOrder;
     },
-    [activeRestaurant, allShifts, allStations, emitNotification, enqueueThermalPrintJob, lang, queueAndSync, restaurants, sendWhatsAppMessage],
+    [activeRestaurant, allShifts, allStations, emitNotification, enqueueThermalPrintJob, lang, markLocallyEmitted, queueAndSync, restaurants, sendWhatsAppMessage],
   );
 
   const addItemsToOpenOrder = useCallback(
@@ -6649,7 +7702,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
 
       setAllOrders((prev) => prev.map((o) => (o.id === orderId ? updatedOrder : o)));
-      queueAndSync('upsert_order', rest.id, updatedOrder);
+      queueAndSync('upsert_order', rest.id, updatedOrder, orderId);
 
       const addedStations = Array.from(new Set(addedItems.map((i) => i.stationKey)));
       emitNotification({
@@ -6715,8 +7768,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
 
       const remainingAfterUpdate = allOrdersRef.current.map((o) => (o.id === orderId ? updatedOrder : o));
+      allOrdersRef.current = remainingAfterUpdate;
       setAllOrders(remainingAfterUpdate);
-      queueAndSync('upsert_order', rest.id, updatedOrder);
+      queueAndSync('upsert_order', rest.id, updatedOrder, orderId);
 
       // Free table if order was cancelled and no other open dine-in orders remain on it
       if (nextStatus === 'cancelled' && targetOrder.orderType === 'dine_in' && targetOrder.tableNumber) {
@@ -6758,65 +7812,55 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const advanceOrderItemPrepState = useCallback(
     (orderId: string, orderItemId: string, nextState: ItemPrepState, actorName: string) => {
-      let targetRestId = activeRestaurant.id;
-      let readyMeta: { orderNumber: string; tableNumber?: string; itemNameAr: string; itemNameEn: string; hallName?: string } | null = null;
-      setAllOrders((prev) =>
-        prev.map((order) => {
-          if (order.id !== orderId) return order;
-          targetRestId = order.restaurantId;
-          const updatedItems = order.items.map((item) => {
-            if (item.id !== orderItemId) return item;
-            if (nextState === 'ready' && item.prepState !== 'ready') {
-              readyMeta = {
-                orderNumber: order.orderNumber,
-                tableNumber: order.tableNumber,
-                itemNameAr: item.nameAr,
-                itemNameEn: item.nameEn,
-                hallName: order.hallName,
-              };
-            }
-            return { ...item, prepState: nextState, updatedByName: actorName };
-          });
-          const anyPreparing = updatedItems.some((i) => i.prepState === 'preparing');
-          const nextOrderStatus =
-            order.status === 'completed' || order.status === 'cancelled'
-              ? order.status
-              : anyPreparing || updatedItems.some((i) => i.prepState === 'ready')
-                ? 'preparing'
-                : 'pending';
-          if (supabase && isUuid(orderItemId) && authUserIdRef.current) {
-            supabase
-              .from('order_items')
-              .update({ prep_state: nextState, updated_by_name: actorName })
-              .eq('id', orderItemId)
-              .then(() => {});
-            supabase.from('orders').update({ status: nextOrderStatus }).eq('id', orderId).then(() => {});
-          } else {
-            queueAndSync('upsert_order', order.restaurantId, {
-              ...order,
-              items: updatedItems,
-              status: nextOrderStatus,
-            });
-          }
-          return { ...order, items: updatedItems, status: nextOrderStatus };
-        }),
+      const targetOrder = allOrdersRef.current.find((o) => o.id === orderId);
+      if (!targetOrder) return;
+      const targetItem = targetOrder.items.find((i) => i.id === orderItemId);
+      if (!targetItem) return;
+
+      const updatedItems = targetOrder.items.map((item) =>
+        item.id === orderItemId ? { ...item, prepState: nextState, updatedByName: actorName } : item,
       );
-      if (readyMeta) {
-        const meta = readyMeta as { orderNumber: string; tableNumber?: string; itemNameAr: string; itemNameEn: string };
+      const anyPreparing = updatedItems.some((i) => i.prepState === 'preparing');
+      const nextOrderStatus =
+        targetOrder.status === 'completed' || targetOrder.status === 'cancelled'
+          ? targetOrder.status
+          : anyPreparing || updatedItems.some((i) => i.prepState === 'ready')
+            ? 'preparing'
+            : 'pending';
+
+      const updatedOrder: Order = { ...targetOrder, items: updatedItems, status: nextOrderStatus };
+      allOrdersRef.current = allOrdersRef.current.map((o) => (o.id === orderId ? updatedOrder : o));
+      setAllOrders((prev) => prev.map((o) => (o.id === orderId ? updatedOrder : o)));
+
+      if (nextState === 'ready' && targetItem.prepState !== 'ready') {
+        markLocallyEmitted(`ready_${orderItemId}`);
         emitNotification({
-          restaurantId: targetRestId,
+          restaurantId: targetOrder.restaurantId,
           category: 'dish_ready',
           targetRoles: ['captain', 'hall_manager'],
-          targetTableNumbers: meta.tableNumber ? [meta.tableNumber] : undefined,
-          titleAr: `صنف جاهز للتقديم${meta.tableNumber ? ` · طاولة ${meta.tableNumber}` : ''}`,
-          titleEn: `Dish Ready${meta.tableNumber ? ` · Table ${meta.tableNumber}` : ''}`,
-          bodyAr: `${meta.itemNameAr} (#${meta.orderNumber}) جاهز الآن من ${actorName}`,
-          bodyEn: `${meta.itemNameEn} (#${meta.orderNumber}) ready from ${actorName}`,
+          targetTableNumbers: targetOrder.tableNumber ? [targetOrder.tableNumber] : undefined,
+          titleAr: `صنف جاهز للتقديم${targetOrder.tableNumber ? ` · طاولة ${targetOrder.tableNumber}` : ''}`,
+          titleEn: `Dish Ready${targetOrder.tableNumber ? ` · Table ${targetOrder.tableNumber}` : ''}`,
+          bodyAr: `${targetItem.nameAr} (#${targetOrder.orderNumber}) جاهز الآن من ${actorName}`,
+          bodyEn: `${targetItem.nameEn} (#${targetOrder.orderNumber}) ready from ${actorName}`,
           severity: 'warning',
         });
       }
+
+      queueAndSync(
+        'update_order_item_prep',
+        targetOrder.restaurantId,
+        {
+          orderId,
+          itemId: orderItemId,
+          prepState: nextState,
+          actorName,
+          nextOrderStatus,
+        },
+        `${orderId}_${orderItemId}`,
+      );
     },
-    [activeRestaurant.id, emitNotification, queueAndSync],
+    [emitNotification, markLocallyEmitted, queueAndSync],
   );
 
   const settleOrder = useCallback(
@@ -6881,33 +7925,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
 
       const nextOrders = allOrdersRef.current.map((o) => (o.id === orderId ? updatedOrder : o));
+      allOrdersRef.current = nextOrders;
       setAllOrders(nextOrders);
-      queueAndSync('upsert_order', targetOrder.restaurantId, updatedOrder);
+      queueAndSync('upsert_order', targetOrder.restaurantId, updatedOrder, orderId);
 
-      // Update shift cash & drawer diff
+      // Update shift cash & drawer diff synchronously so React 18 batching never skips sync
       if (!wasCompleted && openShiftForRest) {
-        let updatedShift: WorkShiftRecord | null = null;
-        setAllShifts((prev) =>
-          prev.map((sh) => {
-            if (sh.id !== openShiftForRest.id) return sh;
-            const nextCash = Number((sh.cashSales + cashPaid).toFixed(2));
-            const nextVisa = Number((sh.visaSales + visaPaid).toFixed(2));
-            const nextDrawerDiff = Number(((sh.drawerDiffTotal || 0) + changeRoundingDiff).toFixed(2));
-            const nextExpected = Number((sh.openingFloat + nextCash - sh.expensesTotal).toFixed(2));
-            updatedShift = {
-              ...sh,
-              cashSales: nextCash,
-              visaSales: nextVisa,
-              drawerDiffTotal: nextDrawerDiff,
-              expectedCash: nextExpected,
-              netCashToRemit: nextExpected,
-            };
-            return updatedShift;
-          }),
-        );
-        if (updatedShift) {
-          queueAndSync('manage_shift', targetOrder.restaurantId, { shift: updatedShift, expense: null });
-        }
+        const nextCash = Number((openShiftForRest.cashSales + cashPaid).toFixed(2));
+        const nextVisa = Number((openShiftForRest.visaSales + visaPaid).toFixed(2));
+        const nextDrawerDiff = Number(((openShiftForRest.drawerDiffTotal || 0) + changeRoundingDiff).toFixed(2));
+        const nextExpected = Number((openShiftForRest.openingFloat + nextCash - openShiftForRest.expensesTotal).toFixed(2));
+        const updatedShift: WorkShiftRecord = {
+          ...openShiftForRest,
+          cashSales: nextCash,
+          visaSales: nextVisa,
+          drawerDiffTotal: nextDrawerDiff,
+          expectedCash: nextExpected,
+          netCashToRemit: nextExpected,
+        };
+        allShiftsRef.current = allShiftsRef.current.map((sh) => (sh.id === updatedShift.id ? updatedShift : sh));
+        setAllShifts((prev) => prev.map((sh) => (sh.id === updatedShift.id ? updatedShift : sh)));
+        queueAndSync('manage_shift', targetOrder.restaurantId, { shift: updatedShift, expense: null }, updatedShift.id);
       }
 
       // Automatically reset table to Green (Empty) when all open dine-in checks for this table are settled
@@ -6979,35 +8017,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         auditLogs: [...(targetOrder.auditLogs || []), auditEntry],
       };
 
+      allOrdersRef.current = allOrdersRef.current.map((o) => (o.id === orderId ? reopenedOrder : o));
       setAllOrders((prev) => prev.map((o) => (o.id === orderId ? reopenedOrder : o)));
-      queueAndSync('upsert_order', targetOrder.restaurantId, reopenedOrder);
+      queueAndSync('upsert_order', targetOrder.restaurantId, reopenedOrder, orderId);
 
       // Reverse previously recorded shift cash, visa, and rounding diff
       if (targetOrder.shiftId) {
-        let updatedShift: WorkShiftRecord | null = null;
-        setAllShifts((prev) =>
-          prev.map((sh) => {
-            if (sh.id !== targetOrder.shiftId) return sh;
-            const prevCash = Number(targetOrder.cashPaidAmount || 0);
-            const prevVisa = Number(targetOrder.visaPaidAmount || 0);
-            const prevDiff = Number(targetOrder.changeRoundingDiff || 0);
-            const nextCash = Math.max(0, Number((sh.cashSales - prevCash).toFixed(2)));
-            const nextVisa = Math.max(0, Number((sh.visaSales - prevVisa).toFixed(2)));
-            const nextDiff = Math.max(0, Number(((sh.drawerDiffTotal || 0) - prevDiff).toFixed(2)));
-            const nextExpected = Number((sh.openingFloat + nextCash - sh.expensesTotal).toFixed(2));
-            updatedShift = {
-              ...sh,
-              cashSales: nextCash,
-              visaSales: nextVisa,
-              drawerDiffTotal: nextDiff,
-              expectedCash: nextExpected,
-              netCashToRemit: nextExpected,
-            };
-            return updatedShift;
-          }),
-        );
-        if (updatedShift) {
-          queueAndSync('manage_shift', targetOrder.restaurantId, { shift: updatedShift, expense: null });
+        const targetShift = allShiftsRef.current.find((sh) => sh.id === targetOrder.shiftId);
+        if (targetShift) {
+          const prevCash = Number(targetOrder.cashPaidAmount || 0);
+          const prevVisa = Number(targetOrder.visaPaidAmount || 0);
+          const prevDiff = Number(targetOrder.changeRoundingDiff || 0);
+          const nextCash = Math.max(0, Number((targetShift.cashSales - prevCash).toFixed(2)));
+          const nextVisa = Math.max(0, Number((targetShift.visaSales - prevVisa).toFixed(2)));
+          const nextDiff = Math.max(0, Number(((targetShift.drawerDiffTotal || 0) - prevDiff).toFixed(2)));
+          const nextExpected = Number((targetShift.openingFloat + nextCash - targetShift.expensesTotal).toFixed(2));
+          const updatedShift: WorkShiftRecord = {
+            ...targetShift,
+            cashSales: nextCash,
+            visaSales: nextVisa,
+            drawerDiffTotal: nextDiff,
+            expectedCash: nextExpected,
+            netCashToRemit: nextExpected,
+          };
+          allShiftsRef.current = allShiftsRef.current.map((sh) => (sh.id === updatedShift.id ? updatedShift : sh));
+          setAllShifts((prev) => prev.map((sh) => (sh.id === updatedShift.id ? updatedShift : sh)));
+          queueAndSync('manage_shift', targetOrder.restaurantId, { shift: updatedShift, expense: null }, updatedShift.id);
         }
       }
 
@@ -7049,6 +8084,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const createServiceCall = useCallback(
     (call: Omit<ServiceCall, 'id' | 'status' | 'createdAt'>) => {
       const id = isUuid(call.restaurantId) ? generateUuid() : `sc_${Date.now()}`;
+      markLocallyEmitted(`sc_${id}`);
+      const isStaffOrOwnerActor = Boolean(activeStaffUserIdRef.current || authUserIdRef.current);
+
       setAllServiceCalls((prev) => [
         {
           ...call,
@@ -7067,7 +8105,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             t.tableNumber.trim().toLowerCase() === call.tableNumber.trim().toLowerCase(),
         );
         if (tbl) {
-          updateTableStatus(tbl.id, 'bill_requested');
+          const nowIso = new Date().toISOString();
+          setAllTables((prev) =>
+            prev.map((t) =>
+              t.id === tbl.id ? { ...t, status: 'bill_requested', occupiedSince: t.occupiedSince || nowIso } : t,
+            ),
+          );
+          if (isStaffOrOwnerActor) {
+            updateTableStatus(tbl.id, 'bill_requested');
+          }
         }
         emitNotification({
           restaurantId: call.restaurantId,
@@ -7095,34 +8141,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (supabase && isUuid(call.restaurantId)) {
-        supabase
-          .from('service_calls')
-          .insert({
+        queueAndSync(
+          'guest_service_call',
+          call.restaurantId,
+          {
             id,
-            restaurant_id: call.restaurantId,
-            hall_name: call.hallName,
-            table_number: call.tableNumber,
-            guest_name: call.guestName,
-            call_type: call.callType,
-            status: 'pending',
-          })
-          .then(() => {});
+            hallName: call.hallName,
+            tableNumber: call.tableNumber,
+            guestName: call.guestName,
+            callType: call.callType,
+          },
+          id,
+        );
       }
     },
-    [emitNotification, updateTableStatus],
+    [emitNotification, markLocallyEmitted, queueAndSync, updateTableStatus],
   );
 
   const resolveServiceCall = useCallback(
     (callId: string) => {
-      let restIdForCall = activeRestaurant.id;
+      const targetCall = allServiceCallsRef.current.find((c) => c.id === callId);
+      const restIdForCall = targetCall?.restaurantId || activeRestaurant.id;
       setAllServiceCalls((prev) =>
-        prev.map((c) => {
-          if (c.id !== callId) return c;
-          restIdForCall = c.restaurantId;
-          return { ...c, status: 'resolved' };
-        }),
+        prev.map((c) => (c.id === callId ? { ...c, status: 'resolved' } : c)),
       );
-      queueAndSync('resolve_service_call', restIdForCall, { callId, status: 'resolved' });
+      queueAndSync('resolve_service_call', restIdForCall, { callId, status: 'resolved' }, callId);
     },
     [activeRestaurant.id, queueAndSync],
   );
@@ -7133,52 +8176,157 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
   }, []);
 
-  // Live multi-device Supabase Realtime subscription per active restaurant
+  // Live multi-device Supabase Realtime subscription (Broadcast + Postgres Changes + 4s Fallback Sync)
   useEffect(() => {
     const restId = activeRestaurant.id;
     if (!supabase || !isUuid(restId)) return;
+
+    let debounceTimer: number | null = null;
+    const triggerWorkspaceRefresh = () => {
+      if (debounceTimer) window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        if (activeStaffUserIdRef.current) {
+          void hydrateStaffWorkspaceRpc(restId, activeStaffUserIdRef.current);
+        } else if (authUserIdRef.current) {
+          void refreshOwnerOperationalWorkspace(restId);
+        }
+      }, 120);
+    };
+
     const channel = supabase
-      .channel(`soufra_live_${restId}`)
+      .channel(`soufra_live_${restId}`, {
+        config: {
+          broadcast: { self: false },
+        },
+      })
+      .on('broadcast', { event: 'workspace_pulse' }, ({ payload }) => {
+        if (payload && payload.senderId === instanceIdRef.current) return;
+        triggerWorkspaceRefresh();
+      })
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'orders', filter: `restaurant_id=eq.${restId}` },
-        () => {
-          if (activeStaffUserIdRef.current) {
-            void hydrateStaffWorkspaceRpc(restId, activeStaffUserIdRef.current);
-          } else if (authUserIdRef.current) {
-            void loadRestaurantsFromSupabase(authUserIdRef.current, true, authEmailRef.current);
-          }
-        },
+        triggerWorkspaceRefresh,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'order_items', filter: `restaurant_id=eq.${restId}` },
+        triggerWorkspaceRefresh,
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'restaurant_tables', filter: `restaurant_id=eq.${restId}` },
-        () => {
-          if (activeStaffUserIdRef.current) {
-            void hydrateStaffWorkspaceRpc(restId, activeStaffUserIdRef.current);
-          }
-        },
+        triggerWorkspaceRefresh,
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'service_calls', filter: `restaurant_id=eq.${restId}` },
-        () => {
-          if (activeStaffUserIdRef.current) {
-            void hydrateStaffWorkspaceRpc(restId, activeStaffUserIdRef.current);
-          }
-        },
+        triggerWorkspaceRefresh,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'shifts', filter: `restaurant_id=eq.${restId}` },
+        triggerWorkspaceRefresh,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'drawer_expenses', filter: `restaurant_id=eq.${restId}` },
+        triggerWorkspaceRefresh,
       )
       .subscribe();
 
+    liveChannelRef.current = channel;
+    liveChannelRestIdRef.current = restId;
+
+    // 4-second visibility-aware background sync safety net for instant cross-screen reliability
+    const fastSyncTimer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      if (activeStaffUserIdRef.current) {
+        void hydrateStaffWorkspaceRpc(restId, activeStaffUserIdRef.current);
+      } else if (authUserIdRef.current) {
+        void refreshOwnerOperationalWorkspace(restId);
+      }
+    }, 4000);
+
     return () => {
+      if (debounceTimer) window.clearTimeout(debounceTimer);
+      window.clearInterval(fastSyncTimer);
+      if (liveChannelRef.current === channel) {
+        liveChannelRef.current = null;
+        liveChannelRestIdRef.current = '';
+      }
       void supabase?.removeChannel(channel);
     };
-  }, [activeRestaurant.id, hydrateStaffWorkspaceRpc, loadRestaurantsFromSupabase]);
+  }, [activeRestaurant.id, hydrateStaffWorkspaceRpc, refreshOwnerOperationalWorkspace]);
 
   const notifications = useMemo(
     () => allNotifications.filter((n) => n.restaurantId === activeRestaurant.id),
     [allNotifications, activeRestaurant.id],
   );
+
+  const allThemes = useMemo<ThemeMeta[]>(() => {
+    const overrides = platformConfig.themeOverrides || {};
+    const builtinMetas: ThemeMeta[] = MENU_THEMES.map((t) => {
+      const ov = overrides[t.id];
+      if (!ov) return t;
+      return {
+        ...t,
+        nameAr: ov.nameAr?.trim() ? ov.nameAr : t.nameAr,
+        nameEn: ov.nameEn?.trim() ? ov.nameEn : t.nameEn,
+        descriptionAr: ov.descriptionAr !== undefined ? ov.descriptionAr : t.descriptionAr,
+        descriptionEn: ov.descriptionEn !== undefined ? ov.descriptionEn : t.descriptionEn,
+        recommendedColor: ov.recommendedColor || t.recommendedColor,
+        isDark: ov.isDark !== undefined ? ov.isDark : t.isDark,
+      };
+    });
+
+    const customMetas: ThemeMeta[] = customThemes
+      .filter((ct) => ct.isActive !== false)
+      .map((ct) => ({
+        id: ct.id,
+        number: ct.number,
+        nameAr: ct.nameAr,
+        nameEn: ct.nameEn,
+        descriptionAr: ct.descriptionAr,
+        descriptionEn: ct.descriptionEn,
+        recommendedColor: ct.layoutConfig.accentHex,
+        bgPreview: ct.layoutConfig.bgHex,
+        cardPreview: ct.layoutConfig.cardHex,
+        textPreview: ct.layoutConfig.textHex,
+        isDark: ct.layoutConfig.isDark,
+        isCustom: true,
+        customTheme: ct,
+      }));
+
+    const byId = new Map<string, ThemeMeta>([
+      ...builtinMetas.map((m) => [m.id, m] as const),
+      ...customMetas.map((m) => [m.id, m] as const),
+    ]);
+
+    const ordered: ThemeMeta[] = [];
+    const seen = new Set<string>();
+    for (const id of platformConfig.themeOrder) {
+      const m = byId.get(id);
+      if (m && !seen.has(id)) {
+        ordered.push(m);
+        seen.add(id);
+      }
+    }
+    for (const m of customMetas) {
+      if (!seen.has(m.id)) {
+        ordered.push(m);
+        seen.add(m.id);
+      }
+    }
+    for (const m of builtinMetas) {
+      if (!seen.has(m.id)) {
+        ordered.push(m);
+        seen.add(m.id);
+      }
+    }
+    return ordered;
+  }, [customThemes, platformConfig.themeOrder, platformConfig.themeOverrides]);
 
   const value: AppContextValue = {
     lang,
@@ -7218,6 +8366,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     signOutSupabase,
     platformConfig,
     updatePlatformConfig,
+    customThemes,
+    allThemes,
+    injectCustomTheme,
+    updateCustomTheme,
+    deleteCustomTheme,
+    updateThemeOverride,
     demoZeroed,
     toggleZeroDemoData,
     restaurants: scopedRestaurants,

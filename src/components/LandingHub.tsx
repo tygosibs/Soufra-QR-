@@ -14,14 +14,13 @@ import {
   LayoutDashboard,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
-import { MENU_THEMES } from '../data/themes';
-import { BuiltinThemeId } from '../types/soufra';
+import { ThemeId } from '../types/soufra';
 import { ThemeMiniMockup } from './menu/ThemeMiniMockup';
 import { MainRoute } from './TopNav';
 
 interface LandingHubProps {
   onNavigate: (route: MainRoute) => void;
-  onPreviewTheme: (themeId: BuiltinThemeId) => void;
+  onPreviewTheme: (themeId: ThemeId) => void;
   onOpenAuth: (mode?: 'signin' | 'register_restaurant' | 'staff_portal') => void;
 }
 
@@ -34,6 +33,7 @@ export function LandingHub({ onNavigate, onPreviewTheme, onOpenAuth }: LandingHu
     toggleDarkMode,
     activeRestaurant,
     platformConfig,
+    allThemes,
     isAuthenticated,
     authEmail,
     activeStaffUser,
@@ -42,11 +42,11 @@ export function LandingHub({ onNavigate, onPreviewTheme, onOpenAuth }: LandingHu
   const isEn = lang === 'en';
   const ArrowIcon = isRtl ? ArrowLeft : ArrowRight;
 
-  const orderedThemes = platformConfig.themeOrder
-    .map((id) => MENU_THEMES.find((t) => t.id === id))
-    .filter((t): t is NonNullable<typeof t> => Boolean(t && !platformConfig.disabledThemes.includes(t.id)));
+  const visibleThemes = allThemes.filter(
+    (t) => !platformConfig.disabledThemes.includes(t.id),
+  );
 
-  const displayThemes = orderedThemes.length > 0 ? orderedThemes : MENU_THEMES;
+  const displayThemes = visibleThemes.length > 0 ? visibleThemes : allThemes;
   const [featuredIndex, setFeaturedIndex] = useState(0);
   const featuredTheme = displayThemes[featuredIndex % displayThemes.length] || displayThemes[0];
 
@@ -329,7 +329,11 @@ export function LandingHub({ onNavigate, onPreviewTheme, onOpenAuth }: LandingHu
 
                     <div className="lg:col-span-7 p-6 bg-slate-100 dark:bg-slate-950/60 flex items-center justify-center">
                       <div className="w-full max-w-md">
-                        <ThemeMiniMockup themeId={featuredTheme.id} isEn={isEn} />
+                        <ThemeMiniMockup
+                          themeId={featuredTheme.id}
+                          isEn={isEn}
+                          customTheme={featuredTheme.customTheme}
+                        />
                       </div>
                     </div>
                   </motion.div>
@@ -350,7 +354,11 @@ export function LandingHub({ onNavigate, onPreviewTheme, onOpenAuth }: LandingHu
                             : 'border-slate-200 dark:border-slate-800 hover:border-slate-400'
                         }`}
                       >
-                        <ThemeMiniMockup themeId={theme.id} isEn={isEn} />
+                        <ThemeMiniMockup
+                          themeId={theme.id}
+                          isEn={isEn}
+                          customTheme={theme.customTheme}
+                        />
                         <div className="flex items-center justify-between gap-2 pt-1">
                           <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
                             #{theme.number} · {isEn ? theme.nameEn : theme.nameAr}

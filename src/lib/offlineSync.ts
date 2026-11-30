@@ -1,11 +1,21 @@
-// Durable Local Persistence Snapshot + Offline Sync Outbox + Cross-Tab Broadcast Channel
+// Durable Local Persistence Snapshot + Deduplicated Offline Sync Outbox + Cross-Tab Broadcast Channel
 
 export interface OfflineSyncOperation {
   id: string;
-  type: 'upsert_order' | 'update_table_status' | 'manage_shift' | 'resolve_service_call';
+  type:
+    | 'upsert_order'
+    | 'guest_submit_order'
+    | 'update_table_status'
+    | 'manage_shift'
+    | 'resolve_service_call'
+    | 'guest_service_call'
+    | 'update_order_item_prep';
   restaurantId: string;
   staffId?: string;
+  entityKey?: string;
   payload: unknown;
+  attempts?: number;
+  lastError?: string;
   createdAt: string;
 }
 
@@ -92,10 +102,24 @@ export function enqueueSyncOperation(
   const current = getSyncOutbox();
   const nextOp: OfflineSyncOperation = {
     ...op,
+    attempts: op.attempts ?? 0,
     id: op.id || `op_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     createdAt: op.createdAt || new Date().toISOString(),
   };
-  const next = [...current, nextOp];
+
+  // Coalesce duplicate pending ops targeting the exact same entity so queue never bloats
+  const filtered = nextOp.entityKey
+    ? current.filter(
+        (existing) =>
+          !(
+            existing.type === nextOp.type &&
+            existing.restaurantId === nextOp.restaurantId &&
+            existing.entityKey === nextOp.entityKey
+          ),
+      )
+    : current;
+
+  const next = [...filtered, nextOp];
   setSyncOutbox(next);
   return next;
 }

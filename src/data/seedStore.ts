@@ -1345,4 +1345,5 @@ export const INITIAL_PLATFORM_CONFIG: PlatformLayoutConfig = {
     'theme-6',
   ],
   disabledThemes: [],
+  themeOverrides: {},
 };

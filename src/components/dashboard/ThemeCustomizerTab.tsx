@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Check, ExternalLink, Moon, Sparkles, Sun } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
-import { COLOR_PRESETS, MENU_THEMES } from '../../data/themes';
-import { BuiltinThemeId, MenuColorMode } from '../../types/soufra';
+import { COLOR_PRESETS } from '../../data/themes';
+import { MenuColorMode, ThemeId } from '../../types/soufra';
 import { ThemeMiniMockup } from '../menu/ThemeMiniMockup';
 
 interface ThemeCustomizerTabProps {
@@ -10,19 +10,19 @@ interface ThemeCustomizerTabProps {
 }
 
 export function ThemeCustomizerTab({ onPreviewLive }: ThemeCustomizerTabProps) {
-  const { lang, activeRestaurant, platformConfig, updateThemeSettings } = useApp();
+  const { lang, activeRestaurant, platformConfig, allThemes, updateThemeSettings } = useApp();
   const isEn = lang === 'en';
   const [savedNotice, setSavedNotice] = useState(false);
 
-  const visibleThemes = platformConfig.themeOrder
-    .map((id) => MENU_THEMES.find((t) => t.id === id))
-    .filter((t): t is NonNullable<typeof t> => Boolean(t && !platformConfig.disabledThemes.includes(t.id)));
+  const visibleThemes = allThemes.filter(
+    (t) => !platformConfig.disabledThemes.includes(t.id),
+  );
 
-  const displayThemes = visibleThemes.length > 0 ? visibleThemes : MENU_THEMES;
-  const activeMeta = MENU_THEMES.find((t) => t.id === activeRestaurant.activeTheme) || MENU_THEMES[0];
+  const displayThemes = visibleThemes.length > 0 ? visibleThemes : allThemes;
+  const activeMeta = allThemes.find((t) => t.id === activeRestaurant.activeTheme) || allThemes[0];
 
   const applySettings = (
-    theme: BuiltinThemeId,
+    theme: ThemeId,
     primaryColor: string,
     colorMode: MenuColorMode,
     menuColumns: 1 | 2 | 3,
@@ -190,7 +190,11 @@ export function ThemeCustomizerTab({ onPreviewLive }: ThemeCustomizerTabProps) {
                   : 'border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600'
               }`}
             >
-              <ThemeMiniMockup themeId={theme.id} isEn={isEn} />
+              <ThemeMiniMockup
+                themeId={theme.id}
+                isEn={isEn}
+                customTheme={theme.customTheme}
+              />
 
               <div className="flex items-center justify-between gap-2 pt-1">
                 <span className="text-sm font-semibold text-slate-900 dark:text-white">

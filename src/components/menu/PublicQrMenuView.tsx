@@ -30,9 +30,8 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { useApp } from '../../contexts/AppContext';
 import { INITIAL_CATEGORIES, INITIAL_MENU_ITEMS } from '../../data/seedStore';
-import { MENU_THEMES } from '../../data/themes';
 import { buildWhatsAppReceiptText, buildWhatsAppShareUrl } from '../../lib/thermalPrinter';
-import { BuiltinThemeId, CustomerProfile, MenuItem, OrderType } from '../../types/soufra';
+import { CustomerProfile, MenuItem, OrderType, ThemeId } from '../../types/soufra';
 import { CartEntry, MenuThemeLayouts } from './MenuThemeLayouts';
 
 interface PublicQrMenuViewProps {
@@ -61,6 +60,7 @@ export function PublicQrMenuView({
     lang,
     isRtl,
     platformConfig,
+    allThemes,
     activeRestaurant,
     categories: tenantCategories,
     menuItems: tenantMenuItems,
@@ -172,17 +172,12 @@ export function PublicQrMenuView({
   }, [guestStorageKey, customers]);
 
   const activeThemeMeta =
-    MENU_THEMES.find((t) => t.id === activeRestaurant.activeTheme) || MENU_THEMES[0];
+    allThemes.find((t) => t.id === activeRestaurant.activeTheme) || allThemes[0];
 
   const availableThemes = useMemo(() => {
-    const ordered = platformConfig.themeOrder
-      .map((id) => MENU_THEMES.find((t) => t.id === id))
-      .filter(
-        (t): t is NonNullable<typeof t> =>
-          Boolean(t && !platformConfig.disabledThemes.includes(t.id)),
-      );
-    return ordered.length > 0 ? ordered : MENU_THEMES;
-  }, [platformConfig.themeOrder, platformConfig.disabledThemes]);
+    const visible = allThemes.filter((t) => !platformConfig.disabledThemes.includes(t.id));
+    return visible.length > 0 ? visible : allThemes;
+  }, [allThemes, platformConfig.disabledThemes]);
 
   const isDarkView =
     activeRestaurant.colorMode === 'dark'
@@ -998,8 +993,8 @@ export function PublicQrMenuView({
                 <select
                   value={activeRestaurant.activeTheme}
                   onChange={(e) => {
-                    const nextId = e.target.value as BuiltinThemeId;
-                    const found = MENU_THEMES.find((t) => t.id === nextId);
+                    const nextId = e.target.value as ThemeId;
+                    const found = allThemes.find((t) => t.id === nextId);
                     updateThemeSettings(
                       nextId,
                       found?.recommendedColor || activeRestaurant.primaryColor,
@@ -1293,6 +1288,7 @@ export function PublicQrMenuView({
         ) : (
           <MenuThemeLayouts
             themeId={activeRestaurant.activeTheme}
+            customTheme={activeThemeMeta.customTheme}
             restaurant={activeRestaurant}
             categories={categories}
             items={visibleItems}

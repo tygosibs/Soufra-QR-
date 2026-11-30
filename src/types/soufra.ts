@@ -12,6 +12,59 @@ export type BuiltinThemeId =
   | 'theme-9'
   | 'theme-11';
 
+export type ThemeId = BuiltinThemeId | string;
+
+export type CustomThemeArchetype =
+  | 'bento_spotlight'
+  | 'luxury_atelier'
+  | 'editorial_magazine'
+  | 'neon_bistro'
+  | 'cafe_minimal'
+  | 'kiosk_split';
+
+export interface CustomThemeLayoutConfig {
+  archetype: CustomThemeArchetype;
+  badgeAr: string;
+  badgeEn: string;
+  bgHex: string;
+  cardHex: string;
+  accentHex: string;
+  textHex: string;
+  mutedTextHex?: string;
+  borderHex?: string;
+  isDark: boolean;
+  cardRadius: 'sharp' | 'rounded' | 'pill';
+  categoryStyle: 'tabs' | 'pills' | 'side_rail' | 'minimal_underline';
+  heroStyle: 'spotlight_banner' | 'crest_header' | 'compact_strip' | 'split_feature';
+  showCalories?: boolean;
+  showDescription?: boolean;
+  showSearch?: boolean;
+}
+
+export interface CustomThemeRecord {
+  id: string; // e.g. 'custom_<uuid>'
+  dbId?: string;
+  number: number; // e.g. 12, 13, ...
+  nameAr: string;
+  nameEn: string;
+  descriptionAr: string;
+  descriptionEn: string;
+  layoutConfig: CustomThemeLayoutConfig;
+  cssCode?: string;
+  htmlCode?: string;
+  isActive: boolean;
+  createdAt?: string;
+}
+
+export interface ThemeMetaOverride {
+  nameAr?: string;
+  nameEn?: string;
+  descriptionAr?: string;
+  descriptionEn?: string;
+  recommendedColor?: string;
+  isDark?: boolean;
+}
+
 export type MenuColorMode = 'auto' | 'light' | 'dark';
 export type OrderType = 'dine_in' | 'delivery' | 'pickup';
 export type OrderStatus = 'pending' | 'preparing' | 'completed' | 'cancelled';
@@ -59,7 +112,7 @@ export type StaffPermissionKey =
 export type EffectivePermissions = Record<StaffPermissionKey, boolean>;
 
 export interface ThemeMeta {
-  id: BuiltinThemeId;
+  id: ThemeId;
   number: number;
   nameAr: string;
   nameEn: string;
@@ -71,6 +124,8 @@ export interface ThemeMeta {
   textPreview: string;
   isDark: boolean;
   isFlagship?: boolean;
+  isCustom?: boolean;
+  customTheme?: CustomThemeRecord;
 }
 
 export interface PrepStation {
@@ -469,7 +524,7 @@ export interface Restaurant {
   taglineEn: string;
   whatsappNumber: string;
   logoUrl: string;
-  activeTheme: BuiltinThemeId;
+  activeTheme: ThemeId;
   primaryColor: string;
   colorMode: MenuColorMode;
   menuColumns: 1 | 2 | 3;
@@ -538,8 +593,9 @@ export interface PlatformLayoutConfig {
   navItems: NavButtonConfig[];
   dashboardTabs: DashboardTabConfig[];
   landingSections: LandingSectionConfig[];
-  themeOrder: BuiltinThemeId[];
-  disabledThemes: BuiltinThemeId[];
+  themeOrder: ThemeId[];
+  disabledThemes: ThemeId[];
+  themeOverrides?: Record<string, ThemeMetaOverride>;
 }
 
 export type OperationalNotificationCategory =
