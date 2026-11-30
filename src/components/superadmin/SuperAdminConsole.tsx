@@ -1,17 +1,24 @@
 import { useMemo, useState } from 'react';
 import {
   ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   ArrowUpRight,
+  BookOpen,
+  Bot,
   Building2,
   Cake,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Code2,
   Edit3,
   ExternalLink,
   Eye,
   EyeOff,
   GripVertical,
+  Home,
   Image as ImageIcon,
   LayoutTemplate,
   Lock,
@@ -50,6 +57,8 @@ import {
 } from '../../types/soufra';
 import { CartEntry, MenuThemeLayouts } from '../menu/MenuThemeLayouts';
 import { ThemeMiniMockup } from '../menu/ThemeMiniMockup';
+import { SmartUserGuideTab } from '../dashboard/SmartUserGuideTab';
+import { SanforKnowledgeFeedTab } from './SanforKnowledgeFeedTab';
 
 function hexLuminance(hex: string): number {
   const clean = hex.replace('#', '');
@@ -350,10 +359,12 @@ interface SuperAdminConsoleProps {
 
 type SuperAdminTab =
   | 'restaurants'
+  | 'sanfor_brain'
   | 'theme_studio'
   | 'cms_branding'
   | 'cms_navigation'
-  | 'governance';
+  | 'governance'
+  | 'smart_guide';
 
 function moveArrayItem<T>(arr: T[], from: number, to: number): T[] {
   if (from < 0 || to < 0 || from >= arr.length || to >= arr.length || from === to) return arr;
@@ -391,8 +402,18 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
     signOutSupabase,
   } = useApp();
   const isEn = lang === 'en';
+  const BackIcon = isRtl ? ArrowRight : ArrowLeft;
+  const CrumbChevron = isRtl ? ChevronLeft : ChevronRight;
 
-  const [activeTab, setActiveTab] = useState<SuperAdminTab>('restaurants');
+  const [activeTab, setActiveTab] = useState<SuperAdminTab>(() => {
+    try {
+      const saved = sessionStorage.getItem('soufra_sa_tab_v1') as SuperAdminTab | null;
+      return saved || 'restaurants';
+    } catch {
+      return 'restaurants';
+    }
+  });
+  const [tabHistory, setTabHistory] = useState<SuperAdminTab[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
   );
@@ -655,29 +676,56 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
       en: 'Audit & Platform Promos',
       Icon: Lock,
     },
+    {
+      id: 'sanfor_brain',
+      ar: 'تغذية وتدريب سنفور',
+      en: 'Sanfor Knowledge Feed',
+      Icon: Bot,
+      badge: (platformConfig.sanforKnowledge || []).filter((k) => k.isActive).length,
+    },
   ];
 
-  const handleSelectTab = (tab: SuperAdminTab) => {
-    setActiveTab(tab);
+  const handleSelectTab = (tab: SuperAdminTab, pushHistory = true) => {
+    if (tab !== activeTab) {
+      if (pushHistory) {
+        setTabHistory((prev) => [...prev.slice(-14), activeTab]);
+      }
+      setActiveTab(tab);
+      try {
+        sessionStorage.setItem('soufra_sa_tab_v1', tab);
+      } catch {
+        // ignore
+      }
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
       setSidebarOpen(false);
     }
   };
 
+  const handleGoBack = () => {
+    if (tabHistory.length === 0) return;
+    const prev = tabHistory[tabHistory.length - 1];
+    setTabHistory((h) => h.slice(0, -1));
+    handleSelectTab(prev, false);
+  };
+
   const renderSidebar = (isMobileDrawer: boolean) => (
-    <div className="flex flex-col h-full justify-between gap-4">
+    <div className="flex flex-col h-full justify-between gap-4 rounded-2xl bg-[#14285A] text-[#FBF7EF] p-3.5 shadow-xl border border-[#1E3A7A]">
       <div className="space-y-3">
-        <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2.5">
+        <div className="p-3.5 rounded-xl border border-white/15 bg-white/10 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-slate-900 dark:bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-500 shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-[#0E1B3D] border border-[#E8833A]/50 flex items-center justify-center text-[#E8833A] shrink-0">
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div className="min-w-0">
-                <div className="text-xs font-black text-slate-900 dark:text-white truncate">
+                <div className="text-xs font-extrabold text-[#FBF7EF] whitespace-normal break-words">
                   {isEn ? 'Super Admin Console' : 'إدارة السوبر أدمن'}
                 </div>
-                <div className="text-[10px] font-mono text-amber-600 dark:text-amber-400 truncate" dir="ltr">
+                <div className="text-[10px] font-mono text-[#FDBA74] truncate" dir="ltr">
                   {SUPER_ADMIN_EMAIL}
                 </div>
               </div>
@@ -686,13 +734,13 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
               <button
                 type="button"
                 onClick={() => setSidebarOpen(false)}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700"
+                className="p-1.5 rounded-lg border border-white/20 text-[#FBF7EF]"
               >
                 <X className="w-4 h-4" />
               </button>
             )}
           </div>
-          <div className="text-[11px] font-mono text-slate-500 pt-1 border-t border-slate-100 dark:border-slate-800 truncate">
+          <div className="text-[11px] font-mono text-[#F3EBDD]/80 pt-1 border-t border-white/15 truncate">
             {supabaseReady
               ? isEn
                 ? 'Live Cloud Connected'
@@ -703,7 +751,10 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
           </div>
         </div>
 
-        <nav className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-1">
+        <nav className="space-y-1">
+          <div className="px-3 pt-1 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-[#FDBA74]/90">
+            {isEn ? 'Platform Administration' : 'التحكم بالمنصة'}
+          </div>
           {navItems.map(({ id, ar, en, Icon, badge }) => {
             const active = activeTab === id;
             return (
@@ -711,18 +762,18 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                 key={id}
                 type="button"
                 onClick={() => handleSelectTab(id)}
-                className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-medium rounded-lg transition-colors text-start ${
+                className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-xs rounded-xl transition-colors text-start ${
                   active
-                    ? 'bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 font-bold'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    ? 'bg-[#E8833A] text-slate-950 font-extrabold shadow-sm'
+                    : 'text-[#FBF7EF]/90 hover:bg-white/10 font-semibold'
                 }`}
               >
                 <span className="flex items-center gap-2.5 min-w-0">
                   <Icon className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{isEn ? en : ar}</span>
+                  <span className="whitespace-normal break-words leading-snug">{isEn ? en : ar}</span>
                 </span>
                 {typeof badge === 'number' && (
-                  <span className="font-mono text-[11px] font-bold tabular-nums opacity-80">
+                  <span className="font-mono text-[11px] font-bold tabular-nums opacity-90 shrink-0">
                     {badge}
                   </span>
                 )}
@@ -732,12 +783,27 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
         </nav>
       </div>
 
-      <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2">
+      <div className="space-y-2.5 pt-2 border-t border-white/15">
+        <button
+          type="button"
+          onClick={() => handleSelectTab('smart_guide')}
+          className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-extrabold transition-colors text-start border ${
+            activeTab === 'smart_guide'
+              ? 'bg-[#E8833A] text-slate-950 border-[#E8833A]'
+              : 'bg-white/10 text-[#FDBA74] border-white/15 hover:bg-white/15'
+          }`}
+        >
+          <BookOpen className="w-4 h-4 shrink-0" />
+          <span className="whitespace-normal break-words">
+            {isEn ? 'Smart User Guide' : 'دليل الاستخدام الذكي'}
+          </span>
+        </button>
+
         {isSuperAdmin ? (
           <button
             type="button"
             onClick={() => void signOutSupabase()}
-            className="w-full py-2.5 px-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 text-xs font-bold flex items-center justify-center gap-2 whitespace-nowrap"
+            className="w-full py-2.5 px-3 rounded-xl border border-rose-400/40 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30 text-xs font-bold flex items-center justify-center gap-2 whitespace-nowrap"
           >
             <LogOut className="w-4 h-4 shrink-0" />
             <span>{isEn ? 'Sign Out' : 'تسجيل الخروج'}</span>
@@ -746,7 +812,7 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
           <button
             type="button"
             onClick={onOpenAuth}
-            className="w-full py-2.5 px-3 rounded-lg bg-amber-500 text-slate-950 hover:opacity-90 text-xs font-bold flex items-center justify-center gap-2 whitespace-nowrap"
+            className="w-full py-2.5 px-3 rounded-xl bg-[#E8833A] text-slate-950 hover:opacity-90 text-xs font-bold flex items-center justify-center gap-2 whitespace-nowrap"
           >
             <LogIn className="w-4 h-4 shrink-0" />
             <span>{isEn ? 'Sign In' : 'تسجيل الدخول'}</span>
@@ -762,30 +828,77 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
       {sidebarOpen && (
         <div className="lg:hidden fixed inset-0 z-50 flex">
           <div
-            className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm"
+            className="fixed inset-0 bg-[#0E1B3D]/60 backdrop-blur-sm"
             onClick={() => setSidebarOpen(false)}
           />
-          <aside className="relative z-10 w-[290px] max-w-[85vw] h-full overflow-y-auto bg-slate-50 dark:bg-slate-950 p-4 border-e border-slate-200 dark:border-slate-800 shadow-2xl">
+          <aside className="relative z-10 w-72 max-w-[85vw] h-full overflow-y-auto bg-[#14285A] p-3 shadow-2xl">
             {renderSidebar(true)}
           </aside>
         </div>
       )}
 
-      {/* Desktop Collapsible Sidebar */}
+      {/* Desktop Collapsible Sidebar (w-72) */}
       {sidebarOpen && (
-        <aside className="hidden lg:block w-[276px] shrink-0">
-          <div className="sticky top-20">{renderSidebar(false)}</div>
+        <aside className="hidden lg:block w-72 shrink-0">
+          <div className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto rounded-2xl">
+            {renderSidebar(false)}
+          </div>
         </aside>
       )}
 
       {/* Main Content Area */}
       <main className="flex-1 min-w-0 space-y-5">
-        <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3">
+        {/* Back / Home / Breadcrumb Bar */}
+        <div className="px-4 py-2.5 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF] dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs min-w-0">
+            <button
+              type="button"
+              onClick={handleGoBack}
+              disabled={tabHistory.length === 0}
+              className="px-3 py-1.5 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-800 text-[#0E1B3D] dark:text-slate-200 font-bold inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#F3EBDD]"
+            >
+              <BackIcon className="w-3.5 h-3.5 text-[#E8833A]" />
+              <span>{isEn ? 'Back' : 'رجوع'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectTab('restaurants')}
+              className="px-3 py-1.5 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-800 text-[#0E1B3D] dark:text-slate-200 font-bold inline-flex items-center gap-1 hover:bg-[#F3EBDD]"
+            >
+              <Home className="w-3.5 h-3.5 text-[#14285A] dark:text-[#E8833A]" />
+              <span>{isEn ? 'Home' : 'الرئيسية'}</span>
+            </button>
+            <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 truncate ps-1">
+              <span className="hidden sm:inline font-semibold">{isEn ? 'Super Admin' : 'السوبر أدمن'}</span>
+              <CrumbChevron className="w-3.5 h-3.5 hidden sm:inline shrink-0" />
+              <span className="font-extrabold text-[#0E1B3D] dark:text-white truncate">
+                {activeTab === 'smart_guide'
+                  ? isEn
+                    ? 'Smart User Guide'
+                    : 'دليل الاستخدام الذكي'
+                  : isEn
+                    ? navItems.find((i) => i.id === activeTab)?.en
+                    : navItems.find((i) => i.id === activeTab)?.ar}
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => handleSelectTab('smart_guide')}
+            className="px-3 py-1.5 rounded-xl bg-[#14285A]/10 dark:bg-[#E8833A]/15 text-[#14285A] dark:text-[#FDBA74] text-xs font-extrabold inline-flex items-center gap-1.5 hover:opacity-85 shrink-0"
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>{isEn ? 'Guide' : 'دليل الاستخدام'}</span>
+          </button>
+        </div>
+
+        <div className="p-4 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF] dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setSidebarOpen((v) => !v)}
-              className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+              className="p-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 text-[#0E1B3D] dark:text-slate-200 hover:bg-[#F3EBDD] dark:hover:bg-slate-800 shrink-0"
               title={isEn ? 'Toggle Sidebar' : 'إظهار / إخفاء القائمة'}
             >
               <span className="lg:hidden">
@@ -800,12 +913,16 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
               </span>
             </button>
             <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white truncate">
-                {isEn
-                  ? navItems.find((i) => i.id === activeTab)?.en
-                  : navItems.find((i) => i.id === activeTab)?.ar}
+              <h1 className="text-base sm:text-lg font-extrabold text-[#0E1B3D] dark:text-white truncate">
+                {activeTab === 'smart_guide'
+                  ? isEn
+                    ? 'Smart User Guide'
+                    : 'دليل الاستخدام الذكي'
+                  : isEn
+                    ? navItems.find((i) => i.id === activeTab)?.en
+                    : navItems.find((i) => i.id === activeTab)?.ar}
               </h1>
-              <p className="text-[11px] text-slate-500 truncate">
+              <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
                 {isEn
                   ? 'Full multi-tenant platform administration'
                   : 'التحكم الكامل بالمنظومة والمشتركين والثيمات'}
@@ -1479,7 +1596,7 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <img
-                    src={platformConfig.platformLogoUrl || '/assets/aistudio/soufra_QR_logo_3920b39d.png'}
+                    src={platformConfig.platformLogoUrl || '/assets/aistudio/soufra_QR_logo_218efa08.png'}
                     alt="Soufra QR System Logo"
                     className="w-14 h-14 rounded-2xl object-cover border border-amber-500/40 shrink-0"
                   />
@@ -1530,7 +1647,7 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                     type="button"
                     onClick={() => {
                       updatePlatformConfig({
-                        platformLogoUrl: '/assets/aistudio/soufra_QR_logo_3920b39d.png',
+                        platformLogoUrl: '/assets/aistudio/soufra_QR_logo_218efa08.png',
                       });
                       setPlatformLogoNotice('');
                     }}
@@ -1550,7 +1667,7 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                     dir="ltr"
                     value={platformConfig.platformLogoUrl || ''}
                     onChange={(e) => updatePlatformConfig({ platformLogoUrl: e.target.value })}
-                    placeholder="/assets/aistudio/soufra_QR_logo_3920b39d.png"
+                    placeholder="/assets/aistudio/soufra_QR_logo_218efa08.png"
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono text-slate-900 dark:text-white"
                   />
                 </div>
@@ -2422,6 +2539,16 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
               </div>
             </div>
           </div>
+        )}
+
+        {activeTab === 'sanfor_brain' && <SanforKnowledgeFeedTab />}
+
+        {activeTab === 'smart_guide' && (
+          <SmartUserGuideTab
+            mode="superadmin"
+            allowedTabIds={navItems.map((n) => n.id)}
+            onNavigateTab={(tabId) => handleSelectTab(tabId as SuperAdminTab)}
+          />
         )}
 
       </main>

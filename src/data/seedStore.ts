@@ -205,7 +205,7 @@ export const INITIAL_RESTAURANTS: Restaurant[] = [
     taglineAr: 'مطبخ شرقي معاصر ومشويات على الفحم',
     taglineEn: 'Contemporary Grill & Artisanal Kitchen',
     whatsappNumber: '201098765432',
-    logoUrl: '/assets/aistudio/soufra_QR_logo_3920b39d.png',
+    logoUrl: '/assets/aistudio/soufra_QR_logo_218efa08.png',
     activeTheme: 'theme-5',
     primaryColor: '#D4AF37',
     colorMode: 'auto',
@@ -251,7 +251,7 @@ export const INITIAL_RESTAURANTS: Restaurant[] = [
     taglineAr: 'سماش برجر مدخن وبيتزا نابولي على الحطب',
     taglineEn: 'Wood-Fired Pizza & Double Smash Burgers',
     whatsappNumber: '201122334455',
-    logoUrl: '/assets/aistudio/soufra_QR_logo_3920b39d.png',
+    logoUrl: '/assets/aistudio/soufra_QR_logo_218efa08.png',
     activeTheme: 'theme-4',
     primaryColor: '#F59E0B',
     colorMode: 'dark',
@@ -1295,7 +1295,7 @@ export const INITIAL_DRAWER_EXPENSES: DrawerExpense[] = [
 ];
 
 export const INITIAL_PLATFORM_CONFIG: PlatformLayoutConfig = {
-  platformLogoUrl: '/assets/aistudio/soufra_QR_logo_3920b39d.png',
+  platformLogoUrl: '/assets/aistudio/soufra_QR_logo_218efa08.png',
   heroTitleAr: 'حوّل مسح كود الطاولة إلى طلب فوري، توزيع دقيق على المطبخ، ومشاركة عبر واتساب',
   heroTitleEn: 'Turn Every Table Scan Into Instant Orders, Kitchen Precision & WhatsApp Sharing',
   heroSubtitleAr:
@@ -1346,4 +1346,66 @@ export const INITIAL_PLATFORM_CONFIG: PlatformLayoutConfig = {
   ],
   disabledThemes: [],
   themeOverrides: {},
+  sanforKnowledge: [
+    {
+      id: 'kb_trial_onboarding',
+      questionAr: 'إزاي أبدأ وأسجل مطعمي في سفرة QR والأسعار؟',
+      questionEn: 'How do I register my restaurant and what is the pricing?',
+      keywords: ['اسعار', 'سعر', 'باقه', 'باقات', 'اشتراك', 'تجربه', 'مجانا', 'تسجيل', 'بدايه', 'price', 'pricing', 'plan', 'trial', 'register', 'start'],
+      answerAr:
+        'تقدر تسجّل مطعمك أو كافيهك مجاناً في دقايق من زرار "سجّل مطعمك الآن" فوق! بتاخد منيو QR بـ ١٠ ثيمات تفاعلية، كاشير، كابتن، هوست، شاشات مطبخ KDS، وربط واتساب مباشر بدون عمولات على الطلبات.',
+      answerEn:
+        'You can register your restaurant or cafe for free in minutes via "Register Your Restaurant Now"! You get 10+ interactive QR menu themes, Cashier POS, Captain, Host, Kitchen KDS, and commission-free WhatsApp ordering.',
+      quickRepliesAr: ['احكيلي عن شاشة الكاشير', 'إيه مميزات شاشات المطبخ؟', 'إزاي أختار ثيم المنيو؟'],
+      quickRepliesEn: ['Tell me about Cashier POS', 'How does Kitchen KDS work?', 'Show Menu Themes'],
+      scope: 'landing',
+      isActive: true,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    },
+    {
+      id: 'kb_whatsapp_zero_fees',
+      questionAr: 'هل إرسال الطلبات على واتساب عليه رسوم أو عمولات؟',
+      questionEn: 'Are there any API fees or commissions on WhatsApp orders?',
+      keywords: ['واتس', 'واتساب', 'عموله', 'رسوم', 'مكلف', 'مجاني', 'whatsapp', 'commission', 'fees', 'api'],
+      answerAr:
+        'لأ خالص! في سفرة QR ربط الواتساب شغال مجاناً تماماً على رقم تليفون المطعم أو الفرع مباشرة بدون أي رسوم API أو عمولات على الطلبات.',
+      answerEn:
+        'Zero fees! Soufra QR routes guest orders and receipts directly to your restaurant or branch WhatsApp phone number with zero API charges or per-order commissions.',
+      quickRepliesAr: ['إيه الشاشات التانية في النظام؟', 'ازاي أبدأ دلوقتي؟'],
+      quickRepliesEn: ['What other screens are included?', 'How do I start now?'],
+      scope: 'all',
+      isActive: true,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    },
+    {
+      id: 'kb_split_table_bill',
+      questionAr: 'إزاي أكتر من شخص على نفس الترابيزة يطلبوا وكل واحد ياخد حسابه؟',
+      questionEn: 'Can multiple guests at the same table order and split the bill?',
+      keywords: ['ترابيزه', 'فصل', 'حساب', 'شيك', 'مشترك', 'اصحابي', 'اسم', 'split', 'share', 'table', 'bill', 'guest'],
+      answerAr:
+        'طبعاً! كل ضيف على الترابيزة يقدر يمسح الـ QR ويكتب اسمه مع طلباته، ولما تطلبوا الشيك بينزل متفصّل كل شخص طلب إيه وحسابه كام بالظبط من غير لخبطة!',
+      answerEn:
+        'Yes! Everyone at the table can scan the same QR and tag their own name on their dishes. When you request the check, each person gets a clear breakdown of what they ordered and owe.',
+      quickRepliesAr: ['إيه الخدمات المتاحة للطرابيزة؟', 'اعرضلي العروض المتاحة'],
+      quickRepliesEn: ['What table services are available?', 'Show active offers'],
+      scope: 'menu',
+      isActive: true,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    },
+    {
+      id: 'kb_staff_isolation',
+      questionAr: 'هل كل موظف بيشوف شاشات وأسعار التانيين؟',
+      questionEn: 'Can staff see screens or finances outside their role?',
+      keywords: ['موظف', 'موظفين', 'صلاحيه', 'صلاحيات', 'عزل', 'حسابات', 'كابتن', 'كاشير', 'شيف', 'staff', 'rbac', 'permissions', 'roles'],
+      answerAr:
+        'لأ أبداً — كل موظف ليه بوابة دخول خاصة بيه و٢١ صلاحية دقيقة: شيف القسم بيشوف تذاكر قسمه بس، الكابتن صالته وطلبات الخدمة، والهوست إشغال الطاولات، والمحاسب المراجعة والتقفيل.',
+      answerEn:
+        'Never — each staff member gets a scoped portal with 21 granular RBAC permissions: kitchen chefs see only their prep stations, captains see assigned halls, hosts see seating, and cashiers handle their shift drawer.',
+      quickRepliesAr: ['إزاي أوزع الكباتن على الصالات؟', 'راجعلي مبيعات النهاردة'],
+      quickRepliesEn: ['How do daily hall rosters work?', 'Show today sales summary'],
+      scope: 'dashboard',
+      isActive: true,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    },
+  ],
 };

@@ -20,7 +20,7 @@ interface QrCodeStyledPreviewProps {
 export function QrCodeStyledPreview({
   url,
   styleConfig,
-  logoUrl = '/assets/aistudio/soufra_QR_logo_3920b39d.png',
+  logoUrl = '/assets/aistudio/soufra_QR_logo_218efa08.png',
   size = 200,
   downloadName = 'soufra-qr-table',
   showDownloadButtons = true,

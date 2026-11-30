@@ -68,10 +68,12 @@ import {
   RestaurantBranch,
   RestaurantPromoCode,
   RestaurantTable,
+  SanforKnowledgeItem,
   ServiceCall,
   EffectivePermissions,
   StaffMember,
   StaffRole,
+  ThemeColorSet,
   ThemeId,
   ThemeMeta,
   ThemeMetaOverride,
@@ -82,6 +84,48 @@ import {
   WorkShiftConfig,
   WorkShiftRecord,
 } from '../types/soufra';
+
+const LEGACY_PLACEHOLDER_LOGO = '/assets/aistudio/soufra_QR_logo_3920b39d.png';
+const BRAND_LOGO_URL = '/assets/aistudio/soufra_QR_logo_218efa08.png';
+
+function normalizeLogoUrl(url?: string | null): string {
+  const clean = (url || '').trim();
+  if (!clean || clean === LEGACY_PLACEHOLDER_LOGO) return BRAND_LOGO_URL;
+  return clean;
+}
+
+const DUAL_COLORS_STORAGE_KEY = 'soufra_dual_colors_v1';
+
+interface DualColorEntry {
+  lightThemeColors?: Partial<ThemeColorSet>;
+  darkThemeColors?: Partial<ThemeColorSet>;
+}
+
+function readDualColorsMap(): Record<string, DualColorEntry> {
+  try {
+    if (typeof window === 'undefined') return {};
+    const raw = localStorage.getItem(DUAL_COLORS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeDualColorsForRest(restId: string, entry: DualColorEntry) {
+  try {
+    if (typeof window === 'undefined' || !restId) return;
+    const all = readDualColorsMap();
+    all[restId] = {
+      lightThemeColors: entry.lightThemeColors ?? all[restId]?.lightThemeColors,
+      darkThemeColors: entry.darkThemeColors ?? all[restId]?.darkThemeColors,
+    };
+    localStorage.setItem(DUAL_COLORS_STORAGE_KEY, JSON.stringify(all));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export type ActiveRoleMode =
   | 'superadmin'
@@ -366,7 +410,16 @@ interface AppContextValue {
     restaurantId: string,
     options?: { clearMenuAndLayout?: boolean },
   ) => Promise<{ ok: boolean; error?: string }>;
-  updateThemeSettings: (theme: ThemeId, primaryColor: string, colorMode: MenuColorMode, menuColumns: 1 | 2 | 3) => void;
+  updateThemeSettings: (
+    theme: ThemeId,
+    primaryColor: string,
+    colorMode: MenuColorMode,
+    menuColumns: 1 | 2 | 3,
+    dualColors?: {
+      lightThemeColors?: Partial<ThemeColorSet>;
+      darkThemeColors?: Partial<ThemeColorSet>;
+    },
+  ) => void;
   updateWhatsappConfig: (config: Partial<WhatsAppConfig>) => void;
 
   // Dynamic Kitchen Screens / Stations
@@ -606,7 +659,7 @@ const EMPTY_RESTAURANT_PLACEHOLDER: Restaurant = {
   taglineAr: 'سجّل منشأتك الأولى للبدء مجاناً',
   taglineEn: 'Register your first establishment to begin',
   whatsappNumber: '',
-  logoUrl: '/assets/aistudio/soufra_QR_logo_3920b39d.png',
+  logoUrl: BRAND_LOGO_URL,
   activeTheme: 'theme-5',
   primaryColor: '#D4AF37',
   colorMode: 'auto',
@@ -884,7 +937,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           taglineAr: r.tagline || 'تجربة طعام رقمية متكاملة',
           taglineEn: r.tagline_en || 'Signature Digital Dining Experience',
           whatsappNumber: r.whatsapp_number || '',
-          logoUrl: r.logo_url || '/assets/aistudio/soufra_QR_logo_3920b39d.png',
+          logoUrl: normalizeLogoUrl(r.logo_url),
           activeTheme: (r.active_theme as BuiltinThemeId) || 'theme-5',
           primaryColor: r.primary_color || '#D4AF37',
           colorMode: (r.color_mode as MenuColorMode) || 'auto',
@@ -2831,12 +2884,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ...migrated,
             ...INITIAL_PLATFORM_CONFIG.dashboardTabs.filter((t) => !existingIds.has(t.id)),
           ];
-          const resolvedPlatformLogo =
+          const resolvedPlatformLogo = normalizeLogoUrl(
             data.platform_logo_url ||
-            (typeof data.landing_config?.platformLogoUrl === 'string'
-              ? data.landing_config.platformLogoUrl
-              : '') ||
-            prev.platformLogoUrl;
+              (typeof data.landing_config?.platformLogoUrl === 'string'
+                ? data.landing_config.platformLogoUrl
+                : '') ||
+              prev.platformLogoUrl,
+          );
           return {
             ...prev,
             platformLogoUrl: resolvedPlatformLogo,
@@ -2862,6 +2916,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               typeof data.landing_config.themeOverrides === 'object'
                 ? (data.landing_config.themeOverrides as Record<string, ThemeMetaOverride>)
                 : prev.themeOverrides || {},
+            sanforKnowledge: (() => {
+              if (Array.isArray(data.landing_config?.sanforKnowledge)) {
+                try {
+                  localStorage.setItem(
+                    'soufra_sanfor_kb_v1',
+                    JSON.stringify(data.landing_config.sanforKnowledge),
+                  );
+                } catch {
+                  // ignore storage errors
+                }
+                return data.landing_config.sanforKnowledge as SanforKnowledgeItem[];
+              }
+              try {
+                const cached = localStorage.getItem('soufra_sanfor_kb_v1');
+                if (cached) {
+                  const parsed = JSON.parse(cached);
+                  if (Array.isArray(parsed)) return parsed as SanforKnowledgeItem[];
+                }
+              } catch {
+                // ignore
+              }
+              return prev.sanforKnowledge || [];
+            })(),
             ownerBirthdayNotifyDaysBefore: Number(
               data.owner_birthday_notify_days_before ?? prev.ownerBirthdayNotifyDaysBefore ?? 2,
             ),
@@ -3027,11 +3104,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const updatePlatformConfig = useCallback((patch: Partial<PlatformLayoutConfig>) => {
     setPlatformConfig((prev) => {
       const next = { ...prev, ...patch };
+      if (patch.sanforKnowledge !== undefined) {
+        try {
+          localStorage.setItem('soufra_sanfor_kb_v1', JSON.stringify(next.sanforKnowledge || []));
+        } catch {
+          // ignore storage errors
+        }
+      }
       if (supabase) {
         const landingConfigPayload = {
           platformLogoUrl: next.platformLogoUrl || '',
           disabledThemes: next.disabledThemes || [],
           themeOverrides: next.themeOverrides || {},
+          sanforKnowledge: next.sanforKnowledge || [],
         };
         const basePayload = {
           id: 'global',
@@ -3518,13 +3603,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return restaurants;
   }, [restaurants, isAuthenticated, isSuperAdmin, activeStaffUser, authUserId, authEmail, publicMenuRestId]);
 
-  const activeRestaurant = useMemo(
-    () =>
+  const activeRestaurant = useMemo(() => {
+    const base =
       (publicMenuRestId ? restaurants.find((r) => r.id === publicMenuRestId) : undefined) ||
       scopedRestaurants.find((r) => r.id === activeRestaurantId) ||
-      scopedRestaurants[0] || { ...EMPTY_RESTAURANT_PLACEHOLDER, ...placeholderOverride },
-    [publicMenuRestId, restaurants, scopedRestaurants, activeRestaurantId, placeholderOverride],
-  );
+      scopedRestaurants[0] || { ...EMPTY_RESTAURANT_PLACEHOLDER, ...placeholderOverride };
+    const storedDual = readDualColorsMap()[base.id];
+    const normalizedLogo = normalizeLogoUrl(base.logoUrl);
+    if (
+      normalizedLogo !== base.logoUrl ||
+      (storedDual && (!base.lightThemeColors || !base.darkThemeColors))
+    ) {
+      return {
+        ...base,
+        logoUrl: normalizedLogo,
+        lightThemeColors: base.lightThemeColors || storedDual?.lightThemeColors,
+        darkThemeColors: base.darkThemeColors || storedDual?.darkThemeColors,
+      };
+    }
+    return base;
+  }, [publicMenuRestId, restaurants, scopedRestaurants, activeRestaurantId, placeholderOverride]);
 
   const stations = useMemo(
     () =>
@@ -4122,7 +4220,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         taglineAr: 'تجربة طعام رقمية متكاملة',
         taglineEn: 'Signature Digital Dining Experience',
         whatsappNumber: input.whatsappNumber,
-        logoUrl: '/assets/aistudio/soufra_QR_logo_3920b39d.png',
+        logoUrl: BRAND_LOGO_URL,
         activeTheme: input.activeTheme,
         primaryColor: themeRecommendedColor,
         colorMode: themeIsDark === undefined ? 'auto' : themeIsDark ? 'dark' : 'light',
@@ -4664,7 +4762,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 facilitySerial: Number(row.facility_serial || serial),
                 nameAr: row.name_ar,
                 nameEn: row.name_en || row.name_ar,
-                logoUrl: row.logo_url || '/assets/aistudio/soufra_QR_logo_3920b39d.png',
+                logoUrl: normalizeLogoUrl(row.logo_url),
                 branches: resolvedBranches,
               },
             };
@@ -4877,7 +4975,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               taglineAr: r.tagline || 'تجربة طعام رقمية متكاملة',
               taglineEn: r.tagline_en || 'Signature Digital Dining Experience',
               whatsappNumber: r.whatsapp_number || '',
-              logoUrl: r.logo_url || '/assets/aistudio/soufra_QR_logo_3920b39d.png',
+              logoUrl: normalizeLogoUrl(r.logo_url),
               activeTheme: (r.active_theme as BuiltinThemeId) || 'theme-5',
               primaryColor: r.primary_color || '#D4AF37',
               colorMode: (r.color_mode as MenuColorMode) || 'auto',
@@ -5755,7 +5853,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           taglineAr: r.tagline || 'تجربة طعام رقمية متكاملة',
           taglineEn: r.tagline_en || 'Signature Digital Dining Experience',
           whatsappNumber: r.whatsapp_number || '',
-          logoUrl: r.logo_url || '/assets/aistudio/soufra_QR_logo_3920b39d.png',
+          logoUrl: normalizeLogoUrl(r.logo_url),
           activeTheme: (r.active_theme as BuiltinThemeId) || 'theme-5',
           primaryColor: r.primary_color || '#D4AF37',
           colorMode: (r.color_mode as MenuColorMode) || 'auto',
@@ -5962,8 +6060,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateThemeSettings = useCallback(
-    (theme: ThemeId, primaryColor: string, colorMode: MenuColorMode, menuColumns: 1 | 2 | 3) => {
-      updateRestaurant(activeRestaurant.id, { activeTheme: theme, primaryColor, colorMode, menuColumns });
+    (
+      theme: ThemeId,
+      primaryColor: string,
+      colorMode: MenuColorMode,
+      menuColumns: 1 | 2 | 3,
+      dualColors?: {
+        lightThemeColors?: Partial<ThemeColorSet>;
+        darkThemeColors?: Partial<ThemeColorSet>;
+      },
+    ) => {
+      if (dualColors) {
+        writeDualColorsForRest(activeRestaurant.id, dualColors);
+      }
+      updateRestaurant(activeRestaurant.id, {
+        activeTheme: theme,
+        primaryColor,
+        colorMode,
+        menuColumns,
+        ...(dualColors?.lightThemeColors ? { lightThemeColors: dualColors.lightThemeColors } : {}),
+        ...(dualColors?.darkThemeColors ? { darkThemeColors: dualColors.darkThemeColors } : {}),
+      });
     },
     [activeRestaurant.id, updateRestaurant],
   );

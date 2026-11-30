@@ -111,6 +111,15 @@ export type StaffPermissionKey =
 
 export type EffectivePermissions = Record<StaffPermissionKey, boolean>;
 
+export interface ThemeColorSet {
+  bgHex: string;
+  cardHex: string;
+  headingHex: string;
+  textHex: string;
+  accentHex: string;
+  borderHex: string;
+}
+
 export interface ThemeMeta {
   id: ThemeId;
   number: number;
@@ -123,6 +132,8 @@ export interface ThemeMeta {
   cardPreview: string;
   textPreview: string;
   isDark: boolean;
+  lightColors?: ThemeColorSet;
+  darkColors?: ThemeColorSet;
   isFlagship?: boolean;
   isCustom?: boolean;
   customTheme?: CustomThemeRecord;
@@ -527,6 +538,8 @@ export interface Restaurant {
   activeTheme: ThemeId;
   primaryColor: string;
   colorMode: MenuColorMode;
+  lightThemeColors?: Partial<ThemeColorSet>;
+  darkThemeColors?: Partial<ThemeColorSet>;
   menuColumns: 1 | 2 | 3;
   taxRate: number;
   serviceCharge: number;
@@ -581,6 +594,22 @@ export interface LandingSectionConfig {
   visible: boolean;
 }
 
+export type SanforKnowledgeScope = 'all' | 'landing' | 'dashboard' | 'menu';
+
+export interface SanforKnowledgeItem {
+  id: string;
+  questionAr: string;
+  questionEn: string;
+  keywords: string[];
+  answerAr: string;
+  answerEn: string;
+  quickRepliesAr?: string[];
+  quickRepliesEn?: string[];
+  scope: SanforKnowledgeScope;
+  isActive: boolean;
+  createdAt: string;
+}
+
 export interface PlatformLayoutConfig {
   platformLogoUrl?: string;
   heroTitleAr: string;
@@ -596,6 +625,7 @@ export interface PlatformLayoutConfig {
   themeOrder: ThemeId[];
   disabledThemes: ThemeId[];
   themeOverrides?: Record<string, ThemeMetaOverride>;
+  sanforKnowledge?: SanforKnowledgeItem[];
 }
 
 export type OperationalNotificationCategory =

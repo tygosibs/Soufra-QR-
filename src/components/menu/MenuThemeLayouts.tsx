@@ -22,6 +22,7 @@ import {
   Sparkles,
   UtensilsCrossed,
 } from 'lucide-react';
+import { resolvePolaritySafeThemeColors } from '../../lib/contrastGuard';
 import { BuiltinThemeId, Category, CustomThemeRecord, MenuItem, Restaurant, ThemeId } from '../../types/soufra';
 
 export interface CartEntry {
@@ -135,16 +136,33 @@ export function MenuThemeLayouts({
   if (customTheme) {
     const cfg = customTheme.layoutConfig;
     const isCustomDark = forceDark ? true : forceLight ? false : cfg.isDark;
-    const bgHex = isCustomDark ? (cfg.isDark ? cfg.bgHex : '#0B1120') : cfg.isDark ? '#F8FAFC' : cfg.bgHex;
-    const cardHex = isCustomDark ? (cfg.isDark ? cfg.cardHex : '#131C31') : cfg.isDark ? '#FFFFFF' : cfg.cardHex;
-    const textHex = isCustomDark ? (cfg.isDark ? cfg.textHex : '#F8FAFC') : cfg.isDark ? '#0F172A' : cfg.textHex;
-    const mutedHex = isCustomDark
-      ? cfg.mutedTextHex || '#94A3B8'
-      : cfg.isDark
-        ? '#64748B'
-        : cfg.mutedTextHex || '#64748B';
-    const accentHex = restaurant.primaryColor || cfg.accentHex;
-    const borderHex = cfg.borderHex || (isCustomDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.12)');
+    const guarded = resolvePolaritySafeThemeColors(
+      isCustomDark,
+      {
+        bgHex: !cfg.isDark ? cfg.bgHex : '#FAF9F6',
+        cardHex: !cfg.isDark ? cfg.cardHex : '#FFFFFF',
+        headingHex: !cfg.isDark ? cfg.textHex : '#0B132B',
+        textHex: !cfg.isDark ? cfg.mutedTextHex || '#334155' : '#334155',
+        accentHex: restaurant.primaryColor || cfg.accentHex,
+        borderHex: cfg.borderHex || '#E6D9C3',
+        ...(restaurant.lightThemeColors || {}),
+      },
+      {
+        bgHex: cfg.isDark ? cfg.bgHex : '#090D16',
+        cardHex: cfg.isDark ? cfg.cardHex : '#131A29',
+        headingHex: cfg.isDark ? cfg.textHex : '#F8FAFC',
+        textHex: cfg.isDark ? cfg.mutedTextHex || '#CBD5E1' : '#CBD5E1',
+        accentHex: restaurant.primaryColor || cfg.accentHex,
+        borderHex: cfg.borderHex || '#1E293B',
+        ...(restaurant.darkThemeColors || {}),
+      },
+    );
+    const bgHex = guarded.bgHex;
+    const cardHex = guarded.cardHex;
+    const textHex = guarded.headingHex;
+    const mutedHex = guarded.textHex;
+    const accentHex = guarded.accentHex;
+    const borderHex = guarded.borderHex;
     const radiusClass =
       cfg.cardRadius === 'sharp' ? 'rounded-lg' : cfg.cardRadius === 'pill' ? 'rounded-3xl' : 'rounded-2xl';
     const scopeClass = `soufra-ct-${customTheme.id.replace(/[^a-zA-Z0-9_-]/g, '')}`;

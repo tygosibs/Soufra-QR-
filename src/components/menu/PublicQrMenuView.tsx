@@ -32,6 +32,7 @@ import { useApp } from '../../contexts/AppContext';
 import { INITIAL_CATEGORIES, INITIAL_MENU_ITEMS } from '../../data/seedStore';
 import { buildWhatsAppReceiptText, buildWhatsAppShareUrl } from '../../lib/thermalPrinter';
 import { CustomerProfile, MenuItem, OrderType, ThemeId } from '../../types/soufra';
+import { resolvePolaritySafeThemeColors } from '../../lib/contrastGuard';
 import { CartEntry, MenuThemeLayouts } from './MenuThemeLayouts';
 
 interface PublicQrMenuViewProps {
@@ -186,7 +187,29 @@ export function PublicQrMenuView({
         ? false
         : activeThemeMeta.isDark;
 
-  const accentColor = activeRestaurant.primaryColor || activeThemeMeta.recommendedColor;
+  const resolvedPalette = resolvePolaritySafeThemeColors(
+    isDarkView,
+    {
+      bgHex: activeThemeMeta.lightColors?.bgHex || (!activeThemeMeta.isDark ? activeThemeMeta.bgPreview : '#FAF9F6'),
+      cardHex: activeThemeMeta.lightColors?.cardHex || (!activeThemeMeta.isDark ? activeThemeMeta.cardPreview : '#FFFFFF'),
+      headingHex: activeThemeMeta.lightColors?.headingHex || '#0B132B',
+      textHex: activeThemeMeta.lightColors?.textHex || '#334155',
+      accentHex: activeRestaurant.primaryColor || activeThemeMeta.lightColors?.accentHex || activeThemeMeta.recommendedColor,
+      borderHex: activeThemeMeta.lightColors?.borderHex || '#E6D9C3',
+      ...(activeRestaurant.lightThemeColors || {}),
+    },
+    {
+      bgHex: activeThemeMeta.darkColors?.bgHex || (activeThemeMeta.isDark ? activeThemeMeta.bgPreview : '#090D16'),
+      cardHex: activeThemeMeta.darkColors?.cardHex || (activeThemeMeta.isDark ? activeThemeMeta.cardPreview : '#131A29'),
+      headingHex: activeThemeMeta.darkColors?.headingHex || '#F8FAFC',
+      textHex: activeThemeMeta.darkColors?.textHex || '#CBD5E1',
+      accentHex: activeRestaurant.primaryColor || activeThemeMeta.darkColors?.accentHex || activeThemeMeta.recommendedColor,
+      borderHex: activeThemeMeta.darkColors?.borderHex || '#1E293B',
+      ...(activeRestaurant.darkThemeColors || {}),
+    },
+  );
+
+  const accentColor = resolvedPalette.accentHex;
   const activeBranch =
     activeRestaurant.branches?.find((b) => b.id === activeRestaurant.activeBranchId) ||
     activeRestaurant.branches?.[0];
@@ -835,14 +858,14 @@ export function PublicQrMenuView({
     <div
       className="min-h-screen transition-colors pb-16"
       style={{
-        backgroundColor: isDarkView
-          ? activeThemeMeta.isDark
-            ? activeThemeMeta.bgPreview
-            : '#0B1120'
-          : activeThemeMeta.isDark
-            ? '#F8FAFC'
-            : activeThemeMeta.bgPreview,
-        color: isDarkView ? '#F8FAFC' : '#0F172A',
+        backgroundColor: resolvedPalette.bgHex,
+        color: resolvedPalette.headingHex,
+        ['--soufra-bg' as string]: resolvedPalette.bgHex,
+        ['--soufra-card' as string]: resolvedPalette.cardHex,
+        ['--soufra-heading' as string]: resolvedPalette.headingHex,
+        ['--soufra-text' as string]: resolvedPalette.textHex,
+        ['--soufra-accent' as string]: resolvedPalette.accentHex,
+        ['--soufra-border' as string]: resolvedPalette.borderHex,
       }}
     >
       <div className="max-w-5xl mx-auto px-4 pt-5 space-y-4">
@@ -891,23 +914,20 @@ export function PublicQrMenuView({
 
         {/* Restaurant Header + Live Theme Switcher + Copy Link */}
         <div
-          className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl border border-black/10 dark:border-white/10 shadow-sm"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl border shadow-sm"
           style={{
-            backgroundColor: isDarkView
-              ? activeThemeMeta.isDark
-                ? activeThemeMeta.cardPreview
-                : '#0F172A'
-              : activeThemeMeta.isDark
-                ? '#FFFFFF'
-                : activeThemeMeta.cardPreview,
-            color: isDarkView ? '#F8FAFC' : '#0F172A',
+            backgroundColor: resolvedPalette.cardHex,
+            color: resolvedPalette.headingHex,
+            borderColor: resolvedPalette.borderHex,
           }}
         >
           <div className="flex items-center gap-3.5">
             <img
-              src={activeRestaurant.logoUrl || '/assets/aistudio/soufra_QR_logo_3920b39d.png'}
+              src={activeRestaurant.logoUrl || '/assets/aistudio/soufra_QR_logo_218efa08.png'}
               alt={activeRestaurant.nameEn}
               referrerPolicy="no-referrer"
+              loading="lazy"
+              decoding="async"
               className="w-14 h-14 rounded-xl object-cover shrink-0"
             />
             <div>

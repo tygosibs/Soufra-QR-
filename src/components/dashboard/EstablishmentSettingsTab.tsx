@@ -123,7 +123,7 @@ export function EstablishmentSettingsTab() {
       taglineAr: taglineAr.trim(),
       taglineEn: taglineEn.trim() || taglineAr.trim(),
       whatsappNumber: whatsappNumber.trim(),
-      logoUrl: logoUrl.trim() || '/assets/aistudio/soufra_QR_logo_3920b39d.png',
+      logoUrl: logoUrl.trim() || '/assets/aistudio/soufra_QR_logo_218efa08.png',
       currency: currency.trim() || 'EGP',
       taxRate: Math.max(0, Number(taxRate) || 0),
       serviceCharge: Math.max(0, Number(serviceCharge) || 0),
@@ -221,7 +221,7 @@ export function EstablishmentSettingsTab() {
       <div className="p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5 min-w-0">
           <img
-            src={logoUrl || '/assets/aistudio/soufra_QR_logo_3920b39d.png'}
+            src={logoUrl || '/assets/aistudio/soufra_QR_logo_218efa08.png'}
             alt={activeRestaurant.nameEn}
             referrerPolicy="no-referrer"
             className="w-14 h-14 rounded-xl object-cover border border-slate-200 dark:border-slate-700 shrink-0"

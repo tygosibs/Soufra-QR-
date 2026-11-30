@@ -961,7 +961,7 @@ export function AuthModal({
         <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <img
-              src="/assets/aistudio/soufra_QR_logo_3920b39d.png"
+              src="/assets/aistudio/soufra_QR_logo_218efa08.png"
               alt="Soufra QR"
               className="w-9 h-9 rounded-lg object-cover"
             />
