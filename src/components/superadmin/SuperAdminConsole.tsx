@@ -34,6 +34,7 @@ import {
   ShieldCheck,
   Sparkles,
   Sun,
+  Tag,
   Trash2,
   Unlock,
   Upload,
@@ -51,6 +52,8 @@ import {
   CustomThemeLayoutConfig,
   CustomThemeRecord,
   FacilityType,
+  LandingCustomSection,
+  LandingOfferBanner,
   MenuItem,
   ThemeId,
   ThemeMeta,
@@ -1682,8 +1685,8 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
             <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
               <h2 className="text-sm font-bold text-slate-900 dark:text-white">
                 {isEn
-                  ? 'Landing Page Headlines & Primary CTA'
-                  : 'نصوص صفحة الهبوط وزر البداية الرئيسي'}
+                  ? 'Landing Page Headlines, Subtitles & Primary CTA'
+                  : 'نصوص صفحة الهبوط والوصف وزر البداية الرئيسي'}
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                 <div>
@@ -1711,6 +1714,29 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                 </div>
                 <div>
                   <label className="block text-slate-500 mb-1">
+                    {isEn ? 'Hero Subtitle (AR)' : 'الوصف الفرعي بالواجهة (عربي)'}
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={platformConfig.heroSubtitleAr}
+                    onChange={(e) => updatePlatformConfig({ heroSubtitleAr: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-500 mb-1">
+                    {isEn ? 'Hero Subtitle (EN)' : 'الوصف الفرعي بالواجهة (إنجليزي)'}
+                  </label>
+                  <textarea
+                    rows={2}
+                    dir="ltr"
+                    value={platformConfig.heroSubtitleEn}
+                    onChange={(e) => updatePlatformConfig({ heroSubtitleEn: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-500 mb-1">
                     {isEn ? 'Primary CTA Label (AR)' : 'نص زر تسجيل المطعم (عربي)'}
                   </label>
                   <input
@@ -1732,6 +1758,250 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
                   />
                 </div>
+              </div>
+            </div>
+
+            {/* Restaurant Owner Launch Offers Banner CMS */}
+            <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <Tag className="w-4 h-4 text-amber-500" />
+                    <span>
+                      {isEn
+                        ? 'Landing Offers Banner for Restaurant Owners'
+                        : 'إدارة عروض التفعيل لأصحاب المطاعم في صفحة الهبوط'}
+                    </span>
+                  </h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {isEn
+                      ? 'Toggle the Offers module on/off and manage promo banners shown to prospective owners (auto-synced with Sanfor).'
+                      : 'إظهار أو إخفاء قسم العروض وإضافة أو تعديل عروض الاشتراك — ويتم تغذية سنفور بها تلقائياً.'}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updatePlatformConfig({
+                        showLandingOffers: !(platformConfig.showLandingOffers ?? true),
+                      })
+                    }
+                    className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 ${
+                      platformConfig.showLandingOffers ?? true
+                        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                        : 'border-slate-300 dark:border-slate-700 text-slate-500'
+                    }`}
+                  >
+                    {platformConfig.showLandingOffers ?? true ? (
+                      <Eye className="w-3.5 h-3.5" />
+                    ) : (
+                      <EyeOff className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {platformConfig.showLandingOffers ?? true
+                        ? isEn
+                          ? 'Offers Visible'
+                          : 'قسم العروض ظاهر'
+                        : isEn
+                          ? 'Offers Hidden'
+                          : 'قسم العروض مخفي'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextOffer: LandingOfferBanner = {
+                        id: `offer_${Date.now()}`,
+                        badgeAr: 'عرض خاص',
+                        badgeEn: 'Special Offer',
+                        titleAr: 'خصم تفعيل خاص لأول ٣ أشهر',
+                        titleEn: 'Special Activation Discount (3 Months)',
+                        subtitleAr: 'احصل على جميع شاشات الموظفين والثيمات بدون عمولات على الطلب.',
+                        subtitleEn: 'Full team screens & themes with zero order commissions.',
+                        promoCode: 'SOUFRA2026',
+                        ctaAr: 'احصل على العرض الآن',
+                        ctaEn: 'Claim Offer Now',
+                        isActive: true,
+                      };
+                      updatePlatformConfig({
+                        showLandingOffers: true,
+                        landingOffers: [...(platformConfig.landingOffers || []), nextOffer],
+                      });
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold inline-flex items-center gap-1 hover:opacity-90"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{isEn ? 'Add Offer' : 'إضافة عرض جديد'}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                {(platformConfig.landingOffers || []).map((offer, oIdx) => (
+                  <div
+                    key={offer.id}
+                    className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-3 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                        #{oIdx + 1} · {offer.promoCode || 'PROMO'}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = (platformConfig.landingOffers || []).map((o) =>
+                              o.id === offer.id ? { ...o, isActive: !o.isActive } : o,
+                            );
+                            updatePlatformConfig({ landingOffers: next });
+                          }}
+                          className={`px-2.5 py-1 rounded-lg border font-bold ${
+                            offer.isActive
+                              ? 'border-emerald-500/40 text-emerald-600 dark:text-emerald-400'
+                              : 'border-slate-300 text-slate-400'
+                          }`}
+                        >
+                          {offer.isActive ? (isEn ? 'Active' : 'مفعّل') : isEn ? 'Paused' : 'موقوف'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updatePlatformConfig({
+                              landingOffers: (platformConfig.landingOffers || []).filter(
+                                (o) => o.id !== offer.id,
+                              ),
+                            })
+                          }
+                          className="p-1.5 rounded-lg border border-rose-500/30 text-rose-500 hover:bg-rose-500/10"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <input
+                        type="text"
+                        value={offer.badgeAr}
+                        onChange={(e) => {
+                          const next = (platformConfig.landingOffers || []).map((o) =>
+                            o.id === offer.id ? { ...o, badgeAr: e.target.value } : o,
+                          );
+                          updatePlatformConfig({ landingOffers: next });
+                        }}
+                        placeholder={isEn ? 'Badge (AR)' : 'الوسم (عربي)'}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                      />
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={offer.badgeEn}
+                        onChange={(e) => {
+                          const next = (platformConfig.landingOffers || []).map((o) =>
+                            o.id === offer.id ? { ...o, badgeEn: e.target.value } : o,
+                          );
+                          updatePlatformConfig({ landingOffers: next });
+                        }}
+                        placeholder="Badge (EN)"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                      />
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={offer.promoCode || ''}
+                        onChange={(e) => {
+                          const next = (platformConfig.landingOffers || []).map((o) =>
+                            o.id === offer.id ? { ...o, promoCode: e.target.value } : o,
+                          );
+                          updatePlatformConfig({ landingOffers: next });
+                        }}
+                        placeholder="Promo Code (e.g. LAUNCH30)"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <input
+                        type="text"
+                        value={offer.titleAr}
+                        onChange={(e) => {
+                          const next = (platformConfig.landingOffers || []).map((o) =>
+                            o.id === offer.id ? { ...o, titleAr: e.target.value } : o,
+                          );
+                          updatePlatformConfig({ landingOffers: next });
+                        }}
+                        placeholder={isEn ? 'Offer Title (AR)' : 'عنوان العرض (عربي)'}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold"
+                      />
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={offer.titleEn}
+                        onChange={(e) => {
+                          const next = (platformConfig.landingOffers || []).map((o) =>
+                            o.id === offer.id ? { ...o, titleEn: e.target.value } : o,
+                          );
+                          updatePlatformConfig({ landingOffers: next });
+                        }}
+                        placeholder="Offer Title (EN)"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold"
+                      />
+                      <input
+                        type="text"
+                        value={offer.subtitleAr}
+                        onChange={(e) => {
+                          const next = (platformConfig.landingOffers || []).map((o) =>
+                            o.id === offer.id ? { ...o, subtitleAr: e.target.value } : o,
+                          );
+                          updatePlatformConfig({ landingOffers: next });
+                        }}
+                        placeholder={isEn ? 'Offer Details (AR)' : 'تفاصيل العرض (عربي)'}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                      />
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={offer.subtitleEn}
+                        onChange={(e) => {
+                          const next = (platformConfig.landingOffers || []).map((o) =>
+                            o.id === offer.id ? { ...o, subtitleEn: e.target.value } : o,
+                          );
+                          updatePlatformConfig({ landingOffers: next });
+                        }}
+                        placeholder="Offer Details (EN)"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                      />
+                      <input
+                        type="text"
+                        value={offer.ctaAr}
+                        onChange={(e) => {
+                          const next = (platformConfig.landingOffers || []).map((o) =>
+                            o.id === offer.id ? { ...o, ctaAr: e.target.value } : o,
+                          );
+                          updatePlatformConfig({ landingOffers: next });
+                        }}
+                        placeholder={isEn ? 'Button Text (AR)' : 'نص الزر (عربي)'}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                      />
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={offer.ctaEn}
+                        onChange={(e) => {
+                          const next = (platformConfig.landingOffers || []).map((o) =>
+                            o.id === offer.id ? { ...o, ctaEn: e.target.value } : o,
+                          );
+                          updatePlatformConfig({ landingOffers: next });
+                        }}
+                        placeholder="Button Text (EN)"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                      />
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
@@ -1825,14 +2095,16 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
               </div>
             </div>
 
-            {/* 2. Drag & Drop Landing Page Sections */}
+            {/* 2. Drag & Drop Landing Page Sections + Editable Labels */}
             <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  {isEn ? 'Landing Page Sections Order' : 'ترتيب وإظهار أقسام صفحة الهبوط'}
+                  {isEn
+                    ? 'Landing Page Sections Order & Labels'
+                    : 'ترتيب وتعديل عناوين أقسام صفحة الهبوط'}
                 </h3>
               </div>
-              <div className="space-y-2">
+              <div className="space-y-2 max-h-[340px] overflow-y-auto">
                 {platformConfig.landingSections.map((sec, idx) => (
                   <div
                     key={sec.id}
@@ -1854,9 +2126,24 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                     className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center gap-2 text-xs cursor-grab"
                   >
                     <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />
-                    <span className="flex-1 font-semibold text-slate-900 dark:text-white">
-                      {isEn ? sec.labelEn : sec.labelAr}
-                    </span>
+                    <input
+                      type="text"
+                      value={isEn ? sec.labelEn : sec.labelAr}
+                      onChange={(e) => {
+                        const next = platformConfig.landingSections.map((item, i) =>
+                          i === idx
+                            ? {
+                                ...item,
+                                ...(isEn
+                                  ? { labelEn: e.target.value }
+                                  : { labelAr: e.target.value }),
+                              }
+                            : item,
+                        );
+                        updatePlatformConfig({ landingSections: next });
+                      }}
+                      className="flex-1 min-w-0 bg-transparent border-b border-transparent focus:border-amber-500 outline-none font-semibold text-slate-900 dark:text-white"
+                    />
                     <button
                       type="button"
                       onClick={() =>
@@ -1904,6 +2191,306 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                   </div>
                 ))}
               </div>
+            </div>
+
+            {/* 2B. Custom Dynamic Landing Page Sections Builder (Full Width) */}
+            <div className="lg:col-span-2 p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    {isEn
+                      ? 'Custom Landing Page Sections Builder (Auto-indexed on Landing & Sanfor)'
+                      : 'بناء وإضافة أقسام مخصصة في صفحة الهبوط (تظهر تلقائياً بالفهرس وتُغذّي سنفور)'}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {isEn
+                      ? 'Add announcement blocks, partner spotlights, or custom capability guides directly onto the Landing page.'
+                      : 'أضف أقساماً جديدة أو إعلانات أو مزايا إضافية وستظهر فوراً في الأكورديون والقائمة الجانبية.'}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const newCustom: LandingCustomSection = {
+                      id: `csec_${Date.now()}`,
+                      navLabelAr: 'ميزة مخصصة جديدة',
+                      navLabelEn: 'New Feature Spotlight',
+                      titleAr: 'تكامل متطور لإدارة الطلبات والعملاء',
+                      titleEn: 'Advanced Order & Guest Integration',
+                      bodyAr:
+                        'اكتب هنا وصف الميزة أو الخدمة الجديدة وسيتم عرضها تلقائياً لضيوف صفحة الهبوط.',
+                      bodyEn:
+                        'Describe the custom capability or announcement here for instant Landing display.',
+                      highlightAr: 'تحديث جديد',
+                      highlightEn: 'New Capability',
+                      ctaAr: 'سجّل منشأتك الآن',
+                      ctaEn: 'Register Venue Now',
+                      targetAction: 'register',
+                      visible: true,
+                    };
+                    updatePlatformConfig({
+                      landingCustomSections: [
+                        ...(platformConfig.landingCustomSections || []),
+                        newCustom,
+                      ],
+                    });
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 hover:opacity-90"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Add Custom Landing Section' : 'إضافة قسم جديد لصفحة الهبوط'}</span>
+                </button>
+              </div>
+
+              {(platformConfig.landingCustomSections || []).length === 0 ? (
+                <div className="p-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-center text-xs text-slate-500">
+                  {isEn
+                    ? 'No custom landing sections yet. Click "Add Custom Landing Section" to publish one live.'
+                    : 'لا توجد أقسام مخصصة بعد. اضغط "إضافة قسم جديد لصفحة الهبوط" لنشر قسم تفاعلي جديد فوراً.'}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {(platformConfig.landingCustomSections || []).map((csec, cIdx) => (
+                    <div
+                      key={csec.id}
+                      className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-3 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                          {isEn ? `Custom #${cIdx + 1}` : `قسم مخصص #${cIdx + 1}`}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updatePlatformConfig({
+                                landingCustomSections: moveArrayItem(
+                                  platformConfig.landingCustomSections || [],
+                                  cIdx,
+                                  cIdx - 1,
+                                ),
+                              })
+                            }
+                            className="p-1 text-slate-500 hover:text-amber-500"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updatePlatformConfig({
+                                landingCustomSections: moveArrayItem(
+                                  platformConfig.landingCustomSections || [],
+                                  cIdx,
+                                  cIdx + 1,
+                                ),
+                              })
+                            }
+                            className="p-1 text-slate-500 hover:text-amber-500"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updatePlatformConfig({
+                                landingCustomSections: (
+                                  platformConfig.landingCustomSections || []
+                                ).map((s) =>
+                                  s.id === csec.id ? { ...s, visible: !s.visible } : s,
+                                ),
+                              })
+                            }
+                            className={`p-1.5 rounded ${
+                              csec.visible ? 'text-emerald-500' : 'text-slate-400'
+                            }`}
+                          >
+                            {csec.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updatePlatformConfig({
+                                landingCustomSections: (
+                                  platformConfig.landingCustomSections || []
+                                ).filter((s) => s.id !== csec.id),
+                              })
+                            }
+                            className="p-1.5 rounded border border-rose-500/30 text-rose-500 hover:bg-rose-500/10"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                        <input
+                          type="text"
+                          value={csec.navLabelAr}
+                          onChange={(e) =>
+                            updatePlatformConfig({
+                              landingCustomSections: (
+                                platformConfig.landingCustomSections || []
+                              ).map((s) =>
+                                s.id === csec.id ? { ...s, navLabelAr: e.target.value } : s,
+                              ),
+                            })
+                          }
+                          placeholder={isEn ? 'Sidebar Label (AR)' : 'اسم القائمة (عربي)'}
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                        />
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={csec.navLabelEn}
+                          onChange={(e) =>
+                            updatePlatformConfig({
+                              landingCustomSections: (
+                                platformConfig.landingCustomSections || []
+                              ).map((s) =>
+                                s.id === csec.id ? { ...s, navLabelEn: e.target.value } : s,
+                              ),
+                            })
+                          }
+                          placeholder="Sidebar Label (EN)"
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                        />
+                        <input
+                          type="text"
+                          value={csec.titleAr}
+                          onChange={(e) =>
+                            updatePlatformConfig({
+                              landingCustomSections: (
+                                platformConfig.landingCustomSections || []
+                              ).map((s) =>
+                                s.id === csec.id ? { ...s, titleAr: e.target.value } : s,
+                              ),
+                            })
+                          }
+                          placeholder={isEn ? 'Section Title (AR)' : 'العنوان الرئيسي (عربي)'}
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold"
+                        />
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={csec.titleEn}
+                          onChange={(e) =>
+                            updatePlatformConfig({
+                              landingCustomSections: (
+                                platformConfig.landingCustomSections || []
+                              ).map((s) =>
+                                s.id === csec.id ? { ...s, titleEn: e.target.value } : s,
+                              ),
+                            })
+                          }
+                          placeholder="Section Title (EN)"
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <textarea
+                          rows={2}
+                          value={csec.bodyAr}
+                          onChange={(e) =>
+                            updatePlatformConfig({
+                              landingCustomSections: (
+                                platformConfig.landingCustomSections || []
+                              ).map((s) =>
+                                s.id === csec.id ? { ...s, bodyAr: e.target.value } : s,
+                              ),
+                            })
+                          }
+                          placeholder={isEn ? 'Body Description (AR)' : 'المحتوى التفصيلي (عربي)'}
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                        />
+                        <textarea
+                          rows={2}
+                          dir="ltr"
+                          value={csec.bodyEn}
+                          onChange={(e) =>
+                            updatePlatformConfig({
+                              landingCustomSections: (
+                                platformConfig.landingCustomSections || []
+                              ).map((s) =>
+                                s.id === csec.id ? { ...s, bodyEn: e.target.value } : s,
+                              ),
+                            })
+                          }
+                          placeholder="Body Description (EN)"
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <input
+                          type="text"
+                          value={csec.ctaAr || ''}
+                          onChange={(e) =>
+                            updatePlatformConfig({
+                              landingCustomSections: (
+                                platformConfig.landingCustomSections || []
+                              ).map((s) =>
+                                s.id === csec.id ? { ...s, ctaAr: e.target.value } : s,
+                              ),
+                            })
+                          }
+                          placeholder={isEn ? 'CTA Button (AR)' : 'نص الزر (عربي)'}
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                        />
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={csec.ctaEn || ''}
+                          onChange={(e) =>
+                            updatePlatformConfig({
+                              landingCustomSections: (
+                                platformConfig.landingCustomSections || []
+                              ).map((s) =>
+                                s.id === csec.id ? { ...s, ctaEn: e.target.value } : s,
+                              ),
+                            })
+                          }
+                          placeholder="CTA Button (EN)"
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                        />
+                        <select
+                          value={csec.targetAction || 'register'}
+                          onChange={(e) =>
+                            updatePlatformConfig({
+                              landingCustomSections: (
+                                platformConfig.landingCustomSections || []
+                              ).map((s) =>
+                                s.id === csec.id
+                                  ? {
+                                      ...s,
+                                      targetAction: e.target.value as LandingCustomSection['targetAction'],
+                                    }
+                                  : s,
+                              ),
+                            })
+                          }
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                        >
+                          <option value="register">
+                            {isEn ? 'Action: Register Restaurant' : 'الإجراء: تسجيل منشأة'}
+                          </option>
+                          <option value="menu">
+                            {isEn ? 'Action: Open Live Menu' : 'الإجراء: فتح المنيو التجريبي'}
+                          </option>
+                          <option value="staff">
+                            {isEn ? 'Action: Staff Portal' : 'الإجراء: بوابة الموظفين'}
+                          </option>
+                          <option value="contact">
+                            {isEn ? 'Action: Jump to Contact' : 'الإجراء: الانتقال للتواصل'}
+                          </option>
+                        </select>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* 3. Drag & Drop Restaurant Dashboard Screens */}

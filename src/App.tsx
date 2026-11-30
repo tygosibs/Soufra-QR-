@@ -365,7 +365,7 @@ function AppShell() {
   );
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#F3EBDD] text-[#0E1B3D] dark:bg-[#090D16] dark:text-[#F8FAFC] transition-colors">
+    <div className="min-h-screen overflow-x-clip bg-[#F3EBDD] text-[#0E1B3D] dark:bg-[#090D16] dark:text-[#F8FAFC] transition-colors">
       <TopNav
         currentRoute={route}
         onNavigate={navigateRoute}

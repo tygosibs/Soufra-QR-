@@ -51,6 +51,8 @@ import {
   FacilityType,
   Hall,
   ItemPrepState,
+  LandingCustomSection,
+  LandingOfferBanner,
   MenuColorMode,
   MenuItem,
   MenuOffer,
@@ -2891,6 +2893,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 : '') ||
               prev.platformLogoUrl,
           );
+          const loadedSectionsRaw =
+            Array.isArray(data.landing_sections) && data.landing_sections.length > 0
+              ? data.landing_sections
+              : prev.landingSections;
+          const loadedSecIds = new Set(loadedSectionsRaw.map((s: { id: string }) => s.id));
+          const mergedLandingSections = [
+            ...loadedSectionsRaw,
+            ...INITIAL_PLATFORM_CONFIG.landingSections.filter((s) => !loadedSecIds.has(s.id)),
+          ];
+
           return {
             ...prev,
             platformLogoUrl: resolvedPlatformLogo,
@@ -2898,12 +2910,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             heroTitleEn: data.hero_title_en || prev.heroTitleEn,
             heroSubtitleAr: data.hero_subtitle_ar || prev.heroSubtitleAr,
             heroSubtitleEn: data.hero_subtitle_en || prev.heroSubtitleEn,
+            ctaPrimaryAr:
+              typeof data.landing_config?.ctaPrimaryAr === 'string' && data.landing_config.ctaPrimaryAr
+                ? data.landing_config.ctaPrimaryAr
+                : prev.ctaPrimaryAr,
+            ctaPrimaryEn:
+              typeof data.landing_config?.ctaPrimaryEn === 'string' && data.landing_config.ctaPrimaryEn
+                ? data.landing_config.ctaPrimaryEn
+                : prev.ctaPrimaryEn,
+            showLandingOffers:
+              typeof data.landing_config?.showLandingOffers === 'boolean'
+                ? data.landing_config.showLandingOffers
+                : prev.showLandingOffers ?? true,
+            landingOffers: Array.isArray(data.landing_config?.landingOffers)
+              ? (data.landing_config.landingOffers as LandingOfferBanner[])
+              : prev.landingOffers || [],
+            landingCustomSections: Array.isArray(data.landing_config?.landingCustomSections)
+              ? (data.landing_config.landingCustomSections as LandingCustomSection[])
+              : prev.landingCustomSections || [],
             navItems: Array.isArray(data.nav_items) && data.nav_items.length > 0 ? data.nav_items : prev.navItems,
             dashboardTabs: mergedTabs,
-            landingSections:
-              Array.isArray(data.landing_sections) && data.landing_sections.length > 0
-                ? data.landing_sections
-                : prev.landingSections,
+            landingSections: mergedLandingSections,
             themeOrder:
               Array.isArray(data.theme_order) && data.theme_order.length > 0
                 ? (data.theme_order as ThemeId[])
@@ -3114,6 +3141,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (supabase) {
         const landingConfigPayload = {
           platformLogoUrl: next.platformLogoUrl || '',
+          ctaPrimaryAr: next.ctaPrimaryAr || '',
+          ctaPrimaryEn: next.ctaPrimaryEn || '',
+          showLandingOffers: next.showLandingOffers ?? true,
+          landingOffers: next.landingOffers || [],
+          landingCustomSections: next.landingCustomSections || [],
           disabledThemes: next.disabledThemes || [],
           themeOverrides: next.themeOverrides || {},
           sanforKnowledge: next.sanforKnowledge || [],

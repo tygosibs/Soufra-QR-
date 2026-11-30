@@ -588,9 +588,40 @@ export interface DashboardTabConfig {
 }
 
 export interface LandingSectionConfig {
-  id: 'hero' | 'themes' | 'capabilities';
+  id: string;
   labelAr: string;
   labelEn: string;
+  navGroup?: 'overview' | 'features' | 'growth';
+  visible: boolean;
+}
+
+export interface LandingOfferBanner {
+  id: string;
+  badgeAr: string;
+  badgeEn: string;
+  titleAr: string;
+  titleEn: string;
+  subtitleAr: string;
+  subtitleEn: string;
+  promoCode?: string;
+  ctaAr: string;
+  ctaEn: string;
+  isActive: boolean;
+}
+
+export interface LandingCustomSection {
+  id: string;
+  navLabelAr: string;
+  navLabelEn: string;
+  titleAr: string;
+  titleEn: string;
+  bodyAr: string;
+  bodyEn: string;
+  highlightAr?: string;
+  highlightEn?: string;
+  ctaAr?: string;
+  ctaEn?: string;
+  targetAction?: 'register' | 'menu' | 'staff' | 'contact';
   visible: boolean;
 }
 
@@ -619,6 +650,9 @@ export interface PlatformLayoutConfig {
   ctaPrimaryAr: string;
   ctaPrimaryEn: string;
   ownerBirthdayNotifyDaysBefore?: number;
+  showLandingOffers?: boolean;
+  landingOffers?: LandingOfferBanner[];
+  landingCustomSections?: LandingCustomSection[];
   navItems: NavButtonConfig[];
   dashboardTabs: DashboardTabConfig[];
   landingSections: LandingSectionConfig[];

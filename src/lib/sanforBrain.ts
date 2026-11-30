@@ -6,6 +6,8 @@ import type {
   CustomerProfile,
   DrawerExpense,
   Hall,
+  LandingCustomSection,
+  LandingOfferBanner,
   MenuItem,
   MenuOffer,
   Order,
@@ -66,6 +68,9 @@ export interface SanforBrainInput {
   menuOffers: MenuOffer[];
   restaurantPromos: RestaurantPromoCode[];
   sanforKnowledge: SanforKnowledgeItem[];
+  showLandingOffers?: boolean;
+  landingOffers?: LandingOfferBanner[];
+  landingCustomSections?: LandingCustomSection[];
   visitorName?: string;
   expectingName?: boolean;
 }
@@ -1221,23 +1226,124 @@ export function generateSanforReply(rawQuery: string, input: SanforBrainInput): 
     return res;
   }
 
-  // Step 3: Landing Platform Guide (never reads tenant DB figures)
+  // Step 3: Landing Platform Guide (never reads tenant DB figures, auto-synced with SuperAdmin CMS)
   if (mode === 'landing') {
-    if (matchesAnyIntent(query, ['كاشير', 'درج', 'ورديه', 'حساب', 'شيك', 'مصاريف', 'cashier', 'drawer', 'pos', 'shift'])) {
+    const activeLandingOffers =
+      (input.showLandingOffers ?? true)
+        ? (input.landingOffers || []).filter((o) => o.isActive)
+        : [];
+    const activeCustomSections = (input.landingCustomSections || []).filter((c) => c.visible);
+
+    // Auto-match any Super Admin Custom Landing Section by query keywords
+    if (activeCustomSections.length > 0) {
+      const matchedCustom = activeCustomSections.find((sec) => {
+        const words = tokenizeFuzzy(
+          `${sec.navLabelAr} ${sec.navLabelEn} ${sec.titleAr} ${sec.titleEn} ${sec.highlightAr || ''} ${sec.highlightEn || ''}`,
+        );
+        return words.length > 0 && matchesAnyIntent(query, words);
+      });
+      if (matchedCustom) {
+        return {
+          text: isEn
+            ? `${matchedCustom.titleEn}\n${matchedCustom.bodyEn}`
+            : `${matchedCustom.titleAr}\n${matchedCustom.bodyAr}`,
+          quickReplies: isEn
+            ? [
+                { label: 'Active Launch Offers', query: 'What offers are available for owners?' },
+                { label: 'Cashier & Kitchen Screens', query: 'Explain Cashier and Kitchen KDS' },
+              ]
+            : [
+                { label: 'عروض أصحاب المطاعم', query: 'إيه عروض إطلاق المطاعم المتاحة؟' },
+                { label: 'الكاشير وشاشات المطبخ', query: 'احكيلي عن الكاشير والمطبخ' },
+              ],
+        };
+      }
+    }
+
+    // Auto-surface dynamic Owner Launch Offers + Pricing/Trial
+    if (
+      matchesAnyIntent(query, [
+        'عرض',
+        'عروض',
+        'خصم',
+        'سعر',
+        'اسعار',
+        'باقه',
+        'باقات',
+        'تفعيل',
+        'مجاني',
+        'مجانا',
+        'تسجيل',
+        'ابدا',
+        'بدايه',
+        'كود',
+        'offer',
+        'offers',
+        'price',
+        'pricing',
+        'plan',
+        'trial',
+        'free',
+        'register',
+        'start',
+        'discount',
+        'promo',
+      ])
+    ) {
+      const offerSummaryAr =
+        activeLandingOffers.length > 0
+          ? `\n\n🎁 عروض التفعيل الشغالة دلوقتي:\n${activeLandingOffers
+              .slice(0, 3)
+              .map(
+                (o) =>
+                  `• ${o.titleAr}${o.promoCode ? ` (كود: ${o.promoCode})` : ''} — ${o.subtitleAr}`,
+              )
+              .join('\n')}`
+          : '';
+      const offerSummaryEn =
+        activeLandingOffers.length > 0
+          ? `\n\n🎁 Active Launch Offers right now:\n${activeLandingOffers
+              .slice(0, 3)
+              .map(
+                (o) =>
+                  `• ${o.titleEn}${o.promoCode ? ` (Code: ${o.promoCode})` : ''} — ${o.subtitleEn}`,
+              )
+              .join('\n')}`
+          : '';
+
       return {
         text: isEn
-          ? `The Cashier & Drawer screen lets you open shifts with an opening float, log petty-cash drawer expenses, split payments (Cash + Visa), print thermal 58/80mm checks, and get blind-count reconciliation at shift close!`
-          : `شاشة الكاشير في سفرة QR منفصلة تماماً وبسيطة: بتفتح الوردية برصيد الدرج، تسجّل مصروفات الدرج النثرية لحظياً، تقسّم الدفع كاش وفيزا، تطبع حراري 58 أو 80mm، وتقفّل ورديتك بالعدّ الأعمى من غير تلاعب!`,
+          ? `You can start free today with 1 branch, unlimited menu items, all ${10}+ themes, and zero commission on WhatsApp orders! Pro Hospitality OS is 490 EGP/mo covering Cashier Vault, Captain, Host, Accountant, Split Thermal Print, and KDS.${offerSummaryEn}`
+          : `تقدر تبدأ دلوقتي مجاناً بفرع واحد وأصناف غير محدودة وكل ثيمات المنيو وبـ ٠٪ عمولة على طلبات الواتساب! والباقة الاحترافية بـ ٤٩٠ ج.م شهرياً شاملة الكاشير والخزنة والكابتن والاستقبال والمحاسب وشاشات المطبخ والطباعة الحرارية.${offerSummaryAr}`,
+        quickReplies: isEn
+          ? [
+              { label: 'Cashier Simulator & POS', query: 'Explain Cashier and Drawer POS' },
+              { label: 'Theme Gallery & WhatsApp', query: 'Tell me about Menu Themes and WhatsApp' },
+              { label: 'Cloudflare Speed & Setup', query: 'How fast is the Cloudflare setup?' },
+            ]
+          : [
+              { label: 'شاشة الكاشير والمحاكاة الحية', query: 'احكيلي عن شاشة الكاشير' },
+              { label: 'معرض الثيمات والواتساب', query: 'قولي عن ثيمات المنيو والواتساب' },
+              { label: 'سرعة كلاودفلير وتسجيل المنشأة', query: 'إزاي الشغل شغال على كلاودفلير؟' },
+            ],
+      };
+    }
+
+    if (matchesAnyIntent(query, ['كاشير', 'درج', 'ورديه', 'حساب', 'شيك', 'مصاريف', 'محاكاه', 'cashier', 'drawer', 'pos', 'shift', 'simulator'])) {
+      return {
+        text: isEn
+          ? `The Cashier & Drawer screen lets you open shifts with an opening float, log petty-cash drawer expenses, split payments (Cash + Visa), print thermal 58/80mm checks, and test it directly in the interactive Cashier POS simulator right inside our hero section!`
+          : `شاشة الكاشير في سفرة QR منفصلة تماماً وبسيطة: بتفتح الوردية برصيد الدرج، تسجّل مصروفات الدرج النثرية لحظياً، تقسّم الدفع كاش وفيزا، تطبع حراري 58 أو 80mm، وتقدر تجربها فوراً دلوقتي في محاكاة الكاشير الحية في بداية الصفحة!`,
         quickReplies: isEn
           ? [
               { label: 'How do Captain & Kitchen work?', query: 'Explain Captain and Kitchen KDS' },
               { label: 'Menu Themes & WhatsApp', query: 'Tell me about Menu Themes and WhatsApp' },
-              { label: 'How to Register Free', query: 'How do I start now?' },
+              { label: 'Offers & Pricing', query: 'What offers and pricing do you have?' },
             ]
           : [
               { label: 'وشاشات الكابتن والمطبخ؟', query: 'احكيلي عن الكابتن والمطبخ' },
               { label: 'ثيمات المنيو والواتساب', query: 'قولي عن ثيمات المنيو والواتساب' },
-              { label: 'إزاي أسجل مطعمي مجاناً؟', query: 'إزاي أبدأ وأسجل مطعمي؟' },
+              { label: 'العروض والأسعار', query: 'إيه العروض والأسعار المتاحة؟' },
             ],
       };
     }
@@ -1245,18 +1351,18 @@ export function generateSanforReply(rawQuery: string, input: SanforBrainInput): 
     if (matchesAnyIntent(query, ['مطبخ', 'كابتن', 'هوست', 'صاله', 'ترابيزه', 'طابعه', 'حراري', 'kitchen', 'kds', 'captain', 'host', 'printer', 'thermal'])) {
       return {
         text: isEn
-          ? `Every team member gets their own isolated screen: Captains handle assigned halls, split guest bills, and table service calls; Host manages table seating & turnover; Kitchen Chefs see live color-coded KDS stations with overdue timers & thermal chits!`
-          : `كل واحد في الفريق ليه شاشته المستقلة: الكابتن بيدير صالاته وطلبات الضيوف (نداء، تنظيف، مناديل، شيك) وفصل حساب كل شخص على نفس الترابيزة، الهوست بيشوف الترابيزات الفاضية والمشغولة، وشيف المطبخ ليه شاشة KDS بألوان المحطات وتنبيه التأخير وطباعة البون تلقائياً!`,
+          ? `Every team member gets their own isolated screen: Captains handle assigned halls, split guest bills, and table service calls; Host manages table seating & turnover; Kitchen Chefs see live color-coded KDS stations with overdue timers & split 58/80mm thermal chits!`
+          : `كل واحد في الفريق ليه شاشته المستقلة: الكابتن بيدير صالاته وطلبات الضيوف (نداء، تنظيف، مناديل، شيك) وفصل حساب كل شخص على نفس الترابيزة، الهوست بيشوف الترابيزات الفاضية والمشغولة، وشيف المطبخ ليه شاشة KDS بألوان المحطات وتنبيه التأخير وطباعة البون المقسم لكل محطة تلقائياً!`,
         quickReplies: isEn
           ? [
               { label: 'Staff Permissions (RBAC)', query: 'How do staff permissions work?' },
               { label: 'Cashier & Accountant', query: 'Explain Cashier and Accountant screens' },
-              { label: 'Register Now', query: 'How do I start now?' },
+              { label: 'Offers & Free Trial', query: 'What offers and pricing are live?' },
             ]
           : [
               { label: 'إزاي أتحكم في صلاحيات الموظفين؟', query: 'احكيلي عن صلاحيات الموظفين' },
               { label: 'الكاشير والمحاسب', query: 'احكيلي عن الكاشير والمحاسب' },
-              { label: 'إزاي أبدأ الآن؟', query: 'إزاي أبدأ وأسجل مطعمي؟' },
+              { label: 'العروض والتسجيل المجاني', query: 'إيه العروض والأسعار؟' },
             ],
       };
     }
@@ -1264,8 +1370,8 @@ export function generateSanforReply(rawQuery: string, input: SanforBrainInput): 
     if (matchesAnyIntent(query, ['ثيم', 'ثيمات', 'تصميم', 'الوان', 'داكن', 'فاتح', 'منيو', 'theme', 'themes', 'design', 'menu', 'dark', 'light'])) {
       return {
         text: isEn
-          ? `Soufra QR gives you 10+ completely different interactive menu layouts (not just color swaps!) plus independent Light & Dark color customization with automatic readability contrast protection.`
-          : `في سفرة QR عندك أكتر من ١٠ ثيمات منيو مختلفة كلياً في الشكل والتفاعل (مش مجرد تغيير ألوان!)، وكمان تقدر تخصّص ألوان الوضع الفاتح والوضع الداكن بشكل مستقل تماماً مع حماية ذكية لوضوح القراءة!`,
+          ? `Soufra QR gives you 10+ completely different interactive menu layouts (all visible in our Theme Grid showcase!) plus independent Light & Dark color customization and instant preview directly from the hero switcher or Theme Gallery.`
+          : `في سفرة QR عندك أكتر من ١٠ ثيمات منيو مختلفة كلياً في الشكل والتفاعل (كلهم ظاهرين قدامك في شبكة الثيمات عشان تعاينهم مباشرة!)، وكمان كل مطعم ليه حرية تخصيص ألوانه في الوضع الفاتح والداكن بشكل مستقل!`,
         quickReplies: isEn
           ? [
               { label: 'WhatsApp Ordering Fees?', query: 'Are there fees on WhatsApp ordering?' },
@@ -1278,6 +1384,23 @@ export function generateSanforReply(rawQuery: string, input: SanforBrainInput): 
       };
     }
 
+    if (matchesAnyIntent(query, ['سريع', 'كلاود', 'دومين', 'تحميل', 'تثبيت', 'اكورديون', 'اعدادات', 'ترس', 'cloudflare', 'speed', 'domain', 'pwa', 'accordion', 'settings'])) {
+      return {
+        text: isEn
+          ? `Soufra QR runs at edge speed on Cloudflare (qr.soufra.workers.dev) with instant asset caching, installable PWA mode inside the top-bar Settings gear, and an interactive Accordion Feature Explorer with Single-Open Focus Mode!`
+          : `منصة سفرة QR شغالة بسرعة فائقة على شبكة Cloudflare Edge (qr.soufra.workers.dev) مع كاش ذكي للصور والأصول، وتقدر تثبّت التطبيق PWA أو تغيّر اللغة والمظهر أو تدخل كبوابة ملاك/موظفين من أيقونة الترس في الشريط العلوي الثابت، وتستكشف المميزات بأسلوب الفتح والغلق السلس (أكورديون)!`,
+        quickReplies: isEn
+          ? [
+              { label: 'Launch Offers & Pricing', query: 'What offers and pricing are active?' },
+              { label: 'Cashier Simulator', query: 'Explain Cashier and Drawer POS' },
+            ]
+          : [
+              { label: 'عروض التشغيل والأسعار', query: 'إيه العروض والأسعار المتاحة؟' },
+              { label: 'شاشة الكاشير والمحاكاة', query: 'احكيلي عن شاشة الكاشير' },
+            ],
+      };
+    }
+
     if (matchesAnyIntent(query, ['فروع', 'فرع', 'محاسب', 'مراجعه', 'صلاحيه', 'صلاحيات', 'branch', 'branches', 'accountant', 'rbac', 'audit', 'pdf'])) {
       return {
         text: isEn
@@ -1285,11 +1408,11 @@ export function generateSanforReply(rawQuery: string, input: SanforBrainInput): 
           : `سفرة QR بيدعم فروع متعددة (كل فرع بلينك منيو مستقل و١ إلى ٣ ورديات يومياً)، و٢١ صلاحية مفصّلة لكل موظف، وشاشة محاسب بتدقق الشيكات المغلقة والورديات، مع تصدير تقارير PDF بضغطة زر!`,
         quickReplies: isEn
           ? [
-              { label: 'Register Your Restaurant', query: 'How do I start now?' },
+              { label: 'Offers & Register Free', query: 'How do I start and what offers exist?' },
               { label: 'Menu Themes & WhatsApp', query: 'Tell me about Menu Themes and WhatsApp' },
             ]
           : [
-              { label: 'إزاي أسجل مطعمي دلوقتي؟', query: 'إزاي أبدأ وأسجل مطعمي؟' },
+              { label: 'العروض وتسجيل المطعم', query: 'إيه العروض وإزاي أبدأ؟' },
               { label: 'ثيمات المنيو والواتساب', query: 'قولي عن ثيمات المنيو' },
             ],
       };
@@ -1298,20 +1421,20 @@ export function generateSanforReply(rawQuery: string, input: SanforBrainInput): 
     // Ambiguous / broad landing query -> offer clarification chips
     return {
       text: isEn
-        ? `${actor ? `Got you, ${actor}! ` : ''}Which part of Soufra QR would you like me to clarify first — POS Cashier & Accountant, Captain & Kitchen KDS, Menu Themes & WhatsApp, or Pricing & Registration?`
-        : `${actor ? `من عيني يا ${actor}! ` : ''}تحب أشرحلك أنهي جزء الأول في سفرة QR: تقصد شاشة الكاشير والمحاسب، ولا شاشات الكابتن والمطبخ، ولا ثيمات المنيو والواتساب، ولا الأسعار وخطوات التسجيل؟`,
+        ? `${actor ? `Got you, ${actor}! ` : ''}Which part of Soufra QR would you like me to clarify first — Launch Offers & Pricing, POS Cashier Simulator, Captain & Kitchen KDS, or the 10+ Menu Themes?`
+        : `${actor ? `من عيني يا ${actor}! ` : ''}تحب أشرحلك أنهي جزء الأول في سفرة QR: عروض التفعيل والأسعار، ولا شاشة الكاشير والمحاكاة الحية، ولا الكابتن والمطبخ KDS، ولا معرض ثيمات المنيو؟`,
       quickReplies: isEn
         ? [
-            { label: 'Cashier & POS', query: 'Explain Cashier and Drawer POS' },
+            { label: 'Offers & Free Start', query: 'What offers and pricing are active?' },
+            { label: 'Cashier & POS Simulator', query: 'Explain Cashier and Drawer POS' },
             { label: 'Captain & Kitchen KDS', query: 'Explain Captain and Kitchen KDS' },
             { label: '10+ Themes & WhatsApp', query: 'Tell me about Menu Themes and WhatsApp' },
-            { label: 'Pricing & Free Start', query: 'How do I register my restaurant and pricing?' },
           ]
         : [
-            { label: 'شاشة الكاشير والدرج', query: 'احكيلي عن شاشة الكاشير' },
+            { label: 'العروض والأسعار المجانية', query: 'إيه العروض والأسعار المتاحة؟' },
+            { label: 'شاشة الكاشير والمحاكاة', query: 'احكيلي عن شاشة الكاشير' },
             { label: 'الكابتن وشاشات المطبخ', query: 'احكيلي عن الكابتن والمطبخ' },
             { label: 'ثيمات المنيو والواتساب', query: 'قولي عن ثيمات المنيو والواتساب' },
-            { label: 'الأسعار والتسجيل المجاني', query: 'إزاي أبدأ وأسجل مطعمي والأسعار؟' },
           ],
     };
   }

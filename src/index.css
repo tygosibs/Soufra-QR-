@@ -105,6 +105,62 @@
   animation: soufra-qr-scan 2.8s ease-in-out infinite;
 }
 
+@keyframes soufra-qr-color-scan {
+  0% {
+    transform: translateY(4%);
+    background-color: #e8833a;
+    box-shadow: 0 0 14px rgba(232, 131, 58, 0.85);
+  }
+  33% {
+    transform: translateY(50%);
+    background-color: #2f8f5b;
+    box-shadow: 0 0 14px rgba(47, 143, 91, 0.85);
+  }
+  66% {
+    transform: translateY(88%);
+    background-color: #38bdf8;
+    box-shadow: 0 0 14px rgba(56, 189, 248, 0.85);
+  }
+  100% {
+    transform: translateY(4%);
+    background-color: #e8833a;
+    box-shadow: 0 0 14px rgba(232, 131, 58, 0.85);
+  }
+}
+
+.animate-qr-color-scan {
+  animation: soufra-qr-color-scan 3.4s ease-in-out infinite;
+}
+
+@keyframes soufra-sanfor-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-9px);
+  }
+}
+
+.animate-sanfor-float {
+  animation: soufra-sanfor-float 4.2s ease-in-out infinite;
+}
+
+@keyframes soufra-hero-fade-up {
+  0% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0px);
+  }
+}
+
+.animate-hero-fade-up {
+  animation: soufra-hero-fade-up 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 @keyframes soufra-stage-pulse {
   0%,
   100% {
@@ -143,6 +199,9 @@
   }
   .animate-soufra-marquee,
   .animate-qr-scan,
+  .animate-qr-color-scan,
+  .animate-sanfor-float,
+  .animate-hero-fade-up,
   .animate-stage-pulse,
   .animate-price-pulse {
     animation: none !important;
