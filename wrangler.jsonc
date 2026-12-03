@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "soufra-qr",
+  "name": "qr",
   "compatibility_date": "2026-02-01",
   "assets": {
     "directory": "./dist",

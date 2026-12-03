@@ -349,7 +349,7 @@ export function SqlAndLinksHubTab() {
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-600 dark:text-sky-400">
               <Globe className="w-4 h-4" />
-              Cloudflare Workers SPA Routing Ready (_redirects + wrangler.jsonc)
+              Cloudflare Workers SPA Routing Ready (wrangler.jsonc)
             </div>
             <h3 className="text-base font-black text-slate-900 dark:text-white">
               {isEn
