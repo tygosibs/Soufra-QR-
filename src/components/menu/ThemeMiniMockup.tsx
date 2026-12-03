@@ -91,6 +91,132 @@ export function ThemeMiniMockup({ themeId, isEn, customTheme }: ThemeMiniMockupP
     );
   }
 
+  if (themeId === 'theme-10') {
+    return (
+      <div className="rounded-xl overflow-hidden border border-[#E6D9C3] bg-[#F3EBDD] text-[#0E1B3D] text-[11px] shadow-sm">
+        <div className="px-3 py-2 bg-[#FBF7EF] border-b border-[#E6D9C3] flex items-center justify-between">
+          <span className="font-extrabold">{isEn ? 'Gadaana Booklet' : 'منيو الجدعنة'}</span>
+          <span className="font-mono text-[9px] text-[#E8833A] font-bold">010-1234-56</span>
+        </div>
+        <div className="p-2.5 space-y-2">
+          <div className="flex gap-1 text-[9px]">
+            <span className="px-2 py-0.5 rounded bg-[#E8833A] text-white font-bold">
+              {isEn ? 'Grills' : 'مشويات'}
+            </span>
+            <span className="px-2 py-0.5 rounded bg-white border border-[#E6D9C3]">
+              {isEn ? 'Pasta' : 'مكرونات'}
+            </span>
+            <span className="px-2 py-0.5 rounded bg-white border border-[#E6D9C3]">
+              {isEn ? 'Drinks' : 'عصائر'}
+            </span>
+          </div>
+          <div className="rounded-lg bg-white border border-[#E6D9C3] p-2 flex items-center justify-between shadow-inner">
+            <span className="text-[10px] font-bold">‹ {isEn ? 'Page 1/12' : 'صفحة ١ / ١٢'}</span>
+            <span className="px-2 py-0.5 rounded bg-[#25D366] text-slate-950 text-[9px] font-extrabold">
+              {isEn ? 'Swipe PDF' : 'تقليب فوري ›'}
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (themeId === 'theme-12') {
+    return (
+      <div className="rounded-xl overflow-hidden border border-[#EAD8C5] bg-[#FBF5EE] text-[#2C1810] text-[11px] shadow-sm">
+        <div className="relative h-20">
+          <img
+            src="/src/assets/images/dish_wagyu_steak_1795708400681.jpg"
+            alt="Editorial"
+            className="w-full h-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+          <div className="absolute bottom-1.5 inset-x-2.5 flex items-center justify-between text-white">
+            <span className="font-extrabold">{isEn ? 'Editorial Lookbook' : 'المجلة الفاخرة'}</span>
+            <span className="px-1.5 py-0.5 rounded bg-[#B45309] text-[9px] font-bold">25% OFF</span>
+          </div>
+        </div>
+        <div className="p-2 flex items-center justify-between bg-white text-[10px]">
+          <span className="font-bold">{isEn ? 'Chef Signature Steak' : 'ستيك الشيف الخاص'}</span>
+          <span className="font-mono font-bold text-[#B45309]">480 EGP</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (themeId === 'theme-13') {
+    return (
+      <div className="rounded-xl overflow-hidden border border-slate-200 bg-[#F8FAFC] text-slate-900 p-2.5 text-[11px] space-y-2 shadow-sm">
+        <div className="flex gap-1.5 overflow-hidden text-[9px]">
+          <span className="px-2 py-1 rounded-lg bg-[#DC2626] text-white font-bold">
+            {isEn ? 'All' : 'الكل'}
+          </span>
+          <span className="px-2 py-1 rounded-lg bg-white border border-slate-200">
+            {isEn ? 'Burgers' : 'برجر'}
+          </span>
+          <span className="px-2 py-1 rounded-lg bg-white border border-slate-200">
+            {isEn ? 'Drinks' : 'مشروبات'}
+          </span>
+        </div>
+        <div className="p-2 rounded-lg bg-white border border-slate-200 flex items-center justify-between">
+          <div>
+            <div className="font-bold">{isEn ? 'Crispy Combo' : 'كومبو كريسبي'}</div>
+            <div className="text-[9px] text-slate-500 line-through">240</div>
+          </div>
+          <span className="px-2 py-0.5 rounded-lg bg-[#DC2626] text-white font-mono font-bold text-[10px]">
+            - 1 + · 189
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  if (themeId === 'theme-14') {
+    return (
+      <div className="rounded-xl border border-[#D4AF37]/40 bg-[#090D16] text-white p-2.5 text-[11px] space-y-2 shadow-sm">
+        <div className="flex items-center justify-between text-[9px] text-[#D4AF37] font-bold">
+          <span>3D SPOTLIGHT</span>
+          <span>20% OFF</span>
+        </div>
+        <div className="rounded-xl border border-white/15 bg-[#121826] p-2 flex items-center gap-2 shadow-lg transform -rotate-1">
+          <img
+            src="/src/assets/images/dish_smash_burger_1795708400580.jpg"
+            alt="3D Dish"
+            className="w-10 h-10 rounded-lg object-cover"
+          />
+          <div className="flex-1 min-w-0">
+            <div className="font-bold truncate">{isEn ? 'Truffle Gold Burger' : 'برجر ترافل ذهبي'}</div>
+            <div className="flex items-center gap-1.5 text-[9px] font-mono">
+              <span className="line-through opacity-50">350</span>
+              <span className="text-[#D4AF37] font-bold">280 EGP</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (themeId === 'theme-15') {
+    return (
+      <div className="rounded-xl border border-[#E2E8F0] bg-[#FAF7F2] text-[#1E293B] p-2.5 text-[11px] space-y-1.5 shadow-sm">
+        <div className="flex items-center justify-between border-b border-slate-200 pb-1 font-bold text-[10px]">
+          <span>{isEn ? 'Compact Price Board' : 'قائمة الأسعار المدمجة'}</span>
+          <span className="text-[#0F766E]">EGP</span>
+        </div>
+        {[
+          { ar: 'لاتيه إسبريسو مزدوج', en: 'Double Espresso Latte', p: '95' },
+          { ar: 'كرواسون زبدة فرنسي', en: 'French Butter Croissant', p: '110' },
+          { ar: 'كيك فستق بالكريمة', en: 'Pistachio Cream Cake', p: '165' },
+        ].map((row, idx) => (
+          <div key={idx} className="flex items-center justify-between border-b border-dashed border-slate-300/70 pb-1 text-[10px]">
+            <span className="truncate font-semibold">{isEn ? row.en : row.ar}</span>
+            <span className="font-mono font-bold text-[#0F766E] tabular-nums">{row.p}</span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   if (themeId === 'theme-11') {
     return (
       <div className="rounded-xl overflow-hidden border border-black/15 bg-[#EFEAE2] text-[#111B21] text-[11px] shadow-sm">

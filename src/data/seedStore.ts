@@ -19,6 +19,7 @@ import {
   WhatsAppMessage,
   WorkShiftRecord,
 } from '../types/soufra';
+import { DEFAULT_LANDING_STUDIO } from './landingSkins';
 
 export const FULL_PERMISSIONS: EffectivePermissions = {
   canViewOrders: true,
@@ -1304,6 +1305,33 @@ export const INITIAL_PLATFORM_CONFIG: PlatformLayoutConfig = {
     'Launch interactive QR menus with 10+ distinct layouts, multi-guest split table checks, commission-free WhatsApp phone ordering, and instant station-split thermal printing.',
   ctaPrimaryAr: 'سجّل مطعمك الآن مجاناً',
   ctaPrimaryEn: 'Register Your Restaurant Free',
+  heroMedia: {
+    mode: 'default_sanfor',
+    imageUrl: '',
+    videoUrl: '',
+    aspectPreset: 'auto',
+    captionAr: '',
+    captionEn: '',
+  },
+  heroBackgroundImageUrl: '',
+  heroBackgroundOpacity: 18,
+  landingSplashOffer: {
+    enabled: false,
+    badgeAr: 'هدية ترحيبية حصرية',
+    badgeEn: 'Exclusive Welcome Gift',
+    titleAr: 'افتح منيو مطعمك الاحترافي الآن واحصل على خصم التفعيل',
+    titleEn: 'Launch Your Interactive QR Menu & Unlock Setup Bonus',
+    subtitleAr: 'تجربة كاملة تشمل شاشات الكاشير والكابتن والهوست والمطبخ مع ١٠+ ثيمات جاهزة بدون عمولات على الطلبات.',
+    subtitleEn: 'Includes Cashier, Captain, Host, Kitchen KDS, and 10+ themes with 0% commission per order.',
+    promoCode: 'SOUFRA2026',
+    ctaAr: 'استلام الهدية الآن',
+    ctaEn: 'Claim Welcome Gift',
+    targetAction: 'register',
+    backgroundImageUrl: '',
+    backgroundOpacity: 24,
+    videoUrl: '',
+    aspectPreset: 'auto',
+  },
   ownerBirthdayNotifyDaysBefore: 2,
   showLandingOffers: true,
   landingOffers: [
@@ -1335,6 +1363,7 @@ export const INITIAL_PLATFORM_CONFIG: PlatformLayoutConfig = {
     },
   ],
   landingCustomSections: [],
+  landingStudio: { ...DEFAULT_LANDING_STUDIO },
   navItems: [
     { id: 'landing', labelAr: 'الرئيسية', labelEn: 'Overview', visible: true },
     { id: 'admin', labelAr: 'لوحة المطعم', labelEn: 'Dashboard', visible: true },
@@ -1364,8 +1393,13 @@ export const INITIAL_PLATFORM_CONFIG: PlatformLayoutConfig = {
     { id: 'capabilities', labelAr: '04 · شاشات الفريق والعمليات المالية', labelEn: '04 · Team Screens & Vault Ops', visible: true },
   ],
   themeOrder: [
+    'theme-10',
     'theme-5',
+    'theme-14',
     'theme-11',
+    'theme-12',
+    'theme-13',
+    'theme-15',
     'theme-4',
     'theme-8',
     'theme-9',

@@ -8,6 +8,7 @@ import type {
   Hall,
   LandingCustomSection,
   LandingOfferBanner,
+  LandingSplashPromoConfig,
   MenuItem,
   MenuOffer,
   Order,
@@ -70,6 +71,8 @@ export interface SanforBrainInput {
   sanforKnowledge: SanforKnowledgeItem[];
   showLandingOffers?: boolean;
   landingOffers?: LandingOfferBanner[];
+  landingSplashOffer?: LandingSplashPromoConfig;
+  heroMediaMode?: string;
   landingCustomSections?: LandingCustomSection[];
   visitorName?: string;
   expectingName?: boolean;
@@ -493,13 +496,13 @@ export function generateSanforGreeting(input: SanforBrainInput): SanforReply {
           ? [
               { label: 'How do I start?', query: 'How do I register my restaurant?' },
               { label: 'Cashier & Kitchen KDS', query: 'Explain Cashier and Kitchen screens' },
-              { label: '10+ Menu Themes', query: 'Tell me about Menu Themes and WhatsApp' },
+              { label: '15 Themes & PDF Menu', query: 'Tell me about Menu Themes and WhatsApp' },
               { label: 'Pricing & Commissions', query: 'What are the pricing and WhatsApp fees?' },
             ]
           : [
               { label: 'إزاي أبدأ بمطعمي؟', query: 'إزاي أبدأ وأسجل مطعمي؟' },
               { label: 'الكاشير وشاشات المطبخ', query: 'احكيلي عن شاشة الكاشير والمطبخ' },
-              { label: 'ثيمات المنيو والواتساب', query: 'قولي عن ثيمات المنيو والواتساب' },
+              { label: '١٥ ثيم ومنيو الجدعنة PDF', query: 'قولي عن ثيمات المنيو والواتساب' },
               { label: 'الأسعار والعمولات', query: 'الأسعار والباقات كام؟' },
             ],
       };
@@ -792,9 +795,17 @@ function handleGuestMenuConversation(
               ? `${p.value}% ${isEn ? 'OFF' : 'خصم'}`
               : p.promoType === 'fixed'
                 ? `${p.value} ${currency} ${isEn ? 'OFF' : 'خصم'}`
-                : isEn
-                  ? 'Special Discount'
-                  : 'ميزة مجانية'
+                : p.promoType === 'free_delivery'
+                  ? isEn
+                    ? 'Free Delivery'
+                    : 'توصيل مجاني'
+                  : p.promoType === 'bogo'
+                    ? isEn
+                      ? 'Buy 1 Get 1'
+                      : '١ + ١ مجاناً'
+                    : isEn
+                      ? 'Waive Service Charge'
+                      : 'إلغاء رسوم الخدمة'
           }`,
       )
       .join('\n');
@@ -1290,31 +1301,51 @@ export function generateSanforReply(rawQuery: string, input: SanforBrainInput): 
         'promo',
       ])
     ) {
+      const splashGiftAr =
+        input.landingSplashOffer?.enabled
+          ? `\n🎁 هدية الدخول الحصرية: ${input.landingSplashOffer.titleAr}${
+              input.landingSplashOffer.promoCode ? ` (كود: ${input.landingSplashOffer.promoCode})` : ''
+            }`
+          : '';
+      const splashGiftEn =
+        input.landingSplashOffer?.enabled
+          ? `\n🎁 Exclusive Welcome Gift: ${input.landingSplashOffer.titleEn}${
+              input.landingSplashOffer.promoCode ? ` (Code: ${input.landingSplashOffer.promoCode})` : ''
+            }`
+          : '';
       const offerSummaryAr =
-        activeLandingOffers.length > 0
-          ? `\n\n🎁 عروض التفعيل الشغالة دلوقتي:\n${activeLandingOffers
-              .slice(0, 3)
-              .map(
-                (o) =>
-                  `• ${o.titleAr}${o.promoCode ? ` (كود: ${o.promoCode})` : ''} — ${o.subtitleAr}`,
-              )
-              .join('\n')}`
+        activeLandingOffers.length > 0 || splashGiftAr
+          ? `${splashGiftAr}${
+              activeLandingOffers.length > 0
+                ? `\n\n🎁 عروض التفعيل الشغالة دلوقتي:\n${activeLandingOffers
+                    .slice(0, 3)
+                    .map(
+                      (o) =>
+                        `• ${o.titleAr}${o.promoCode ? ` (كود: ${o.promoCode})` : ''} — ${o.subtitleAr}`,
+                    )
+                    .join('\n')}`
+                : ''
+            }`
           : '';
       const offerSummaryEn =
-        activeLandingOffers.length > 0
-          ? `\n\n🎁 Active Launch Offers right now:\n${activeLandingOffers
-              .slice(0, 3)
-              .map(
-                (o) =>
-                  `• ${o.titleEn}${o.promoCode ? ` (Code: ${o.promoCode})` : ''} — ${o.subtitleEn}`,
-              )
-              .join('\n')}`
+        activeLandingOffers.length > 0 || splashGiftEn
+          ? `${splashGiftEn}${
+              activeLandingOffers.length > 0
+                ? `\n\n🎁 Active Launch Offers right now:\n${activeLandingOffers
+                    .slice(0, 3)
+                    .map(
+                      (o) =>
+                        `• ${o.titleEn}${o.promoCode ? ` (Code: ${o.promoCode})` : ''} — ${o.subtitleEn}`,
+                    )
+                    .join('\n')}`
+                : ''
+            }`
           : '';
 
       return {
         text: isEn
-          ? `You can start free today with 1 branch, unlimited menu items, all ${10}+ themes, and zero commission on WhatsApp orders! Pro Hospitality OS is 490 EGP/mo covering Cashier Vault, Captain, Host, Accountant, Split Thermal Print, and KDS.${offerSummaryEn}`
-          : `تقدر تبدأ دلوقتي مجاناً بفرع واحد وأصناف غير محدودة وكل ثيمات المنيو وبـ ٠٪ عمولة على طلبات الواتساب! والباقة الاحترافية بـ ٤٩٠ ج.م شهرياً شاملة الكاشير والخزنة والكابتن والاستقبال والمحاسب وشاشات المطبخ والطباعة الحرارية.${offerSummaryAr}`,
+          ? `You can start free today with 1 branch, unlimited menu items, all 15 interactive themes (including Gadaana PDF Flipbook!), 1-Click Style Packs, and zero commission on WhatsApp orders! Pro Hospitality OS is 490 EGP/mo covering Cashier Vault, Captain, Host, Accountant, Split Thermal Print, and KDS.${offerSummaryEn}`
+          : `تقدر تبدأ دلوقتي مجاناً بفرع واحد وأصناف غير محدودة وكل الـ ١٥ ثيم للمنيو (ومعاهم منيو الجدعنة لتحويل الـ PDF بدون تحميل) وباقات المظهر الفورية وبـ ٠٪ عمولة على طلبات الواتساب! والباقة الاحترافية بـ ٤٩٠ ج.م شهرياً شاملة الكاشير والخزنة والكابتن والاستقبال والمحاسب وشاشات المطبخ والطباعة الحرارية.${offerSummaryAr}`,
         quickReplies: isEn
           ? [
               { label: 'Cashier Simulator & POS', query: 'Explain Cashier and Drawer POS' },
@@ -1367,11 +1398,11 @@ export function generateSanforReply(rawQuery: string, input: SanforBrainInput): 
       };
     }
 
-    if (matchesAnyIntent(query, ['ثيم', 'ثيمات', 'تصميم', 'الوان', 'داكن', 'فاتح', 'منيو', 'theme', 'themes', 'design', 'menu', 'dark', 'light'])) {
+    if (matchesAnyIntent(query, ['ثيم', 'ثيمات', 'تصميم', 'الوان', 'داكن', 'فاتح', 'منيو', 'فيديو', 'تيك توك', 'يوتيوب', 'ريلز', 'صور', 'معرض', 'خط', 'خطوط', 'استوديو', 'واجهه', 'واجهات', 'ثلاثي', 'حركه', 'جدعنه', 'كتاب', 'pdf', 'theme', 'themes', 'design', 'menu', 'dark', 'light', 'video', 'gallery', 'font', 'fonts', 'studio', 'skin', '3d', 'palette', 'gadaana', 'flipbook'])) {
       return {
         text: isEn
-          ? `Soufra QR gives you 10+ completely different interactive menu layouts (all visible in our Theme Grid showcase!) plus independent Light & Dark color customization and instant preview directly from the hero switcher or Theme Gallery.`
-          : `في سفرة QR عندك أكتر من ١٠ ثيمات منيو مختلفة كلياً في الشكل والتفاعل (كلهم ظاهرين قدامك في شبكة الثيمات عشان تعاينهم مباشرة!)، وكمان كل مطعم ليه حرية تخصيص ألوانه في الوضع الفاتح والداكن بشكل مستقل!`,
+          ? `Soufra QR packs a full Menu & Design Studio: Super Admins get 29 Landing UI Skins with 3D Hero Perspective, while Restaurant Owners unlock 15 interactive QR themes — including "Gadaana Booklet" (converts PDF/images into instant zero-download flipbook pages), 1-Click Style Packs, Global 3D Motion & Card Radius controls, 20 Arabic/English fonts, 8 Color Encyclopedias, and per-dish Before/After Deals + BOGO offers!`
+          : `منصة سفرة QR بقى فيها استوديو تصميم كامل: السوبر أدمن عنده ٢٩ واجهة لصفحة الهبوط، وأصحاب المطاعم ليهم ١٥ ثيم منيو تفاعلي — ومنهم ثيم "منيو الجدعنة" (اللي بيحول ملف الـ PDF أو الصور لكتاب صفحات متقلب فوراً بدون ما العميل يحمل أي ملف!) + باقات المظهر بضغطة واحدة + استوديو الـ 3D واللمعان وحركات ظهور الأطباق + ٢٠ خط عربي وإنجليزي + ٨ موسوعات ألوان + عروض قبل وبعد و ١+١ على كل صنف!`,
         quickReplies: isEn
           ? [
               { label: 'WhatsApp Ordering Fees?', query: 'Are there fees on WhatsApp ordering?' },
@@ -1421,20 +1452,20 @@ export function generateSanforReply(rawQuery: string, input: SanforBrainInput): 
     // Ambiguous / broad landing query -> offer clarification chips
     return {
       text: isEn
-        ? `${actor ? `Got you, ${actor}! ` : ''}Which part of Soufra QR would you like me to clarify first — Launch Offers & Pricing, POS Cashier Simulator, Captain & Kitchen KDS, or the 10+ Menu Themes?`
-        : `${actor ? `من عيني يا ${actor}! ` : ''}تحب أشرحلك أنهي جزء الأول في سفرة QR: عروض التفعيل والأسعار، ولا شاشة الكاشير والمحاكاة الحية، ولا الكابتن والمطبخ KDS، ولا معرض ثيمات المنيو؟`,
+        ? `${actor ? `Got you, ${actor}! ` : ''}Which part of Soufra QR would you like me to clarify first — Launch Offers & Pricing, POS Cashier Simulator, Captain & Kitchen KDS, or our 29 UI Skins, 20 Bilingual Fonts & 8 Color Encyclopedias?`
+        : `${actor ? `من عيني يا ${actor}! ` : ''}تحب أشرحلك أنهي جزء الأول في سفرة QR: عروض التفعيل والأسعار، ولا شاشة الكاشير والمحاكاة الحية، ولا الكابتن والمطبخ KDS، ولا استوديو الـ ٢٩ واجهة والـ ٢٠ خط و٨ موسوعات الألوان؟`,
       quickReplies: isEn
         ? [
             { label: 'Offers & Free Start', query: 'What offers and pricing are active?' },
             { label: 'Cashier & POS Simulator', query: 'Explain Cashier and Drawer POS' },
             { label: 'Captain & Kitchen KDS', query: 'Explain Captain and Kitchen KDS' },
-            { label: '10+ Themes & WhatsApp', query: 'Tell me about Menu Themes and WhatsApp' },
+            { label: '15 Themes & PDF Flipbook', query: 'Tell me about Menu Themes and WhatsApp' },
           ]
         : [
             { label: 'العروض والأسعار المجانية', query: 'إيه العروض والأسعار المتاحة؟' },
             { label: 'شاشة الكاشير والمحاكاة', query: 'احكيلي عن شاشة الكاشير' },
             { label: 'الكابتن وشاشات المطبخ', query: 'احكيلي عن الكابتن والمطبخ' },
-            { label: 'ثيمات المنيو والواتساب', query: 'قولي عن ثيمات المنيو والواتساب' },
+            { label: '١٥ ثيم ومنيو الجدعنة PDF', query: 'قولي عن ثيمات المنيو والواتساب' },
           ],
     };
   }

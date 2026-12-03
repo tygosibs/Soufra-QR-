@@ -2,20 +2,26 @@ import { useMemo, useState } from 'react';
 import {
   Cake,
   ExternalLink,
+  Eye,
+  Film,
   Gift,
   Heart,
+  Image as ImageIcon,
   MapPin,
   Plus,
   Search,
   Sparkles,
   Tag,
   Trash2,
+  Upload,
   Users,
   X,
 } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
+import { compressImageFileToDataUrl } from '../../lib/imageCompression';
 import { buildBirthdayOfferWhatsAppText, buildWhatsAppShareUrl } from '../../lib/thermalPrinter';
-import { MenuOffer, OrderType, RestaurantBranch, RestaurantPromoCode } from '../../types/soufra';
+import { MediaAspectPreset, MenuOffer, OrderType, RestaurantBranch, RestaurantPromoCode } from '../../types/soufra';
+import { SmartMediaFrame } from '../SmartMediaFrame';
 
 function daysUntilNextBirthday(birthDate?: string): number | null {
   if (!birthDate) return null;
@@ -105,6 +111,15 @@ export function CustomersOffersTab() {
   const [offerText, setOfferText] = useState('#FFFFFF');
   const [offerPromoCode, setOfferPromoCode] = useState('');
   const [offerDiscountPct, setOfferDiscountPct] = useState('10');
+  const [offerBgImageUrl, setOfferBgImageUrl] = useState('');
+  const [offerBgOpacity, setOfferBgOpacity] = useState(28);
+  const [offerVideoUrl, setOfferVideoUrl] = useState('');
+  const [offerAspectPreset, setOfferAspectPreset] = useState<MediaAspectPreset>('auto');
+  const [offerCtaAr, setOfferCtaAr] = useState('استلام العرض / الهدية');
+  const [offerCtaEn, setOfferCtaEn] = useState('Claim Gift / Offer');
+  const [offerMarqueeDir, setOfferMarqueeDir] = useState<'auto' | 'rtl' | 'ltr'>('auto');
+  const [offerRequireSignupCopy, setOfferRequireSignupCopy] = useState(true);
+  const [previewOfferModal, setPreviewOfferModal] = useState<MenuOffer | null>(null);
 
   // Promo Code Builder state
   const [promoCode, setPromoCode] = useState('');
@@ -259,12 +274,22 @@ export function CustomersOffersTab() {
       textColor: offerText,
       promoCode: offerPromoCode.trim().toUpperCase(),
       discountPercent: Number(offerDiscountPct) || 0,
+      backgroundImageUrl: offerBgImageUrl.trim() || undefined,
+      backgroundOpacity: offerBgOpacity,
+      videoUrl: offerVideoUrl.trim() || undefined,
+      aspectPreset: offerAspectPreset,
+      ctaLabelAr: offerCtaAr.trim() || undefined,
+      ctaLabelEn: offerCtaEn.trim() || undefined,
+      marqueeDirection: offerMarqueeDir,
+      requireSignupCopyFlow: offerRequireSignupCopy,
       isActive: true,
     });
     setOfferTitleAr('');
     setOfferTitleEn('');
     setOfferSubAr('');
     setOfferPromoCode('');
+    setOfferBgImageUrl('');
+    setOfferVideoUrl('');
   };
 
   const handleCreatePromo = (e: React.FormEvent) => {
@@ -604,7 +629,12 @@ export function CustomersOffersTab() {
                 <option value="top">{isEn ? 'Top Strip' : 'شريط أعلى الصفحة'}</option>
                 <option value="above_grid">{isEn ? 'Above Menu Grid' : 'فوق قائمة الأطباق'}</option>
                 <option value="below_grid">{isEn ? 'Below Menu Grid' : 'أسفل قائمة الأطباق'}</option>
+                <option value="floating">{isEn ? 'Floating Corner Card' : 'بطاقة عائمة بالمنيو'}</option>
+                <option value="in_feed">{isEn ? 'In-Feed Dish Grid Card' : 'بطاقة عرض داخل قائمة الأطباق'}</option>
                 <option value="popup_welcome">{isEn ? 'Welcome Card Banner' : 'بطاقة ترحيب بالمنيو'}</option>
+                <option value="fullscreen_splash">
+                  {isEn ? 'Full-Screen Welcome Gift Splash' : 'شاشة عرض كاملة عند فتح المنيو (هدية + X)'}
+                </option>
               </select>
             </div>
             <div>
@@ -617,6 +647,7 @@ export function CustomersOffersTab() {
                 className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
               >
                 <option value="marquee">{isEn ? 'Scrolling Marquee' : 'شريط إخباري متحرك'}</option>
+                <option value="orbit">{isEn ? 'Rotating Orbit Ring' : 'حلقة إضاءة دائرة (Orbit)'}</option>
                 <option value="bounce">{isEn ? 'Gentle Bounce' : 'نبض وحركة ناعمة'}</option>
                 <option value="fade">{isEn ? 'Fade Entrance' : 'ظهور متدرج'}</option>
                 <option value="static">{isEn ? 'Static Banner' : 'ثابت بدون حركة'}</option>
@@ -686,6 +717,128 @@ export function CustomersOffersTab() {
                 <span>{isEn ? 'Publish Offer' : 'نشر العرض'}</span>
               </button>
             </div>
+
+            {/* Optional Translucent Background Photo, Opacity, Promo Video & CTA */}
+            <div className="sm:col-span-2 lg:col-span-4 grid grid-cols-1 md:grid-cols-3 gap-3 pt-3 border-t border-slate-200 dark:border-slate-800 text-xs">
+              <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold flex items-center gap-1.5">
+                    <ImageIcon className="w-3.5 h-3.5 text-amber-500" />
+                    <span>{isEn ? 'Background Photo' : 'صورة خلفية العرض'}</span>
+                  </span>
+                  <span className="font-mono text-[11px] font-bold text-amber-600">{offerBgOpacity}%</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={offerBgImageUrl}
+                    onChange={(e) => setOfferBgImageUrl(e.target.value)}
+                    placeholder="https://..."
+                    className="flex-1 min-w-[120px] px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                  />
+                  <label className="px-2.5 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold cursor-pointer inline-flex items-center gap-1">
+                    <Upload className="w-3 h-3" />
+                    <span>{isEn ? 'Upload' : 'رفع'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        const compressed = await compressImageFileToDataUrl(file, {
+                          maxDimension: 1000,
+                          quality: 0.8,
+                        });
+                        setOfferBgImageUrl(compressed.dataUrl);
+                      }}
+                    />
+                  </label>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={offerBgOpacity}
+                  onChange={(e) => setOfferBgOpacity(Number(e.target.value))}
+                  className="w-full accent-amber-500"
+                />
+              </div>
+
+              <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-2">
+                <span className="font-bold flex items-center gap-1.5">
+                  <Film className="w-3.5 h-3.5 text-amber-500" />
+                  <span>{isEn ? 'Optional Offer Video Link' : 'فيديو داخل العرض (اختياري)'}</span>
+                </span>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={offerVideoUrl}
+                  onChange={(e) => setOfferVideoUrl(e.target.value)}
+                  placeholder="YouTube / TikTok / Facebook / MP4"
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                />
+                <select
+                  value={offerAspectPreset}
+                  onChange={(e) => setOfferAspectPreset(e.target.value as MediaAspectPreset)}
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                >
+                  <option value="auto">{isEn ? 'Auto Aspect' : 'مقاس تلقائي'}</option>
+                  <option value="16:9">16:9</option>
+                  <option value="9:16">9:16</option>
+                  <option value="4:5">4:5</option>
+                  <option value="1:1">1:1</option>
+                </select>
+              </div>
+
+              <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-2">
+                <span className="font-bold flex items-center gap-1.5">
+                  <Gift className="w-3.5 h-3.5 text-amber-500" />
+                  <span>{isEn ? 'Splash CTA Label' : 'نص زر استلام الهدية'}</span>
+                </span>
+                <input
+                  type="text"
+                  value={offerCtaAr}
+                  onChange={(e) => setOfferCtaAr(e.target.value)}
+                  placeholder="استلام العرض / الهدية"
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                />
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={offerCtaEn}
+                  onChange={(e) => setOfferCtaEn(e.target.value)}
+                  placeholder="Claim Gift / Offer"
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                />
+                <div className="pt-1 space-y-1.5 border-t border-slate-200 dark:border-slate-800">
+                  <select
+                    value={offerMarqueeDir}
+                    onChange={(e) => setOfferMarqueeDir(e.target.value as 'auto' | 'rtl' | 'ltr')}
+                    className="w-full px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+                  >
+                    <option value="auto">{isEn ? 'Ticker Direction: Auto (Language)' : 'اتجاه الشريط: تلقائي حسب اللغة'}</option>
+                    <option value="rtl">{isEn ? 'Ticker: Right to Left (Arabic)' : 'اتجاه الشريط: يمين لليسار (عربي)'}</option>
+                    <option value="ltr">{isEn ? 'Ticker: Left to Right (English)' : 'اتجاه الشريط: يسار لليمين (إنجليزي)'}</option>
+                  </select>
+                  <label className="flex items-center gap-1.5 text-[11px] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={offerRequireSignupCopy}
+                      onChange={(e) => setOfferRequireSignupCopy(e.target.checked)}
+                      className="accent-amber-500"
+                    />
+                    <span>
+                      {isEn
+                        ? 'Copy promo & auto-open guest signup to claim'
+                        : 'نسخ الكود + توجيه للتسجيل لاستلام الهدية'}
+                    </span>
+                  </label>
+                </div>
+              </div>
+            </div>
           </form>
 
           <div className="space-y-3">
@@ -707,10 +860,22 @@ export function CustomersOffersTab() {
                     </div>
                     <div className="text-xs text-slate-500">
                       {o.placement} · {o.animation} {o.promoCode ? `· ${o.promoCode}` : ''}
+                      {o.marqueeDirection && o.marqueeDirection !== 'auto' ? ` · ${o.marqueeDirection.toUpperCase()}` : ''}
+                      {o.requireSignupCopyFlow ? (isEn ? ' · Signup+Copy' : ' · نسخ+تسجيل') : ''}
+                      {o.videoUrl ? (isEn ? ' · Video' : ' · فيديو') : ''}
+                      {o.backgroundImageUrl ? (isEn ? ' · Bg Photo' : ' · صورة خلفية') : ''}
                     </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewOfferModal(o)}
+                    className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1"
+                  >
+                    <Eye className="w-3.5 h-3.5 text-amber-500" />
+                    <span>{isEn ? 'Preview' : 'معاينة'}</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => toggleMenuOffer(o.id)}
@@ -733,6 +898,89 @@ export function CustomersOffersTab() {
               </div>
             ))}
           </div>
+
+          {previewOfferModal && (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+              onClick={() => setPreviewOfferModal(null)}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="relative w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl shadow-2xl border border-white/20"
+                style={{
+                  backgroundColor: previewOfferModal.bgColor,
+                  color: previewOfferModal.textColor,
+                }}
+              >
+                {previewOfferModal.backgroundImageUrl && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-3xl"
+                  >
+                    <img
+                      src={previewOfferModal.backgroundImageUrl}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      style={{ opacity: (previewOfferModal.backgroundOpacity ?? 25) / 100 }}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
+                <div className="relative z-10 p-6 sm:p-7 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <span className="px-3 py-1 rounded-xl bg-black/25 text-xs font-extrabold inline-flex items-center gap-1.5">
+                      <Gift className="w-4 h-4" />
+                      <span>{previewOfferModal.placement}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewOfferModal(null)}
+                      className="p-2 rounded-xl bg-black/25 hover:bg-black/40"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <h3 className="text-xl font-extrabold">
+                    {isEn ? previewOfferModal.titleEn : previewOfferModal.titleAr}
+                  </h3>
+                  {(previewOfferModal.subtitleAr || previewOfferModal.subtitleEn) && (
+                    <p className="text-xs opacity-90">
+                      {isEn ? previewOfferModal.subtitleEn : previewOfferModal.subtitleAr}
+                    </p>
+                  )}
+                  {previewOfferModal.videoUrl && (
+                    <SmartMediaFrame
+                      url={previewOfferModal.videoUrl}
+                      kindHint="video"
+                      aspectPreset={previewOfferModal.aspectPreset || 'auto'}
+                      stagedDelayMs={0}
+                      lazyOnVisible={false}
+                      title={isEn ? previewOfferModal.titleEn : previewOfferModal.titleAr}
+                      isEn={isEn}
+                    />
+                  )}
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/20">
+                    {previewOfferModal.promoCode ? (
+                      <span className="px-3 py-1.5 rounded-xl bg-black/25 font-mono text-xs font-bold">
+                        {previewOfferModal.promoCode}
+                      </span>
+                    ) : (
+                      <span />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setPreviewOfferModal(null)}
+                      className="px-4 py-2 rounded-xl bg-white text-slate-950 text-xs font-extrabold"
+                    >
+                      {isEn
+                        ? previewOfferModal.ctaLabelEn || 'Claim Offer'
+                        : previewOfferModal.ctaLabelAr || 'استلام الهدية'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -764,6 +1012,8 @@ export function CustomersOffersTab() {
               >
                 <option value="percent">{isEn ? 'Percentage (%)' : 'نسبة مئوية (%)'}</option>
                 <option value="fixed">{isEn ? 'Fixed Amount' : 'مبلغ ثابت'}</option>
+                <option value="free_delivery">{isEn ? 'Free Delivery' : 'توصيل مجاني'}</option>
+                <option value="bogo">{isEn ? 'Buy 1 Get 1 (BOGO Gift)' : 'اشترِ ١ واحصل على ١ (هدية)'}</option>
                 <option value="waive_service">{isEn ? 'Waive Service Charge' : 'إلغاء رسوم الخدمة'}</option>
               </select>
             </div>
@@ -811,9 +1061,17 @@ export function CustomersOffersTab() {
                       ? `${p.value}% OFF`
                       : p.promoType === 'fixed'
                         ? `-${p.value} ${activeRestaurant.currency}`
-                        : isEn
-                          ? 'Free Service'
-                          : 'إلغاء الخدمة'}{' '}
+                        : p.promoType === 'free_delivery'
+                          ? isEn
+                            ? 'Free Delivery'
+                            : 'توصيل مجاني'
+                          : p.promoType === 'bogo'
+                            ? isEn
+                              ? 'Buy 1 Get 1'
+                              : '١ + ١ هدية'
+                            : isEn
+                              ? 'Free Service'
+                              : 'إلغاء الخدمة'}{' '}
                     · {isEn ? `Min ${p.minOrder}` : `حد أدنى ${p.minOrder}`}
                   </div>
                 </div>

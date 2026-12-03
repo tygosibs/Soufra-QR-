@@ -10,7 +10,12 @@ export type BuiltinThemeId =
   | 'theme-7'
   | 'theme-8'
   | 'theme-9'
-  | 'theme-11';
+  | 'theme-10'
+  | 'theme-11'
+  | 'theme-12'
+  | 'theme-13'
+  | 'theme-14'
+  | 'theme-15';
 
 export type ThemeId = BuiltinThemeId | string;
 
@@ -249,6 +254,15 @@ export interface ItemAddon {
   price: number;
 }
 
+export type MediaAspectPreset = 'auto' | '16:9' | '9:16' | '4:5' | '1:1';
+
+export interface DishMediaEntry {
+  id: string;
+  type: 'image' | 'video';
+  url: string;
+  aspectPreset?: MediaAspectPreset;
+}
+
 export interface MenuItem {
   id: string;
   restaurantId: string;
@@ -258,7 +272,13 @@ export interface MenuItem {
   descriptionAr: string;
   descriptionEn: string;
   basePrice: number;
+  originalPrice?: number;
+  offerKind?: 'none' | 'percent' | 'fixed' | 'bogo' | 'daily_special';
+  offerLabelAr?: string;
+  offerLabelEn?: string;
+  dailyDealActive?: boolean;
   imageUrl: string;
+  mediaGallery?: DishMediaEntry[];
   calories?: number;
   isSpicy: boolean;
   isAvailable: boolean;
@@ -373,8 +393,17 @@ export interface MenuOffer {
   titleEn: string;
   subtitleAr: string;
   subtitleEn: string;
-  placement: 'top' | 'above_grid' | 'below_grid' | 'floating' | 'popup_welcome';
+  placement:
+    | 'top'
+    | 'above_grid'
+    | 'below_grid'
+    | 'floating'
+    | 'popup_welcome'
+    | 'fullscreen_splash'
+    | 'in_feed';
   animation: 'static' | 'marquee' | 'orbit' | 'bounce' | 'fade';
+  marqueeDirection?: 'auto' | 'rtl' | 'ltr';
+  requireSignupCopyFlow?: boolean;
   bgColor: string;
   textColor: string;
   promoCode?: string;
@@ -382,6 +411,12 @@ export interface MenuOffer {
   targetPhone?: string;
   packagePricePerPerson?: number;
   askPreferredDate?: boolean;
+  backgroundImageUrl?: string;
+  backgroundOpacity?: number;
+  videoUrl?: string;
+  aspectPreset?: MediaAspectPreset;
+  ctaLabelAr?: string;
+  ctaLabelEn?: string;
   isActive: boolean;
   sortOrder: number;
 }
@@ -390,7 +425,7 @@ export interface RestaurantPromoCode {
   id: string;
   restaurantId: string;
   code: string;
-  promoType: 'percent' | 'fixed' | 'free_delivery' | 'waive_service';
+  promoType: 'percent' | 'fixed' | 'free_delivery' | 'waive_service' | 'bogo';
   value: number;
   minOrder: number;
   isActive: boolean;
@@ -514,6 +549,32 @@ export interface RestaurantBranch {
   shifts?: WorkShiftConfig[];
 }
 
+export interface MenuStudioConfig {
+  motionStyle: LandingMotionRevealStyle;
+  tilt3D: boolean;
+  shineEffect: boolean;
+  cardRadiusPx: number;
+}
+
+export interface GadaanaBookletPage {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  imageUrl: string;
+  sortOrder: number;
+}
+
+export interface GadaanaMenuConfig {
+  pages: GadaanaBookletPage[];
+  contactPhones: string[];
+  whatsappPhone?: string;
+  addressAr?: string;
+  addressEn?: string;
+  bookletSubtitleAr?: string;
+  bookletSubtitleEn?: string;
+  showTableServiceButton?: boolean;
+}
+
 export interface Restaurant {
   id: string;
   ownerId: string;
@@ -540,6 +601,9 @@ export interface Restaurant {
   colorMode: MenuColorMode;
   lightThemeColors?: Partial<ThemeColorSet>;
   darkThemeColors?: Partial<ThemeColorSet>;
+  menuTypography?: TypographyConfig;
+  menuStudio?: MenuStudioConfig;
+  gadaanaMenu?: GadaanaMenuConfig;
   menuColumns: 1 | 2 | 3;
   taxRate: number;
   serviceCharge: number;
@@ -593,6 +657,8 @@ export interface LandingSectionConfig {
   labelEn: string;
   navGroup?: 'overview' | 'features' | 'growth';
   visible: boolean;
+  backgroundImageUrl?: string;
+  backgroundOpacity?: number;
 }
 
 export interface LandingOfferBanner {
@@ -623,6 +689,35 @@ export interface LandingCustomSection {
   ctaEn?: string;
   targetAction?: 'register' | 'menu' | 'staff' | 'contact';
   visible: boolean;
+  backgroundImageUrl?: string;
+  backgroundOpacity?: number;
+}
+
+export interface HeroMediaConfig {
+  mode: 'default_sanfor' | 'image' | 'video' | 'hidden';
+  imageUrl?: string;
+  videoUrl?: string;
+  aspectPreset?: MediaAspectPreset;
+  captionAr?: string;
+  captionEn?: string;
+}
+
+export interface LandingSplashPromoConfig {
+  enabled: boolean;
+  badgeAr: string;
+  badgeEn: string;
+  titleAr: string;
+  titleEn: string;
+  subtitleAr: string;
+  subtitleEn: string;
+  promoCode?: string;
+  ctaAr: string;
+  ctaEn: string;
+  targetAction: 'register' | 'menu' | 'contact';
+  backgroundImageUrl?: string;
+  backgroundOpacity?: number;
+  videoUrl?: string;
+  aspectPreset?: MediaAspectPreset;
 }
 
 export type SanforKnowledgeScope = 'all' | 'landing' | 'dashboard' | 'menu';
@@ -641,6 +736,80 @@ export interface SanforKnowledgeItem {
   createdAt: string;
 }
 
+export type TypographyPersonaId =
+  | 'heritage'
+  | 'luxury'
+  | 'modern'
+  | 'handmade'
+  | 'artistic'
+  | 'editorial'
+  | 'minimal-tech'
+  | 'gallery-classic';
+
+export interface TypographyConfig {
+  personaId?: TypographyPersonaId;
+  arHeadingFont: string;
+  arBodyFont: string;
+  enHeadingFont: string;
+  enBodyFont: string;
+  headingWeight: number;
+  bodyWeight: number;
+  headingScale: number; // 80..140 percentage
+  bodyScale: number; // 85..125 percentage
+}
+
+export type LandingLayoutEngine =
+  | 'soufra-original'
+  | 'lusion-3d'
+  | 'spotlight-editorial'
+  | 'snellenberg-motion'
+  | 'cult-avant'
+  | 'shadcn-saas'
+  | 'cruip-video'
+  | 'magic-bento'
+  | 'vercel-saas'
+  | 'apple-scroll'
+  | 'aceternity-3d'
+  | 'eldora-luxury'
+  | 'ixartz-modular'
+  | 'cairo-atelier'
+  | 'noir-film'
+  | 'swiss-grid'
+  | 'bento-hub';
+
+export type LandingMotionRevealStyle =
+  | 'none'
+  | 'smooth-up'
+  | 'slide-sides'
+  | 'zoom-in'
+  | 'flip-3d';
+
+export type Hero3DMode = 'auto' | '3d' | 'static';
+
+export type LandingTopNavStyle =
+  | 'classic-bar'
+  | 'floating-glass'
+  | 'centered-brand'
+  | 'minimal-split'
+  | 'bordered-editorial';
+
+export interface LandingStudioConfig {
+  skinId: string;
+  layoutEngine: LandingLayoutEngine;
+  topNavStyle: LandingTopNavStyle;
+  hero3DMode: Hero3DMode;
+  motionStyle: LandingMotionRevealStyle;
+  tilt3D: boolean;
+  shineEffect: boolean;
+  smoothScroll: boolean;
+  cardRadiusPx: number;
+  useCustomColors: boolean;
+  activePaletteId?: string;
+  lightColors?: Partial<ThemeColorSet>;
+  darkColors?: Partial<ThemeColorSet>;
+  typography: TypographyConfig;
+}
+
 export interface PlatformLayoutConfig {
   platformLogoUrl?: string;
   heroTitleAr: string;
@@ -649,10 +818,15 @@ export interface PlatformLayoutConfig {
   heroSubtitleEn: string;
   ctaPrimaryAr: string;
   ctaPrimaryEn: string;
+  heroMedia?: HeroMediaConfig;
+  heroBackgroundImageUrl?: string;
+  heroBackgroundOpacity?: number;
+  landingSplashOffer?: LandingSplashPromoConfig;
   ownerBirthdayNotifyDaysBefore?: number;
   showLandingOffers?: boolean;
   landingOffers?: LandingOfferBanner[];
   landingCustomSections?: LandingCustomSection[];
+  landingStudio?: LandingStudioConfig;
   navItems: NavButtonConfig[];
   dashboardTabs: DashboardTabConfig[];
   landingSections: LandingSectionConfig[];

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -16,6 +16,7 @@ import {
   Eye,
   Flame,
   Focus,
+  Gift,
   Languages,
   Layers,
   Lock,
@@ -40,7 +41,12 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
+import { DEFAULT_LANDING_STUDIO } from '../data/landingSkins';
+import { buildBilingualFontCssVars } from '../data/typographyCatalog';
+import { resolvePolaritySafeThemeColors } from '../lib/contrastGuard';
+import { parseMediaSource } from '../lib/mediaEmbed';
 import { ThemeId } from '../types/soufra';
+import { SmartMediaFrame } from './SmartMediaFrame';
 import { ThemeMiniMockup } from './menu/ThemeMiniMockup';
 import { MainRoute } from './TopNav';
 
@@ -120,6 +126,8 @@ interface LandingModuleEntry {
   subtitleAr: string;
   subtitleEn: string;
   bgTint?: 'sand' | 'ivory';
+  backgroundImageUrl?: string;
+  backgroundOpacity?: number;
 }
 
 interface AccordionSectionShellProps {
@@ -130,6 +138,8 @@ interface AccordionSectionShellProps {
   isOpen: boolean;
   onToggle: () => void;
   bgTint?: 'sand' | 'ivory';
+  backgroundImageUrl?: string;
+  backgroundOpacity?: number;
   children: React.ReactNode;
 }
 
@@ -141,18 +151,40 @@ function AccordionSectionShell({
   isOpen,
   onToggle,
   bgTint = 'ivory',
+  backgroundImageUrl,
+  backgroundOpacity = 18,
   children,
 }: AccordionSectionShellProps) {
+  const clampedOpacity = Math.min(100, Math.max(0, backgroundOpacity ?? 18)) / 100;
   return (
     <section
       id={domId}
-      className={`scroll-mt-20 border-t border-[#E6D9C3] dark:border-slate-800 transition-colors ${
+      className={`relative overflow-hidden scroll-mt-20 border-t border-[#E6D9C3] dark:border-slate-800 transition-colors ${
         bgTint === 'sand'
           ? 'bg-[#F3EBDD] dark:bg-[#090D16]'
           : 'bg-[#FBF7EF] dark:bg-[#0F1624]'
       }`}
     >
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      {/* Layer 1: Optional Translucent Background Image (Always Beneath Text & Cards) */}
+      {backgroundImageUrl && backgroundImageUrl.trim() && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-0 select-none overflow-hidden"
+        >
+          <img
+            src={backgroundImageUrl}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            style={{ opacity: clampedOpacity }}
+            className="w-full h-full object-cover"
+          />
+        </div>
+      )}
+
+      {/* Layer 2: Crisp Foreground Typography & Interactive Controls */}
+      <div className="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-6 py-6 sm:py-8 rouh-reveal">
         <button
           type="button"
           onClick={onToggle}
@@ -160,14 +192,14 @@ function AccordionSectionShell({
           className="w-full flex items-center justify-between gap-4 text-start group py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8833A] rounded-xl"
         >
           <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-            <span className="font-mono text-xs sm:text-sm font-extrabold px-2.5 py-1 rounded-lg bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 tabular-nums shrink-0">
+            <span className="font-mono text-xs sm:text-sm font-extrabold px-2.5 py-1 rounded-lg bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 tabular-nums shrink-0 soufra-accent-cta">
               {indexNum}
             </span>
             <div className="min-w-0">
-              <h2 className="text-lg sm:text-2xl font-extrabold text-[#0E1B3D] dark:text-white group-hover:text-[#14285A] dark:group-hover:text-[#FDBA74] transition-colors">
+              <h2 className="text-lg sm:text-2xl font-extrabold text-[#0E1B3D] dark:text-white group-hover:text-[#14285A] dark:group-hover:text-[#FDBA74] transition-colors soufra-ink-heading">
                 {title}
               </h2>
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-0.5 line-clamp-2">
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-0.5 line-clamp-2 soufra-ink-body">
                 {subtitle}
               </p>
             </div>
@@ -196,7 +228,7 @@ export function LandingHub({
   onCloseDrawer,
   onScrollSpyChange,
 }: LandingHubProps) {
-  const { lang, isRtl, platformConfig, allThemes } = useApp();
+  const { lang, isRtl, darkMode, platformConfig, allThemes } = useApp();
 
   const isEn = lang === 'en';
   const ArrowIcon = isRtl ? ArrowLeft : ArrowRight;
@@ -229,8 +261,20 @@ export function LandingHub({
 
   const getCustomLabel = (id: string, defaultAr: string, defaultEn: string) => {
     const found = platformConfig.landingSections.find((s) => s.id === id);
-    if (!found) return { ar: defaultAr, en: defaultEn };
-    return { ar: found.labelAr || defaultAr, en: found.labelEn || defaultEn };
+    if (!found) {
+      return {
+        ar: defaultAr,
+        en: defaultEn,
+        backgroundImageUrl: '',
+        backgroundOpacity: 18,
+      };
+    }
+    return {
+      ar: found.labelAr || defaultAr,
+      en: found.labelEn || defaultEn,
+      backgroundImageUrl: found.backgroundImageUrl || '',
+      backgroundOpacity: found.backgroundOpacity ?? 18,
+    };
   };
 
   // Continuous, dynamically numbered modules list (ZERO skipped numbers!)
@@ -247,6 +291,8 @@ export function LandingHub({
         subtitleAr: 'باقات ترحيبية وأكواد خصم حصرية لأصحاب المطاعم والكافيهات عند التفعيل',
         subtitleEn: 'Active launch discounts and promo codes for venues subscribing today',
         bgTint: 'ivory',
+        backgroundImageUrl: lbl.backgroundImageUrl,
+        backgroundOpacity: lbl.backgroundOpacity,
       });
     }
 
@@ -264,6 +310,8 @@ export function LandingHub({
         subtitleAr: 'مسح الكود على الطاولة، اختيار الإضافات بتسعير لحظي، ونداء الكابتن والشيك',
         subtitleEn: 'Table scan, live modifier pricing, waiter alerts, and instant bill calls',
         bgTint: list.length % 2 === 0 ? 'ivory' : 'sand',
+        backgroundImageUrl: lbl.backgroundImageUrl,
+        backgroundOpacity: lbl.backgroundOpacity,
       });
     }
 
@@ -283,6 +331,8 @@ export function LandingHub({
         subtitleEn:
           'Every interactive menu theme displayed clearly for instant live preview',
         bgTint: list.length % 2 === 0 ? 'ivory' : 'sand',
+        backgroundImageUrl: lbl.backgroundImageUrl,
+        backgroundOpacity: lbl.backgroundOpacity,
       });
     }
 
@@ -300,6 +350,8 @@ export function LandingHub({
         subtitleAr: 'كل موظف يعمل على شاشته المخصصة بصلاحيات محددة ومزامنة سحابية فورية',
         subtitleEn: 'Each operational role runs in an isolated, real-time synced workspace',
         bgTint: list.length % 2 === 0 ? 'ivory' : 'sand',
+        backgroundImageUrl: lbl.backgroundImageUrl,
+        backgroundOpacity: lbl.backgroundOpacity,
       });
     }
 
@@ -317,6 +369,8 @@ export function LandingHub({
         subtitleAr: '٦ أدوات تشغيل ورقابة تفاعلية: فواتير موثقة، صلاحيات، عهدة الدرج، والولاء',
         subtitleEn: 'Interactive operational controls for drawer audits, permissions, and CRM',
         bgTint: list.length % 2 === 0 ? 'ivory' : 'sand',
+        backgroundImageUrl: lbl.backgroundImageUrl,
+        backgroundOpacity: lbl.backgroundOpacity,
       });
 
       const capLbl = getCustomLabel(
@@ -332,6 +386,8 @@ export function LandingHub({
         subtitleAr: 'التسعير الذكي، خريطة الصالات، محطات المطبخ، الطباعة الحرارية 58/80mm، والفروع',
         subtitleEn: 'Modifiers, live table map, KDS prep stations, thermal split printing, and branches',
         bgTint: list.length % 2 === 0 ? 'ivory' : 'sand',
+        backgroundImageUrl: capLbl.backgroundImageUrl,
+        backgroundOpacity: capLbl.backgroundOpacity,
       });
     }
 
@@ -344,6 +400,8 @@ export function LandingHub({
         subtitleAr: customSec.titleAr,
         subtitleEn: customSec.titleEn,
         bgTint: (list.length + idx) % 2 === 0 ? 'ivory' : 'sand',
+        backgroundImageUrl: customSec.backgroundImageUrl,
+        backgroundOpacity: customSec.backgroundOpacity,
       });
     });
 
@@ -357,6 +415,8 @@ export function LandingHub({
         subtitleAr: 'ابدأ التجربة مجاناً بدون عمولات على الطلبات وتوسع لجميع فروعك',
         subtitleEn: 'Zero commission per order — start free and scale across every branch',
         bgTint: list.length % 2 === 0 ? 'ivory' : 'sand',
+        backgroundImageUrl: lbl.backgroundImageUrl,
+        backgroundOpacity: lbl.backgroundOpacity,
       });
     }
 
@@ -370,6 +430,8 @@ export function LandingHub({
         subtitleAr: 'أرسل بيانات منشأتك لبدء التفعيل السريع أو طلب استشارة مباشرة',
         subtitleEn: 'Submit your venue info to prepare instant onboarding',
         bgTint: list.length % 2 === 0 ? 'ivory' : 'sand',
+        backgroundImageUrl: lbl.backgroundImageUrl,
+        backgroundOpacity: lbl.backgroundOpacity,
       });
     }
 
@@ -441,6 +503,20 @@ export function LandingHub({
   const [activeSectionId, setActiveSectionId] = useState<string>('hero');
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [copiedCode, setCopiedCode] = useState('');
+  const [splashDismissed, setSplashDismissed] = useState(false);
+  const [splashCodeCopied, setSplashCodeCopied] = useState(false);
+
+  const heroMedia = platformConfig.heroMedia || { mode: 'default_sanfor' as const };
+  const landingSplash = platformConfig.landingSplashOffer;
+  const parsedHeroVideo = useMemo(
+    () =>
+      heroMedia.mode === 'video' && heroMedia.videoUrl
+        ? parseMediaSource(heroMedia.videoUrl, heroMedia.aspectPreset || 'auto', 'video')
+        : null,
+    [heroMedia.mode, heroMedia.videoUrl, heroMedia.aspectPreset],
+  );
+  const isHeroVideoPortrait =
+    parsedHeroVideo?.resolvedAspect === '9:16' || parsedHeroVideo?.resolvedAspect === '4:5';
 
   // Hero instant 4-palette switcher + Live Cashier POS Simulator
   const [heroPresetIdx, setHeroPresetIdx] = useState(0);
@@ -591,6 +667,79 @@ export function LandingHub({
     }, 5000);
     return () => window.clearInterval(timer);
   }, [journeyAutoPlay]);
+
+  // Super Admin Landing Studio Skin, 3D Hero Perspective & Scroll Motion Engine
+  const studio = platformConfig.landingStudio || DEFAULT_LANDING_STUDIO;
+  const customColors = useMemo(
+    () => resolvePolaritySafeThemeColors(darkMode, studio.lightColors, studio.darkColors),
+    [darkMode, studio.lightColors, studio.darkColors],
+  );
+  const typographyVars = useMemo(
+    () => buildBilingualFontCssVars(studio.typography, lang),
+    [studio.typography, lang],
+  );
+  const naturally3DEngine =
+    studio.layoutEngine === 'lusion-3d' ||
+    studio.layoutEngine === 'aceternity-3d' ||
+    studio.layoutEngine === 'apple-scroll' ||
+    studio.layoutEngine === 'cult-avant';
+  const hero3DActive =
+    studio.hero3DMode === '3d' || (studio.hero3DMode === 'auto' && naturally3DEngine);
+
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const [heroTilt, setHeroTilt] = useState<{ rx: number; ry: number }>({ rx: 0, ry: 0 });
+
+  const handleHeroMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!hero3DActive) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = (e.clientX - rect.left) / rect.width - 0.5;
+    const y = (e.clientY - rect.top) / rect.height - 0.5;
+    setHeroTilt({ rx: Number((-y * 7).toFixed(2)), ry: Number((x * 8).toFixed(2)) });
+  };
+
+  useEffect(() => {
+    const root = canvasRef.current;
+    if (!root) return;
+    const targets = Array.from(root.querySelectorAll<HTMLElement>('.rouh-reveal'));
+    if (targets.length === 0) return;
+
+    if (studio.motionStyle === 'none' || typeof IntersectionObserver === 'undefined') {
+      targets.forEach((el) => el.classList.add('is-visible'));
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.06, rootMargin: '0px 0px -24px 0px' },
+    );
+
+    targets.forEach((el) => {
+      const rect = el.getBoundingClientRect();
+      if (rect.top < window.innerHeight * 0.95) {
+        el.classList.add('is-visible');
+      } else {
+        el.classList.remove('is-visible');
+        observer.observe(el);
+      }
+    });
+
+    const safetyTimer = window.setTimeout(() => {
+      targets.forEach((el) => el.classList.add('is-visible'));
+    }, 1200);
+
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(safetyTimer);
+    };
+  }, [studio.motionStyle, studio.skinId, openKeys]);
 
   const jumpToModule = (domId: string, moduleKey?: string) => {
     onCloseDrawer?.();
@@ -753,7 +902,28 @@ export function LandingHub({
   const showHero = isSectionVisible('hero');
 
   return (
-    <div className="min-h-screen bg-[#F3EBDD] text-[#0E1B3D] dark:bg-[#090D16] dark:text-[#F8FAFC] transition-colors">
+    <div
+      ref={canvasRef}
+      data-motion={studio.motionStyle}
+      data-shine={studio.shineEffect ? 'on' : 'off'}
+      data-tilt={studio.tilt3D ? 'on' : 'off'}
+      data-engine={studio.layoutEngine}
+      data-custom-colors={studio.useCustomColors ? 'on' : 'off'}
+      data-custom-radius={studio.skinId !== 'soufra-original' || studio.cardRadiusPx !== 20 ? 'on' : 'off'}
+      style={
+        {
+          ...typographyVars,
+          '--landing-bg': customColors.bgHex,
+          '--landing-card': customColors.cardHex,
+          '--landing-heading': customColors.headingHex,
+          '--landing-text': customColors.textHex,
+          '--landing-accent': customColors.accentHex,
+          '--landing-border': customColors.borderHex,
+          '--landing-radius': `${studio.cardRadiusPx ?? 20}px`,
+        } as React.CSSProperties
+      }
+      className="min-h-screen soufra-landing-canvas bg-[#F3EBDD] text-[#0E1B3D] dark:bg-[#090D16] dark:text-[#F8FAFC] transition-colors"
+    >
       {/* ================================================================ */}
       {/* CLEAN FEATURE-FOCUSED SIDEBAR DRAWER (NO LOGIN/THEME CLUTTER)     */}
       {/* ================================================================ */}
@@ -848,56 +1018,249 @@ export function LandingHub({
       )}
 
       {/* ================================================================ */}
-      {/* HERO SECTION WITH TRANSLUCENT SANFOR BACKDROP & LIVE SIMULATORS  */}
+      {/* FULL-SCREEN ENTRY PROMOTIONAL SPLASH (SUPER ADMIN CONTROLLED)    */}
+      {/* ================================================================ */}
+      {landingSplash?.enabled && !splashDismissed && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-[#090D16]/85 backdrop-blur-md"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="relative w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-3xl border border-[#E8833A]/50 bg-[#0E1B3D] text-[#FBF7EF] shadow-2xl">
+            {/* Layer 1: Optional Background Image with Opacity */}
+            {landingSplash.backgroundImageUrl && landingSplash.backgroundImageUrl.trim() && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-3xl select-none"
+              >
+                <img
+                  src={landingSplash.backgroundImageUrl}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  style={{
+                    opacity: Math.min(100, Math.max(0, landingSplash.backgroundOpacity ?? 24)) / 100,
+                  }}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            )}
+
+            {/* Layer 2: Splash Content & Close / Claim Gift CTA */}
+            <div className="relative z-10 p-6 sm:p-8 space-y-5">
+              <div className="flex items-start justify-between gap-3">
+                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#E8833A] text-slate-950 text-xs font-extrabold shadow-sm">
+                  <Gift className="w-4 h-4" />
+                  <span>{isEn ? landingSplash.badgeEn : landingSplash.badgeAr}</span>
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() => setSplashDismissed(true)}
+                  aria-label={isEn ? 'Close offer' : 'إغلاق العرض'}
+                  className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 transition-colors shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                <h2
+                  className="text-xl sm:text-3xl font-extrabold leading-snug text-white"
+                  style={{ textWrap: 'balance' }}
+                >
+                  {isEn ? landingSplash.titleEn : landingSplash.titleAr}
+                </h2>
+                {(landingSplash.subtitleAr || landingSplash.subtitleEn) && (
+                  <p className="text-xs sm:text-sm text-[#F3EBDD]/85 leading-relaxed">
+                    {isEn ? landingSplash.subtitleEn : landingSplash.subtitleAr}
+                  </p>
+                )}
+              </div>
+
+              {landingSplash.videoUrl && landingSplash.videoUrl.trim() && (
+                <SmartMediaFrame
+                  url={landingSplash.videoUrl}
+                  kindHint="video"
+                  aspectPreset={landingSplash.aspectPreset || 'auto'}
+                  stagedDelayMs={160}
+                  lazyOnVisible={false}
+                  title={isEn ? landingSplash.titleEn : landingSplash.titleAr}
+                  isEn={isEn}
+                />
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/15">
+                {landingSplash.promoCode ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      try {
+                        void navigator.clipboard.writeText(landingSplash.promoCode || '');
+                        setSplashCodeCopied(true);
+                        window.setTimeout(() => setSplashCodeCopied(false), 2000);
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 font-mono text-xs font-bold text-[#FDBA74] inline-flex items-center gap-2"
+                  >
+                    <Tag className="w-3.5 h-3.5" />
+                    <span>{landingSplash.promoCode}</span>
+                    {splashCodeCopied ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-300" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                ) : (
+                  <span />
+                )}
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setSplashDismissed(true)}
+                    className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-[#F3EBDD]"
+                  >
+                    {isEn ? 'Browse Site' : 'تصفح المنصة'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSplashDismissed(true);
+                      if (landingSplash.targetAction === 'menu') onNavigate('menu');
+                      else if (landingSplash.targetAction === 'contact')
+                        jumpToModule('landing-contact', 'contact');
+                      else onOpenAuth('register_restaurant');
+                    }}
+                    className="px-5 py-2.5 rounded-xl bg-[#E8833A] hover:opacity-95 text-slate-950 text-xs font-extrabold inline-flex items-center gap-2 shadow-lg"
+                  >
+                    <Gift className="w-4 h-4" />
+                    <span>{isEn ? landingSplash.ctaEn : landingSplash.ctaAr}</span>
+                    <ArrowIcon className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================ */}
+      {/* HERO SECTION WITH TRANSLUCENT BACKDROP & DYNAMIC MEDIA SLOT      */}
       {/* ================================================================ */}
       {showHero && (
         <section
           id="hero"
           className="relative overflow-hidden bg-[#F3EBDD] dark:bg-[#090D16] py-8 sm:py-12"
         >
-          {/* Translucent Atmospheric Sanfor Backdrop Layer */}
+          {/* Layer 1: Translucent Custom Hero Background OR Atmospheric Sanfor Watermark */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 overflow-hidden select-none"
+            className="pointer-events-none absolute inset-0 z-0 overflow-hidden select-none"
           >
-            <img
-              src={sanforMascotImg}
-              alt=""
-              className="absolute -bottom-6 end-4 w-[380px] sm:w-[460px] opacity-[0.07] dark:opacity-[0.08] object-contain blur-[1px]"
-            />
-            <div className="absolute inset-0 bg-gradient-to-b from-[#F3EBDD]/70 via-transparent to-[#F3EBDD] dark:from-[#090D16]/70 dark:to-[#090D16]" />
+            {platformConfig.heroBackgroundImageUrl &&
+            platformConfig.heroBackgroundImageUrl.trim() ? (
+              <img
+                src={platformConfig.heroBackgroundImageUrl}
+                alt=""
+                referrerPolicy="no-referrer"
+                style={{
+                  opacity:
+                    Math.min(100, Math.max(0, platformConfig.heroBackgroundOpacity ?? 18)) / 100,
+                }}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <>
+                <img
+                  src={sanforMascotImg}
+                  alt=""
+                  className="absolute -bottom-6 end-4 w-[380px] sm:w-[460px] opacity-[0.07] dark:opacity-[0.08] object-contain blur-[1px]"
+                />
+                <div className="absolute inset-0 bg-gradient-to-b from-[#F3EBDD]/70 via-transparent to-[#F3EBDD] dark:from-[#090D16]/70 dark:to-[#090D16]" />
+              </>
+            )}
           </div>
 
           <div className="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-6 space-y-8">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-              {/* Left/Start Column: Rich Readable Copy + Animated Mascot Strip */}
+              {/* Left/Start Column: Rich Readable Copy + Dynamic Media Slot */}
               <div className="lg:col-span-6 space-y-5 animate-hero-fade-up">
-                <div className="text-xs font-bold text-[#14285A] dark:text-[#FDBA74]">
-                  {isEn
-                    ? 'Hospitality Operating System · Live Cloud Sync · Cloudflare Edge'
-                    : 'منظومة الضيافة الرقمية · مزامنة لحظية شاملة · سرعة فائقة'}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-[#14285A] dark:text-[#FDBA74]">
+                    {isEn
+                      ? 'Hospitality Operating System · Live Cloud Sync · Cloudflare Edge'
+                      : 'منظومة الضيافة الرقمية · مزامنة لحظية شاملة · سرعة فائقة'}
+                  </div>
+
+                  {landingSplash?.enabled && splashDismissed && (
+                    <button
+                      type="button"
+                      onClick={() => setSplashDismissed(false)}
+                      className="px-2.5 py-1 rounded-lg bg-[#E8833A] text-slate-950 text-[11px] font-extrabold inline-flex items-center gap-1.5 shadow-sm hover:opacity-95"
+                    >
+                      <Gift className="w-3.5 h-3.5" />
+                      <span>{isEn ? landingSplash.badgeEn : landingSplash.badgeAr}</span>
+                    </button>
+                  )}
                 </div>
 
                 <h1
-                  className="text-2xl sm:text-3xl lg:text-[2.35rem] font-extrabold tracking-tight text-[#0E1B3D] dark:text-white leading-[1.24]"
+                  className="text-2xl sm:text-3xl lg:text-[2.35rem] font-extrabold tracking-tight text-[#0E1B3D] dark:text-white leading-[1.24] soufra-ink-heading"
                   style={{ textWrap: 'balance' }}
                 >
                   {isEn ? platformConfig.heroTitleEn : platformConfig.heroTitleAr}
                 </h1>
 
-                <p className="text-sm sm:text-base text-slate-700 dark:text-slate-300 leading-relaxed max-w-2xl">
+                <p className="text-sm sm:text-base text-slate-700 dark:text-slate-300 leading-relaxed max-w-2xl soufra-ink-body">
                   {isEn ? platformConfig.heroSubtitleEn : platformConfig.heroSubtitleAr}
                 </p>
 
-                {/* Mascot Spotlight + Key Capabilities */}
+                {/* Dynamic Hero Media Slot (Sanfor / Custom Image / Inline Video / Hidden) + Capabilities */}
                 <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 pt-1">
-                  <div className="shrink-0 flex flex-col items-center">
-                    <img
-                      src={sanforMascotImg}
-                      alt={isEn ? 'Sanfor El-Shatoor Mascot' : 'سنفور الشطور مساعد سفرة QR'}
-                      className="w-36 sm:w-44 h-auto object-contain bg-transparent animate-sanfor-float drop-shadow-md"
-                    />
-                  </div>
+                  {heroMedia.mode !== 'hidden' && (
+                    <div
+                      className={`shrink-0 flex flex-col items-center gap-1.5 ${
+                        heroMedia.mode === 'video' && heroMedia.videoUrl
+                          ? isHeroVideoPortrait
+                            ? 'w-44 sm:w-48'
+                            : 'w-full sm:w-64'
+                          : ''
+                      }`}
+                    >
+                      {heroMedia.mode === 'video' && heroMedia.videoUrl?.trim() ? (
+                        <SmartMediaFrame
+                          url={heroMedia.videoUrl}
+                          kindHint="video"
+                          aspectPreset={heroMedia.aspectPreset || 'auto'}
+                          stagedDelayMs={360}
+                          lazyOnVisible={false}
+                          constrainPortraitWidth={false}
+                          title={isEn ? platformConfig.heroTitleEn : platformConfig.heroTitleAr}
+                          isEn={isEn}
+                        />
+                      ) : heroMedia.mode === 'image' && heroMedia.imageUrl?.trim() ? (
+                        <img
+                          src={heroMedia.imageUrl}
+                          alt={isEn ? heroMedia.captionEn || 'Soufra QR' : heroMedia.captionAr || 'سفرة QR'}
+                          referrerPolicy="no-referrer"
+                          className="w-40 sm:w-48 max-h-52 rounded-2xl object-cover shadow-md border border-[#E6D9C3] dark:border-slate-700"
+                        />
+                      ) : (
+                        <img
+                          src={sanforMascotImg}
+                          alt={isEn ? 'Sanfor El-Shatoor Mascot' : 'سنفور الشطور مساعد سفرة QR'}
+                          className="w-36 sm:w-44 h-auto object-contain bg-transparent animate-sanfor-float drop-shadow-md"
+                        />
+                      )}
+                      {(heroMedia.captionAr || heroMedia.captionEn) && (
+                        <span className="text-[11px] font-bold text-[#14285A] dark:text-[#FDBA74] text-center">
+                          {isEn ? heroMedia.captionEn : heroMedia.captionAr}
+                        </span>
+                      )}
+                    </div>
+                  )}
 
                   <div className="space-y-2.5 text-xs sm:text-[13px] font-semibold text-[#0E1B3D] dark:text-slate-200 flex-1">
                     <div className="flex items-start gap-2">
@@ -940,7 +1303,7 @@ export function LandingHub({
                   <button
                     type="button"
                     onClick={() => onOpenAuth('register_restaurant')}
-                    className="px-6 py-3 rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 font-extrabold text-sm hover:opacity-95 transition-opacity inline-flex items-center gap-2 shadow-md"
+                    className="px-6 py-3 rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 font-extrabold text-sm hover:opacity-95 transition-opacity inline-flex items-center gap-2 shadow-md soufra-accent-cta"
                   >
                     <Store className="w-4 h-4 text-[#E8833A] dark:text-slate-950" />
                     <span>{isEn ? platformConfig.ctaPrimaryEn : platformConfig.ctaPrimaryAr}</span>
@@ -950,7 +1313,7 @@ export function LandingHub({
                   <button
                     type="button"
                     onClick={() => onNavigate('menu')}
-                    className="px-5 py-3 rounded-xl border border-[#14285A]/30 dark:border-slate-700 bg-[#FBF7EF] dark:bg-slate-900 font-bold text-sm text-[#0E1B3D] dark:text-white hover:bg-white dark:hover:bg-slate-800 inline-flex items-center gap-2"
+                    className="px-5 py-3 rounded-xl border border-[#14285A]/30 dark:border-slate-700 bg-[#FBF7EF] dark:bg-slate-900 font-bold text-sm text-[#0E1B3D] dark:text-white hover:bg-white dark:hover:bg-slate-800 inline-flex items-center gap-2 soufra-surface-card"
                   >
                     <Eye className="w-4 h-4 text-[#E8833A]" />
                     <span>{isEn ? 'Preview Live Menu' : 'جرّب المنيو الإلكتروني'}</span>
@@ -959,8 +1322,22 @@ export function LandingHub({
               </div>
 
               {/* Right/End Column: Animated Color-Shifting QR Scan + Interactive Cashier POS Simulation */}
-              <div className="lg:col-span-6 space-y-4">
-                <div className="p-4 sm:p-5 rounded-3xl border border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF]/95 dark:bg-[#0F1624]/95 shadow-xl space-y-4">
+              <div
+                className="lg:col-span-6 space-y-4"
+                onMouseMove={handleHeroMouseMove}
+                onMouseLeave={() => setHeroTilt({ rx: 0, ry: 0 })}
+              >
+                <div
+                  className="p-4 sm:p-5 rounded-3xl border border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF]/95 dark:bg-[#0F1624]/95 shadow-xl space-y-4 soufra-tilt-card soufra-surface-card"
+                  style={
+                    hero3DActive
+                      ? {
+                          transform: `perspective(1100px) rotateX(${heroTilt.rx}deg) rotateY(${heroTilt.ry}deg)`,
+                          transition: 'transform 160ms ease-out',
+                        }
+                      : undefined
+                  }
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E6D9C3] dark:border-slate-800">
                     <div className="flex items-center gap-2.5">
                       <img
@@ -1143,8 +1520,8 @@ export function LandingHub({
             </div>
 
             {/* Instant 4-Palette Switcher Bar Below Hero */}
-            <div className="p-4 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF] dark:bg-[#0F1624] flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-xs font-extrabold text-[#0E1B3D] dark:text-white">
+            <div className="p-4 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF] dark:bg-[#0F1624] flex flex-col md:flex-row md:items-center justify-between gap-3 soufra-surface-card">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-[#0E1B3D] dark:text-white soufra-ink-heading">
                 <Sparkles className="w-4 h-4 text-[#E8833A]" />
                 <span>
                   {isEn
@@ -1162,7 +1539,7 @@ export function LandingHub({
                       onClick={() => setHeroPresetIdx(idx)}
                       className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 transition-all ${
                         selected
-                          ? 'border-[#14285A] bg-[#14285A] text-[#FBF7EF] dark:border-[#E8833A] dark:bg-[#E8833A] dark:text-slate-950 shadow-sm'
+                          ? 'border-[#14285A] bg-[#14285A] text-[#FBF7EF] dark:border-[#E8833A] dark:bg-[#E8833A] dark:text-slate-950 shadow-sm soufra-accent-cta'
                           : 'border-[#E6D9C3] dark:border-slate-700 bg-white/80 dark:bg-slate-900 text-[#0E1B3D] dark:text-slate-200 hover:bg-white'
                       }`}
                     >
@@ -1183,7 +1560,7 @@ export function LandingHub({
       {/* ================================================================ */}
       {/* GLOBAL ACCORDION TOOLBAR (ALL OPEN BY DEFAULT + FOCUS MODE)      */}
       {/* ================================================================ */}
-      <div className="border-t border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF]/90 dark:bg-[#0F1624] py-3.5">
+      <div className="border-t border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF]/90 dark:bg-[#0F1624] py-3.5 soufra-surface-card">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs font-extrabold text-[#14285A] dark:text-slate-200">
             <Layers className="w-4 h-4 text-[#E8833A]" />
@@ -1253,12 +1630,14 @@ export function LandingHub({
               isOpen={isOpen}
               onToggle={() => toggleSectionOpen(mod.key)}
               bgTint={mod.bgTint}
+              backgroundImageUrl={mod.backgroundImageUrl}
+              backgroundOpacity={mod.backgroundOpacity}
             >
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 {activeLandingOffers.map((offer) => (
                   <div
                     key={offer.id}
-                    className="p-6 rounded-2xl border border-[#E8833A]/40 bg-[#14285A] text-[#FBF7EF] flex flex-col justify-between gap-4 shadow-lg"
+                    className="p-6 rounded-2xl border border-[#E8833A]/40 bg-[#14285A] text-[#FBF7EF] flex flex-col justify-between gap-4 shadow-lg soufra-tilt-card"
                   >
                     <div className="space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -1330,6 +1709,8 @@ export function LandingHub({
               isOpen={isOpen}
               onToggle={() => toggleSectionOpen(mod.key)}
               bgTint={mod.bgTint}
+              backgroundImageUrl={mod.backgroundImageUrl}
+              backgroundOpacity={mod.backgroundOpacity}
             >
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <button
@@ -1537,6 +1918,8 @@ export function LandingHub({
               isOpen={isOpen}
               onToggle={() => toggleSectionOpen(mod.key)}
               bgTint={mod.bgTint}
+              backgroundImageUrl={mod.backgroundImageUrl}
+              backgroundOpacity={mod.backgroundOpacity}
             >
               {/* All Active Themes Visible in Multi-Column Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -1548,10 +1931,10 @@ export function LandingHub({
                       key={t.id}
                       type="button"
                       onClick={() => setSelectedThemeId(t.id)}
-                      className={`text-start p-4 rounded-2xl border transition-all flex flex-col justify-between gap-3 ${
+                      className={`text-start p-4 rounded-2xl border transition-all flex flex-col justify-between gap-3 soufra-tilt-card ${
                         selected
-                          ? 'border-[#14285A] bg-[#14285A] text-[#FBF7EF] dark:border-[#E8833A] dark:bg-slate-800 shadow-lg'
-                          : 'border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900 text-[#0E1B3D] dark:text-slate-100 hover:border-[#E8833A]'
+                          ? 'border-[#14285A] bg-[#14285A] text-[#FBF7EF] dark:border-[#E8833A] dark:bg-slate-800 shadow-lg soufra-accent-cta'
+                          : 'border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900 text-[#0E1B3D] dark:text-slate-100 hover:border-[#E8833A] soufra-surface-card'
                       }`}
                     >
                       <div className="space-y-1.5">
@@ -1603,7 +1986,7 @@ export function LandingHub({
 
               {/* Live Selected Theme Full Showcase */}
               {activeGalleryTheme && (
-                <div className="p-5 sm:p-6 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+                <div className="p-5 sm:p-6 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center soufra-surface-card soufra-tilt-card">
                   <div className="lg:col-span-5 space-y-3">
                     <div className="text-xs font-extrabold text-[#E8833A]">
                       #{activeGalleryTheme.number} ·{' '}
@@ -1657,6 +2040,8 @@ export function LandingHub({
               isOpen={isOpen}
               onToggle={() => toggleSectionOpen(mod.key)}
               bgTint={mod.bgTint}
+              backgroundImageUrl={mod.backgroundImageUrl}
+              backgroundOpacity={mod.backgroundOpacity}
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap gap-2">
@@ -1696,7 +2081,7 @@ export function LandingHub({
                 </div>
               </div>
 
-              <div className="p-6 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center shadow-sm">
+              <div className="p-6 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center shadow-sm soufra-surface-card soufra-tilt-card">
                 <div className="lg:col-span-6 space-y-4">
                   <h3 className="text-xl font-extrabold text-[#0E1B3D] dark:text-white">
                     {isEn ? currentRole.titleEn : currentRole.titleAr}
@@ -1748,6 +2133,8 @@ export function LandingHub({
               isOpen={isOpen}
               onToggle={() => toggleSectionOpen(mod.key)}
               bgTint={mod.bgTint}
+              backgroundImageUrl={mod.backgroundImageUrl}
+              backgroundOpacity={mod.backgroundOpacity}
             >
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                 {/* Control 1 */}
@@ -2157,6 +2544,8 @@ export function LandingHub({
               isOpen={isOpen}
               onToggle={() => toggleSectionOpen(mod.key)}
               bgTint={mod.bgTint}
+              backgroundImageUrl={mod.backgroundImageUrl}
+              backgroundOpacity={mod.backgroundOpacity}
             >
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
                 {/* Dynamic Sizes & Modifiers */}
@@ -2430,6 +2819,8 @@ export function LandingHub({
               isOpen={isOpen}
               onToggle={() => toggleSectionOpen(mod.key)}
               bgTint={mod.bgTint}
+              backgroundImageUrl={mod.backgroundImageUrl}
+              backgroundOpacity={mod.backgroundOpacity}
             >
               <div className="p-6 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                 <div className="space-y-2.5 max-w-3xl">
@@ -2473,10 +2864,12 @@ export function LandingHub({
               isOpen={isOpen}
               onToggle={() => toggleSectionOpen(mod.key)}
               bgTint={mod.bgTint}
+              backgroundImageUrl={mod.backgroundImageUrl}
+              backgroundOpacity={mod.backgroundOpacity}
             >
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
                 {/* Tier 1 */}
-                <div className="p-6 rounded-3xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-[#0F1624] flex flex-col justify-between space-y-6">
+                <div className="p-6 rounded-3xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-[#0F1624] flex flex-col justify-between space-y-6 soufra-surface-card soufra-tilt-card">
                   <div className="space-y-3">
                     <div className="text-xs font-extrabold text-slate-500">
                       {isEn ? 'Starter Cafe / Bistro' : 'البداية — كافيه أو مطعم'}
@@ -2509,7 +2902,7 @@ export function LandingHub({
                 </div>
 
                 {/* Tier 2 — Highlighted Navy */}
-                <div className="p-6 rounded-3xl bg-[#14285A] text-[#FBF7EF] border-2 border-[#E8833A] shadow-2xl flex flex-col justify-between space-y-6">
+                <div className="p-6 rounded-3xl bg-[#14285A] text-[#FBF7EF] border-2 border-[#E8833A] shadow-2xl flex flex-col justify-between space-y-6 soufra-tilt-card">
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-extrabold text-[#FDBA74]">
@@ -2562,7 +2955,7 @@ export function LandingHub({
                 </div>
 
                 {/* Tier 3 */}
-                <div className="p-6 rounded-3xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-[#0F1624] flex flex-col justify-between space-y-6">
+                <div className="p-6 rounded-3xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-[#0F1624] flex flex-col justify-between space-y-6 soufra-surface-card soufra-tilt-card">
                   <div className="space-y-3">
                     <div className="text-xs font-extrabold text-slate-500">
                       {isEn ? 'Enterprise Chain' : 'سلاسل المطاعم والفروع المتعددة'}
@@ -2622,6 +3015,8 @@ export function LandingHub({
               isOpen={isOpen}
               onToggle={() => toggleSectionOpen(mod.key)}
               bgTint={mod.bgTint}
+              backgroundImageUrl={mod.backgroundImageUrl}
+              backgroundOpacity={mod.backgroundOpacity}
             >
               <div className="rounded-3xl bg-[#0E1B3D] text-[#FBF7EF] p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center shadow-xl">
                 <div className="lg:col-span-6 space-y-4">

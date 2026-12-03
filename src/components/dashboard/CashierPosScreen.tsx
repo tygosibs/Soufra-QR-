@@ -763,6 +763,24 @@ export function CashierPosScreen() {
                   <span className="font-mono font-bold tabular-nums">-{posDiscount.toFixed(2)}</span>
                 </div>
               )}
+              {matchedPromo && posDiscount === 0 && (
+                <div className="flex justify-between text-emerald-600 dark:text-emerald-400 text-[11px] font-bold">
+                  <span>{isEn ? 'Active Promo Benefit' : 'ميزة الكود المفعّل'}</span>
+                  <span>
+                    {matchedPromo.promoType === 'free_delivery'
+                      ? isEn
+                        ? 'Free Delivery'
+                        : 'توصيل مجاني'
+                      : matchedPromo.promoType === 'bogo'
+                        ? isEn
+                          ? 'Buy 1 Get 1'
+                          : '١ + ١ هدية'
+                        : isEn
+                          ? 'Waive Service Charge'
+                          : 'إعفاء رسوم الخدمة'}
+                  </span>
+                </div>
+              )}
               <button
                 type="button"
                 disabled={posCart.length === 0 || posSubmitting}

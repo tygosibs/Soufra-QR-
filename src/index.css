@@ -81,13 +81,31 @@
   }
 }
 
-.animate-soufra-marquee {
+@keyframes soufra-marquee-rtl {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(50%);
+  }
+}
+
+.animate-soufra-marquee,
+.animate-soufra-marquee-ltr {
   display: inline-flex;
   white-space: nowrap;
   animation: soufra-marquee 22s linear infinite;
 }
 
-.animate-soufra-marquee:hover {
+.animate-soufra-marquee-rtl {
+  display: inline-flex;
+  white-space: nowrap;
+  animation: soufra-marquee-rtl 22s linear infinite;
+}
+
+.animate-soufra-marquee:hover,
+.animate-soufra-marquee-ltr:hover,
+.animate-soufra-marquee-rtl:hover {
   animation-play-state: paused;
 }
 
@@ -193,17 +211,226 @@
   animation: soufra-price-pulse 0.45s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+@keyframes soufra-orbit-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-soufra-orbit-ring {
+  animation: soufra-orbit-spin 8s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
   .animate-soufra-marquee,
+  .animate-soufra-marquee-ltr,
+  .animate-soufra-marquee-rtl,
   .animate-qr-scan,
   .animate-qr-color-scan,
   .animate-sanfor-float,
   .animate-hero-fade-up,
   .animate-stage-pulse,
-  .animate-price-pulse {
+  .animate-price-pulse,
+  .animate-soufra-orbit-ring {
     animation: none !important;
   }
 }
+
+/* ===================================================================== */
+/* Global Typography Canvas Tokens (Isolated to Landing & Public Menus)  */
+/* ===================================================================== */
+.soufra-landing-canvas,
+.soufra-menu-canvas {
+  --soufra-heading-font: var(--font-arabic-display);
+  --soufra-body-font: var(--font-arabic);
+  --soufra-heading-weight: 700;
+  --soufra-body-weight: 400;
+  --soufra-heading-scale: 1;
+  --soufra-body-scale: 1;
+  font-family: var(--soufra-body-font);
+  font-weight: var(--soufra-body-weight);
+}
+
+.soufra-landing-canvas h1,
+.soufra-landing-canvas h2,
+.soufra-landing-canvas h3,
+.soufra-menu-canvas h1,
+.soufra-menu-canvas h2,
+.soufra-menu-canvas h3 {
+  font-family: var(--soufra-heading-font);
+  font-weight: var(--soufra-heading-weight);
+}
+
+.soufra-landing-canvas h1,
+.soufra-menu-canvas h1 {
+  font-size: calc(clamp(1.55rem, 2.8vw, 2.35rem) * var(--soufra-heading-scale, 1));
+}
+
+.soufra-landing-canvas p,
+.soufra-menu-canvas p {
+  font-size: calc(0.92rem * var(--soufra-body-scale, 1));
+}
+
+/* Scoped Custom Landing Studio Skin Overrides (Active only when Super Admin switches away from Soufra Original or enables custom colors) */
+.soufra-landing-canvas[data-custom-colors='on'] {
+  background-color: var(--landing-bg);
+  color: var(--landing-heading);
+}
+
+.soufra-landing-canvas[data-custom-colors='on'] section {
+  background-color: var(--landing-bg);
+  border-color: var(--landing-border);
+}
+
+.soufra-landing-canvas[data-custom-colors='on'] section:nth-of-type(even) {
+  background-color: var(--landing-card);
+}
+
+.soufra-landing-canvas[data-custom-colors='on'] footer {
+  background-color: var(--landing-card);
+  border-color: var(--landing-border);
+  color: var(--landing-text);
+}
+
+.soufra-landing-canvas[data-custom-colors='on'] .soufra-surface-card {
+  background-color: var(--landing-card) !important;
+  border-color: var(--landing-border) !important;
+  color: var(--landing-heading);
+}
+
+.soufra-landing-canvas[data-custom-colors='on'] .soufra-surface-muted {
+  background-color: var(--landing-bg) !important;
+  border-color: var(--landing-border) !important;
+}
+
+.soufra-landing-canvas[data-custom-colors='on'] .soufra-ink-heading {
+  color: var(--landing-heading) !important;
+}
+
+.soufra-landing-canvas[data-custom-colors='on'] .soufra-ink-body {
+  color: var(--landing-text) !important;
+}
+
+.soufra-landing-canvas[data-custom-colors='on'] .soufra-accent-badge {
+  color: var(--landing-accent) !important;
+}
+
+.soufra-landing-canvas[data-custom-colors='on'] .soufra-accent-cta {
+  background-color: var(--landing-accent) !important;
+  border-color: var(--landing-accent) !important;
+  color: #ffffff !important;
+}
+
+.soufra-landing-canvas[data-custom-radius='on'] :is(.rounded-xl, .rounded-2xl, .rounded-3xl) {
+  border-radius: var(--landing-radius, 18px);
+}
+
+.soufra-menu-canvas[data-custom-radius='on'] .soufra-tilt-card {
+  border-radius: var(--soufra-radius, 18px);
+}
+
+.soufra-landing-canvas[data-engine='swiss-grid'] :is(.rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl) {
+  border-radius: 0px !important;
+}
+
+/* ===================================================================== */
+/* GPU-Composited Scroll Reveal & 3D Tilt / Sheen Motion Engine          */
+/* ===================================================================== */
+.rouh-reveal {
+  will-change: transform, opacity;
+  transition:
+    opacity 0.62s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.68s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-motion='none'] .rouh-reveal {
+  opacity: 1 !important;
+  transform: none !important;
+  transition: none !important;
+}
+
+[data-motion='smooth-up'] .rouh-reveal {
+  opacity: 0;
+  transform: translate3d(0, 26px, 0);
+}
+
+[data-motion='slide-sides'] .rouh-reveal {
+  opacity: 0;
+  transform: translate3d(-24px, 0, 0);
+}
+
+[data-motion='slide-sides'] .rouh-reveal:nth-child(even) {
+  transform: translate3d(24px, 0, 0);
+}
+
+[data-motion='zoom-in'] .rouh-reveal {
+  opacity: 0;
+  transform: scale(0.95);
+}
+
+[data-motion='flip-3d'] .rouh-reveal {
+  opacity: 0;
+  transform: perspective(1000px) rotateX(10deg) translate3d(0, 20px, 0);
+}
+
+.rouh-reveal.is-visible {
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+.soufra-tilt-card {
+  position: relative;
+  transform-style: preserve-3d;
+  transition:
+    transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+[data-tilt='on'] .soufra-tilt-card:hover {
+  transform: perspective(900px) rotateX(2deg) rotateY(-2deg) translateY(-3px);
+  box-shadow: 0 20px 38px -16px rgba(15, 23, 42, 0.28);
+}
+
+[data-shine='on'] .soufra-tilt-card {
+  overflow: hidden;
+}
+
+[data-shine='on'] .soufra-tilt-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.14) 50%,
+    transparent 80%
+  );
+  transform: translateX(-110%);
+  transition: transform 0.72s ease;
+}
+
+[data-shine='on'] .soufra-tilt-card:hover::after {
+  transform: translateX(110%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rouh-reveal,
+  [data-motion] .rouh-reveal,
+  .soufra-tilt-card,
+  [data-tilt='on'] .soufra-tilt-card:hover,
+  [data-shine='on'] .soufra-tilt-card::after {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+    animation: none !important;
+  }
+}
+

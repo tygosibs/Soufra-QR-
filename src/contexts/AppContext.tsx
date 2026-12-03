@@ -46,16 +46,24 @@ import {
   CustomerOrderItemSnapshot,
   CustomerProfile,
   DailyHallAssignment,
+  DishMediaEntry,
   DrawerExpense,
   FacilityPrefix,
   FacilityType,
+  GadaanaMenuConfig,
   Hall,
+  HeroMediaConfig,
+  ItemAddon,
   ItemPrepState,
   LandingCustomSection,
   LandingOfferBanner,
+  LandingSplashPromoConfig,
+  LandingStudioConfig,
+  MediaAspectPreset,
   MenuColorMode,
   MenuItem,
   MenuOffer,
+  MenuStudioConfig,
   OperationalNotification,
   Order,
   OrderAuditEntry,
@@ -80,12 +88,15 @@ import {
   ThemeMeta,
   ThemeMetaOverride,
   ThermalPrintJob,
+  TypographyConfig,
   WhatsAppConfig,
   WhatsAppMessage,
   WhatsAppMessageType,
   WorkShiftConfig,
   WorkShiftRecord,
 } from '../types/soufra';
+import { DEFAULT_LANDING_STUDIO } from '../data/landingSkins';
+import { DEFAULT_MENU_TYPOGRAPHY, DEFAULT_SOUFRA_TYPOGRAPHY, normalizeTypographyConfig } from '../data/typographyCatalog';
 
 const LEGACY_PLACEHOLDER_LOGO = '/assets/aistudio/soufra_QR_logo_3920b39d.png';
 const BRAND_LOGO_URL = '/assets/aistudio/soufra_QR_logo_218efa08.png';
@@ -96,11 +107,244 @@ function normalizeLogoUrl(url?: string | null): string {
   return clean;
 }
 
+const SOUFRA_MEDIA_ADDON_TAG = '__SOUFRA_MEDIA__';
+const SOUFRA_ITEM_OFFER_TAG = '__SOUFRA_ITEM_OFFER__';
+const OFFER_META_REGEX = /<!--SOUFRA_OFFER_META:([\s\S]*?)-->/;
+
+export const DEFAULT_MENU_STUDIO: MenuStudioConfig = {
+  motionStyle: 'smooth-up',
+  tilt3D: true,
+  shineEffect: true,
+  cardRadiusPx: 18,
+};
+
+interface DishOfferMeta {
+  originalPrice?: number;
+  offerKind?: MenuItem['offerKind'];
+  offerLabelAr?: string;
+  offerLabelEn?: string;
+  dailyDealActive?: boolean;
+}
+
+function encodeAddonsWithMedia(
+  addons: ItemAddon[] = [],
+  mediaGallery?: DishMediaEntry[],
+  offerMeta?: DishOfferMeta,
+): Array<Record<string, unknown>> {
+  const cleanAddons = addons.filter(
+    (a) => a && a.nameAr !== SOUFRA_MEDIA_ADDON_TAG && a.nameAr !== SOUFRA_ITEM_OFFER_TAG,
+  );
+  const result: Array<Record<string, unknown>> = cleanAddons.map((a) => ({
+    nameAr: a.nameAr,
+    nameEn: a.nameEn,
+    price: Number(a.price || 0),
+  }));
+  const cleanMedia = (mediaGallery || []).filter((m) => m && m.url?.trim());
+  if (cleanMedia.length > 0) {
+    result.push({
+      nameAr: SOUFRA_MEDIA_ADDON_TAG,
+      nameEn: JSON.stringify(cleanMedia),
+      price: 0,
+    });
+  }
+  const hasOfferMeta =
+    offerMeta &&
+    ((typeof offerMeta.originalPrice === 'number' && offerMeta.originalPrice > 0) ||
+      (offerMeta.offerKind && offerMeta.offerKind !== 'none') ||
+      Boolean(offerMeta.offerLabelAr?.trim()) ||
+      Boolean(offerMeta.offerLabelEn?.trim()) ||
+      Boolean(offerMeta.dailyDealActive));
+  if (hasOfferMeta && offerMeta) {
+    result.push({
+      nameAr: SOUFRA_ITEM_OFFER_TAG,
+      nameEn: JSON.stringify({
+        op: offerMeta.originalPrice,
+        ok: offerMeta.offerKind || 'none',
+        la: offerMeta.offerLabelAr || '',
+        le: offerMeta.offerLabelEn || '',
+        dd: Boolean(offerMeta.dailyDealActive),
+      }),
+      price: 0,
+    });
+  }
+  return result;
+}
+
+function decodeAddonsAndMedia(
+  rawAddons: unknown,
+  rawMediaCol?: unknown,
+): { addons: ItemAddon[]; mediaGallery: DishMediaEntry[]; offerMeta: DishOfferMeta } {
+  const addons: ItemAddon[] = [];
+  let mediaGallery: DishMediaEntry[] = Array.isArray(rawMediaCol)
+    ? (rawMediaCol as DishMediaEntry[])
+    : [];
+  let offerMeta: DishOfferMeta = {};
+
+  if (Array.isArray(rawAddons)) {
+    for (const entry of rawAddons) {
+      if (!entry || typeof entry !== 'object') continue;
+      const obj = entry as Record<string, unknown>;
+      if (obj.nameAr === SOUFRA_MEDIA_ADDON_TAG && typeof obj.nameEn === 'string') {
+        try {
+          const parsed = JSON.parse(obj.nameEn);
+          if (Array.isArray(parsed) && mediaGallery.length === 0) {
+            mediaGallery = parsed as DishMediaEntry[];
+          }
+        } catch {
+          // ignore invalid tag
+        }
+        continue;
+      }
+      if (obj.nameAr === SOUFRA_ITEM_OFFER_TAG && typeof obj.nameEn === 'string') {
+        try {
+          const parsed = JSON.parse(obj.nameEn) as Record<string, any>;
+          if (parsed && typeof parsed === 'object') {
+            offerMeta = {
+              originalPrice:
+                typeof parsed.op === 'number' && parsed.op > 0 ? parsed.op : undefined,
+              offerKind: parsed.ok || 'none',
+              offerLabelAr: parsed.la || undefined,
+              offerLabelEn: parsed.le || undefined,
+              dailyDealActive: Boolean(parsed.dd),
+            };
+          }
+        } catch {
+          // ignore invalid offer tag
+        }
+        continue;
+      }
+      addons.push({
+        nameAr: String(obj.nameAr || ''),
+        nameEn: String(obj.nameEn || obj.nameAr || ''),
+        price: Number(obj.price || 0),
+      });
+    }
+  }
+  return { addons, mediaGallery, offerMeta };
+}
+
+function mapDbMenuItem(m: Record<string, any>, stationKey: string): MenuItem {
+  const { addons, mediaGallery, offerMeta } = decodeAddonsAndMedia(m.addons, m.media_gallery);
+  return {
+    id: m.id,
+    restaurantId: m.restaurant_id,
+    categoryId: m.category_id,
+    nameAr: m.name,
+    nameEn: m.name_en || m.name,
+    descriptionAr: m.description || '',
+    descriptionEn: m.description_en || '',
+    basePrice: Number(m.base_price ?? 0),
+    originalPrice: offerMeta.originalPrice,
+    offerKind: offerMeta.offerKind,
+    offerLabelAr: offerMeta.offerLabelAr,
+    offerLabelEn: offerMeta.offerLabelEn,
+    dailyDealActive: offerMeta.dailyDealActive,
+    imageUrl: m.image_url || '/src/assets/images/dish_wagyu_steak_1795708400681.jpg',
+    mediaGallery,
+    calories: m.calories ?? undefined,
+    isSpicy: Boolean(m.is_spicy),
+    isAvailable: m.is_available ?? true,
+    isHidden: Boolean(m.is_hidden),
+    disabledBranchIds: Array.isArray(m.disabled_branch_ids) ? m.disabled_branch_ids : [],
+    ordersCount: Number(m.orders_count ?? 0),
+    sizes: Array.isArray(m.sizes) ? m.sizes : [],
+    addons,
+    badge: m.badge === 'trending_week' ? 'best_seller' : m.badge || 'none',
+    stationKey,
+    sortOrder: Number(m.sort_order ?? 0),
+  };
+}
+
+function toDbOfferPlacement(
+  placement: MenuOffer['placement'],
+): 'top' | 'above_grid' | 'below_grid' | 'floating' | 'popup_welcome' {
+  if (placement === 'fullscreen_splash') return 'popup_welcome';
+  if (placement === 'in_feed') return 'above_grid';
+  return placement;
+}
+
+function encodeOfferSubtitleMeta(subtitleEn: string, offer: MenuOffer): string {
+  const cleanSub = (subtitleEn || '').replace(OFFER_META_REGEX, '').trim();
+  const hasExtended =
+    offer.placement === 'fullscreen_splash' ||
+    offer.placement === 'in_feed' ||
+    Boolean(offer.backgroundImageUrl) ||
+    typeof offer.backgroundOpacity === 'number' ||
+    Boolean(offer.videoUrl) ||
+    Boolean(offer.aspectPreset) ||
+    Boolean(offer.ctaLabelAr) ||
+    Boolean(offer.ctaLabelEn) ||
+    (offer.marqueeDirection && offer.marqueeDirection !== 'auto') ||
+    Boolean(offer.requireSignupCopyFlow);
+  if (!hasExtended) return cleanSub;
+  const meta: Record<string, unknown> = {
+    pl: offer.placement,
+    bgImg: offer.backgroundImageUrl || '',
+    bgOp: offer.backgroundOpacity ?? 25,
+    vid: offer.videoUrl || '',
+    asp: offer.aspectPreset || 'auto',
+    cAr: offer.ctaLabelAr || '',
+    cEn: offer.ctaLabelEn || '',
+    dir: offer.marqueeDirection || 'auto',
+    regCopy: Boolean(offer.requireSignupCopyFlow),
+  };
+  return `${cleanSub} <!--SOUFRA_OFFER_META:${JSON.stringify(meta)}-->`.trim();
+}
+
+function mapDbMenuOffer(o: Record<string, any>): MenuOffer {
+  const rawSubEn = String(o.subtitle_en || o.subtitle || '');
+  const match = rawSubEn.match(OFFER_META_REGEX);
+  let meta: Record<string, any> = {};
+  if (match && match[1]) {
+    try {
+      meta = JSON.parse(match[1]) || {};
+    } catch {
+      meta = {};
+    }
+  }
+  const cleanSubEn = rawSubEn.replace(OFFER_META_REGEX, '').trim();
+  return {
+    id: o.id,
+    restaurantId: o.restaurant_id,
+    titleAr: o.title,
+    titleEn: o.title_en || o.title,
+    subtitleAr: o.subtitle || '',
+    subtitleEn: cleanSubEn,
+    placement: (meta.pl || o.placement || 'top') as MenuOffer['placement'],
+    animation: (o.animation || 'marquee') as MenuOffer['animation'],
+    marqueeDirection: (meta.dir || 'auto') as MenuOffer['marqueeDirection'],
+    requireSignupCopyFlow: Boolean(meta.regCopy),
+    bgColor: o.bg_color || '#B45309',
+    textColor: o.text_color || '#FFFFFF',
+    promoCode: o.promo_code || '',
+    discountPercent: Number(o.discount_percent || 0),
+    targetPhone: o.target_phone || undefined,
+    packagePricePerPerson: o.package_price_per_person ? Number(o.package_price_per_person) : undefined,
+    askPreferredDate: Boolean(o.ask_preferred_date),
+    backgroundImageUrl: meta.bgImg || o.background_image_url || undefined,
+    backgroundOpacity:
+      typeof meta.bgOp === 'number'
+        ? meta.bgOp
+        : typeof o.background_opacity === 'number'
+          ? o.background_opacity
+          : undefined,
+    videoUrl: meta.vid || o.video_url || undefined,
+    aspectPreset: (meta.asp || o.aspect_preset || 'auto') as MediaAspectPreset,
+    ctaLabelAr: meta.cAr || undefined,
+    ctaLabelEn: meta.cEn || undefined,
+    isActive: o.is_active ?? true,
+    sortOrder: Number(o.sort_order ?? 0),
+  };
+}
+
 const DUAL_COLORS_STORAGE_KEY = 'soufra_dual_colors_v1';
 
 interface DualColorEntry {
   lightThemeColors?: Partial<ThemeColorSet>;
   darkThemeColors?: Partial<ThemeColorSet>;
+  menuTypography?: TypographyConfig;
+  menuStudio?: MenuStudioConfig;
+  gadaanaMenu?: GadaanaMenuConfig;
 }
 
 function readDualColorsMap(): Record<string, DualColorEntry> {
@@ -122,11 +366,45 @@ function writeDualColorsForRest(restId: string, entry: DualColorEntry) {
     all[restId] = {
       lightThemeColors: entry.lightThemeColors ?? all[restId]?.lightThemeColors,
       darkThemeColors: entry.darkThemeColors ?? all[restId]?.darkThemeColors,
+      menuTypography: entry.menuTypography ?? all[restId]?.menuTypography,
+      menuStudio: entry.menuStudio ?? all[restId]?.menuStudio,
+      gadaanaMenu: entry.gadaanaMenu ?? all[restId]?.gadaanaMenu,
     };
     localStorage.setItem(DUAL_COLORS_STORAGE_KEY, JSON.stringify(all));
   } catch {
     // ignore storage errors
   }
+}
+
+function extractMenuStyleFromWp(wp: unknown): DualColorEntry {
+  if (!wp || typeof wp !== 'object') return {};
+  const meta = (wp as Record<string, any>).__menuStyle;
+  if (!meta || typeof meta !== 'object') return {};
+  return {
+    lightThemeColors:
+      meta.lightThemeColors && typeof meta.lightThemeColors === 'object'
+        ? (meta.lightThemeColors as Partial<ThemeColorSet>)
+        : undefined,
+    darkThemeColors:
+      meta.darkThemeColors && typeof meta.darkThemeColors === 'object'
+        ? (meta.darkThemeColors as Partial<ThemeColorSet>)
+        : undefined,
+    menuTypography:
+      meta.menuTypography && typeof meta.menuTypography === 'object'
+        ? normalizeTypographyConfig(meta.menuTypography as Partial<TypographyConfig>, DEFAULT_MENU_TYPOGRAPHY)
+        : undefined,
+    menuStudio:
+      meta.menuStudio && typeof meta.menuStudio === 'object'
+        ? ({
+            ...DEFAULT_MENU_STUDIO,
+            ...(meta.menuStudio as Partial<MenuStudioConfig>),
+          } as MenuStudioConfig)
+        : undefined,
+    gadaanaMenu:
+      meta.gadaanaMenu && typeof meta.gadaanaMenu === 'object'
+        ? (meta.gadaanaMenu as GadaanaMenuConfig)
+        : undefined,
+  };
 }
 
 export type ActiveRoleMode =
@@ -420,6 +698,9 @@ interface AppContextValue {
     dualColors?: {
       lightThemeColors?: Partial<ThemeColorSet>;
       darkThemeColors?: Partial<ThemeColorSet>;
+      menuTypography?: TypographyConfig;
+      menuStudio?: MenuStudioConfig;
+      gadaanaMenu?: GadaanaMenuConfig;
     },
   ) => void;
   updateWhatsappConfig: (config: Partial<WhatsAppConfig>) => void;
@@ -770,6 +1051,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   activeRestaurantIdRef.current = activeRestaurantId;
   const allOrdersRef = useRef<Order[]>(allOrders);
   allOrdersRef.current = allOrders;
+  const allMenuItemsRef = useRef<MenuItem[]>(allMenuItems);
+  allMenuItemsRef.current = allMenuItems;
   const allTablesRef = useRef<RestaurantTable[]>(allTables);
   allTablesRef.current = allTables;
   const allShiftsRef = useRef<WorkShiftRecord[]>(allShifts);
@@ -950,6 +1233,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           currency: r.currency || 'EGP',
           isOpen: r.is_open ?? true,
           isSuspended: r.is_suspended ?? false,
+          lightThemeColors: extractMenuStyleFromWp(r.whatsapp_config).lightThemeColors,
+          darkThemeColors: extractMenuStyleFromWp(r.whatsapp_config).darkThemeColors,
+          menuTypography: extractMenuStyleFromWp(r.whatsapp_config).menuTypography,
+          menuStudio: extractMenuStyleFromWp(r.whatsapp_config).menuStudio,
+          gadaanaMenu: extractMenuStyleFromWp(r.whatsapp_config).gadaanaMenu,
           whatsappConfig: {
             provider: 'wa_link',
             sharePhone: r.whatsapp_config?.sharePhone || r.whatsapp_number || '',
@@ -1155,28 +1443,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
       }
 
-      const mappedItems: MenuItem[] = (itemRes.data || []).map((m: Record<string, any>) => ({
-        id: m.id,
-        restaurantId: m.restaurant_id,
-        categoryId: m.category_id,
-        nameAr: m.name,
-        nameEn: m.name_en || m.name,
-        descriptionAr: m.description || '',
-        descriptionEn: m.description_en || '',
-        basePrice: Number(m.base_price ?? 0),
-        imageUrl: m.image_url || '/src/assets/images/dish_wagyu_steak_1795708400681.jpg',
-        calories: m.calories ?? undefined,
-        isSpicy: Boolean(m.is_spicy),
-        isAvailable: m.is_available ?? true,
-        isHidden: Boolean(m.is_hidden),
-        disabledBranchIds: Array.isArray(m.disabled_branch_ids) ? m.disabled_branch_ids : [],
-        ordersCount: Number(m.orders_count ?? 0),
-        sizes: Array.isArray(m.sizes) ? m.sizes : [],
-        addons: Array.isArray(m.addons) ? m.addons : [],
-        badge: m.badge === 'trending_week' ? 'best_seller' : m.badge || 'none',
-        stationKey: stationIdToKey.get(m.station_id || '') || 'kitchen',
-        sortOrder: Number(m.sort_order ?? 0),
-      }));
+      const mappedItems: MenuItem[] = (itemRes.data || []).map((m: Record<string, any>) =>
+        mapDbMenuItem(m, stationIdToKey.get(m.station_id || '') || 'kitchen'),
+      );
       if (mappedItems.length > 0) {
         setAllMenuItems([
           ...mappedItems,
@@ -1224,25 +1493,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ]);
       }
 
-      const mappedOffers: MenuOffer[] = (offRes.data || []).map((o: Record<string, any>) => ({
-        id: o.id,
-        restaurantId: o.restaurant_id,
-        titleAr: o.title,
-        titleEn: o.title_en || o.title,
-        subtitleAr: o.subtitle || '',
-        subtitleEn: o.subtitle_en || o.subtitle || '',
-        placement: o.placement || 'top',
-        animation: o.animation || 'marquee',
-        bgColor: o.bg_color || '#B45309',
-        textColor: o.text_color || '#FFFFFF',
-        promoCode: o.promo_code || '',
-        discountPercent: Number(o.discount_percent || 0),
-        targetPhone: o.target_phone || undefined,
-        packagePricePerPerson: o.package_price_per_person ? Number(o.package_price_per_person) : undefined,
-        askPreferredDate: Boolean(o.ask_preferred_date),
-        isActive: o.is_active ?? true,
-        sortOrder: Number(o.sort_order ?? 0),
-      }));
+      const mappedOffers: MenuOffer[] = (offRes.data || []).map((o: Record<string, any>) =>
+        mapDbMenuOffer(o),
+      );
       if (mappedOffers.length > 0) {
         setAllMenuOffers([
           ...mappedOffers,
@@ -2918,6 +3171,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               typeof data.landing_config?.ctaPrimaryEn === 'string' && data.landing_config.ctaPrimaryEn
                 ? data.landing_config.ctaPrimaryEn
                 : prev.ctaPrimaryEn,
+            heroMedia:
+              data.landing_config?.heroMedia && typeof data.landing_config.heroMedia === 'object'
+                ? ({
+                    ...(prev.heroMedia || { mode: 'default_sanfor' }),
+                    ...(data.landing_config.heroMedia as HeroMediaConfig),
+                  } as HeroMediaConfig)
+                : prev.heroMedia,
+            heroBackgroundImageUrl:
+              typeof data.landing_config?.heroBackgroundImageUrl === 'string'
+                ? data.landing_config.heroBackgroundImageUrl
+                : prev.heroBackgroundImageUrl || '',
+            heroBackgroundOpacity:
+              typeof data.landing_config?.heroBackgroundOpacity === 'number'
+                ? data.landing_config.heroBackgroundOpacity
+                : prev.heroBackgroundOpacity ?? 18,
+            landingSplashOffer:
+              data.landing_config?.landingSplashOffer &&
+              typeof data.landing_config.landingSplashOffer === 'object'
+                ? ({
+                    ...(prev.landingSplashOffer || {}),
+                    ...(data.landing_config.landingSplashOffer as LandingSplashPromoConfig),
+                  } as LandingSplashPromoConfig)
+                : prev.landingSplashOffer,
             showLandingOffers:
               typeof data.landing_config?.showLandingOffers === 'boolean'
                 ? data.landing_config.showLandingOffers
@@ -2928,6 +3204,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             landingCustomSections: Array.isArray(data.landing_config?.landingCustomSections)
               ? (data.landing_config.landingCustomSections as LandingCustomSection[])
               : prev.landingCustomSections || [],
+            landingStudio:
+              data.landing_config?.landingStudio &&
+              typeof data.landing_config.landingStudio === 'object'
+                ? ({
+                    ...DEFAULT_LANDING_STUDIO,
+                    ...(prev.landingStudio || {}),
+                    ...(data.landing_config.landingStudio as Partial<LandingStudioConfig>),
+                    typography: normalizeTypographyConfig(
+                      (data.landing_config.landingStudio as Partial<LandingStudioConfig>).typography,
+                      DEFAULT_SOUFRA_TYPOGRAPHY,
+                    ),
+                  } as LandingStudioConfig)
+                : prev.landingStudio || { ...DEFAULT_LANDING_STUDIO },
             navItems: Array.isArray(data.nav_items) && data.nav_items.length > 0 ? data.nav_items : prev.navItems,
             dashboardTabs: mergedTabs,
             landingSections: mergedLandingSections,
@@ -3143,9 +3432,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           platformLogoUrl: next.platformLogoUrl || '',
           ctaPrimaryAr: next.ctaPrimaryAr || '',
           ctaPrimaryEn: next.ctaPrimaryEn || '',
+          heroMedia: next.heroMedia || { mode: 'default_sanfor' },
+          heroBackgroundImageUrl: next.heroBackgroundImageUrl || '',
+          heroBackgroundOpacity: next.heroBackgroundOpacity ?? 18,
+          landingSplashOffer: next.landingSplashOffer || null,
           showLandingOffers: next.showLandingOffers ?? true,
           landingOffers: next.landingOffers || [],
           landingCustomSections: next.landingCustomSections || [],
+          landingStudio: next.landingStudio || DEFAULT_LANDING_STUDIO,
           disabledThemes: next.disabledThemes || [],
           themeOverrides: next.themeOverrides || {},
           sanforKnowledge: next.sanforKnowledge || [],
@@ -3644,13 +3938,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const normalizedLogo = normalizeLogoUrl(base.logoUrl);
     if (
       normalizedLogo !== base.logoUrl ||
-      (storedDual && (!base.lightThemeColors || !base.darkThemeColors))
+      (storedDual && (!base.lightThemeColors || !base.darkThemeColors || !base.menuTypography))
     ) {
       return {
         ...base,
         logoUrl: normalizedLogo,
         lightThemeColors: base.lightThemeColors || storedDual?.lightThemeColors,
         darkThemeColors: base.darkThemeColors || storedDual?.darkThemeColors,
+        menuTypography: base.menuTypography || storedDual?.menuTypography,
       };
     }
     return base;
@@ -3898,7 +4193,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (patch.isOpen !== undefined) basePatch.is_open = patch.isOpen;
       if (patch.isSuspended !== undefined) basePatch.is_suspended = patch.isSuspended;
       if (patch.branches !== undefined) basePatch.branches = patch.branches;
-      if (patch.whatsappConfig !== undefined) basePatch.whatsapp_config = patch.whatsappConfig;
+      if (
+        patch.whatsappConfig !== undefined ||
+        patch.lightThemeColors !== undefined ||
+        patch.darkThemeColors !== undefined ||
+        patch.menuTypography !== undefined ||
+        patch.menuStudio !== undefined ||
+        patch.gadaanaMenu !== undefined
+      ) {
+        const existingRest = restaurantsRef.current.find((x) => x.id === id);
+        const mergedWp = patch.whatsappConfig ?? existingRest?.whatsappConfig;
+        const mergedLight = patch.lightThemeColors ?? existingRest?.lightThemeColors;
+        const mergedDark = patch.darkThemeColors ?? existingRest?.darkThemeColors;
+        const mergedTypo = patch.menuTypography ?? existingRest?.menuTypography;
+        const mergedStudio = patch.menuStudio ?? existingRest?.menuStudio;
+        const mergedGadaana = patch.gadaanaMenu ?? existingRest?.gadaanaMenu;
+        basePatch.whatsapp_config = {
+          ...(mergedWp || {
+            provider: 'wa_link',
+            sharePhone: existingRest?.whatsappNumber || '',
+            includeOrderLink: true,
+            includeItemDetails: true,
+          }),
+          __menuStyle: {
+            ...(mergedLight ? { lightThemeColors: mergedLight } : {}),
+            ...(mergedDark ? { darkThemeColors: mergedDark } : {}),
+            ...(mergedTypo ? { menuTypography: mergedTypo } : {}),
+            ...(mergedStudio ? { menuStudio: mergedStudio } : {}),
+            ...(mergedGadaana ? { gadaanaMenu: mergedGadaana } : {}),
+          },
+        };
+      }
 
       const extPatch: Record<string, any> = { ...basePatch };
       if (patch.ownerBirthDate !== undefined) extPatch.owner_birth_date = patch.ownerBirthDate;
@@ -5017,6 +5342,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               currency: r.currency || 'EGP',
               isOpen: r.is_open ?? true,
               isSuspended: r.is_suspended ?? false,
+              lightThemeColors: extractMenuStyleFromWp(r.whatsapp_config).lightThemeColors,
+              darkThemeColors: extractMenuStyleFromWp(r.whatsapp_config).darkThemeColors,
+              menuTypography: extractMenuStyleFromWp(r.whatsapp_config).menuTypography,
+              menuStudio: extractMenuStyleFromWp(r.whatsapp_config).menuStudio,
+              gadaanaMenu: extractMenuStyleFromWp(r.whatsapp_config).gadaanaMenu,
               whatsappConfig: {
                 provider: 'wa_link',
                 sharePhone: r.whatsapp_config?.sharePhone || r.whatsapp_number || '',
@@ -5097,28 +5427,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             setAllCategories((prev) => [...prev.filter((c) => c.restaurantId !== resolvedRestId), ...mappedC]);
           }
           if (itemQ.data?.length) {
-            const mappedM: MenuItem[] = itemQ.data.map((m: Record<string, any>) => ({
-              id: m.id,
-              restaurantId: m.restaurant_id,
-              categoryId: m.category_id,
-              nameAr: m.name,
-              nameEn: m.name_en || m.name,
-              descriptionAr: m.description || '',
-              descriptionEn: m.description_en || '',
-              basePrice: Number(m.base_price ?? 0),
-              imageUrl: m.image_url || '/src/assets/images/dish_wagyu_steak_1795708400681.jpg',
-              calories: m.calories ?? undefined,
-              isSpicy: Boolean(m.is_spicy),
-              isAvailable: m.is_available ?? true,
-              isHidden: Boolean(m.is_hidden),
-              disabledBranchIds: Array.isArray(m.disabled_branch_ids) ? m.disabled_branch_ids : [],
-              ordersCount: Number(m.orders_count ?? 0),
-              sizes: Array.isArray(m.sizes) ? m.sizes : [],
-              addons: Array.isArray(m.addons) ? m.addons : [],
-              badge: m.badge === 'trending_week' ? 'best_seller' : m.badge || 'none',
-              stationKey: stMap.get(m.station_id || '') || 'kitchen',
-              sortOrder: Number(m.sort_order ?? 0),
-            }));
+            const mappedM: MenuItem[] = itemQ.data.map((m: Record<string, any>) =>
+              mapDbMenuItem(m, stMap.get(m.station_id || '') || 'kitchen'),
+            );
             setAllMenuItems((prev) => [...prev.filter((m) => m.restaurantId !== resolvedRestId), ...mappedM]);
           }
           if (stfQ.data?.length) {
@@ -5151,25 +5462,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (offQ.data?.length) {
             setAllMenuOffers((prev) => [
               ...prev.filter((o) => o.restaurantId !== resolvedRestId),
-              ...offQ.data!.map((o: Record<string, any>) => ({
-                id: o.id,
-                restaurantId: o.restaurant_id,
-                titleAr: o.title,
-                titleEn: o.title_en || o.title,
-                subtitleAr: o.subtitle || '',
-                subtitleEn: o.subtitle_en || o.subtitle || '',
-                placement: o.placement || 'top',
-                animation: o.animation || 'marquee',
-                bgColor: o.bg_color || '#B45309',
-                textColor: o.text_color || '#FFFFFF',
-                promoCode: o.promo_code || '',
-                discountPercent: Number(o.discount_percent || 0),
-                targetPhone: o.target_phone || undefined,
-                packagePricePerPerson: o.package_price_per_person ? Number(o.package_price_per_person) : undefined,
-                askPreferredDate: Boolean(o.ask_preferred_date),
-                isActive: o.is_active ?? true,
-                sortOrder: Number(o.sort_order ?? 0),
-              })),
+              ...offQ.data!.map((o: Record<string, any>) => mapDbMenuOffer(o)),
             ]);
           }
           if (promoQ.data?.length) {
@@ -5895,6 +6188,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           currency: r.currency || 'EGP',
           isOpen: r.is_open ?? true,
           isSuspended: false,
+          lightThemeColors: extractMenuStyleFromWp(r.whatsapp_config).lightThemeColors,
+          darkThemeColors: extractMenuStyleFromWp(r.whatsapp_config).darkThemeColors,
+          menuTypography: extractMenuStyleFromWp(r.whatsapp_config).menuTypography,
+          menuStudio: extractMenuStyleFromWp(r.whatsapp_config).menuStudio,
+          gadaanaMenu: extractMenuStyleFromWp(r.whatsapp_config).gadaanaMenu,
           whatsappConfig: {
             provider: 'wa_link',
             sharePhone: r.whatsapp_config?.sharePhone || r.whatsapp_number || '',
@@ -5934,45 +6232,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           sortOrder: Number(c.sort_order ?? 0),
         }));
 
-        const mappedItems: MenuItem[] = (itemRes.data || []).map((m: Record<string, any>) => ({
-          id: m.id,
-          restaurantId: m.restaurant_id,
-          categoryId: m.category_id,
-          nameAr: m.name,
-          nameEn: m.name_en || m.name,
-          descriptionAr: m.description || '',
-          descriptionEn: m.description_en || '',
-          basePrice: Number(m.base_price ?? 0),
-          imageUrl: m.image_url || '/src/assets/images/dish_wagyu_steak_1795708400681.jpg',
-          calories: m.calories ?? undefined,
-          isSpicy: Boolean(m.is_spicy),
-          isAvailable: m.is_available ?? true,
-          isHidden: Boolean(m.is_hidden),
-          disabledBranchIds: Array.isArray(m.disabled_branch_ids) ? m.disabled_branch_ids : [],
-          ordersCount: Number(m.orders_count ?? 0),
-          sizes: Array.isArray(m.sizes) ? m.sizes : [],
-          addons: Array.isArray(m.addons) ? m.addons : [],
-          badge: m.badge === 'trending_week' ? 'best_seller' : m.badge || 'none',
-          stationKey: stationIdToKey.get(m.station_id || '') || 'kitchen',
-          sortOrder: Number(m.sort_order ?? 0),
-        }));
+        const mappedItems: MenuItem[] = (itemRes.data || []).map((m: Record<string, any>) =>
+          mapDbMenuItem(m, stationIdToKey.get(m.station_id || '') || 'kitchen'),
+        );
 
-        const mappedOffers: MenuOffer[] = (offRes.data || []).map((o: Record<string, any>) => ({
-          id: o.id,
-          restaurantId: o.restaurant_id,
-          titleAr: o.title,
-          titleEn: o.title_en || o.title,
-          subtitleAr: o.subtitle || '',
-          subtitleEn: o.subtitle_en || o.subtitle || '',
-          placement: o.placement || 'top',
-          animation: o.animation || 'marquee',
-          bgColor: o.bg_color || '#B45309',
-          textColor: o.text_color || '#FFFFFF',
-          promoCode: o.promo_code || '',
-          discountPercent: Number(o.discount_percent || 0),
-          isActive: o.is_active ?? true,
-          sortOrder: Number(o.sort_order ?? 0),
-        }));
+        const mappedOffers: MenuOffer[] = (offRes.data || []).map((o: Record<string, any>) =>
+          mapDbMenuOffer(o),
+        );
 
         const mappedPromos: RestaurantPromoCode[] = (promoRes.data || []).map((p: Record<string, any>) => ({
           id: p.id,
@@ -6100,6 +6366,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       dualColors?: {
         lightThemeColors?: Partial<ThemeColorSet>;
         darkThemeColors?: Partial<ThemeColorSet>;
+        menuTypography?: TypographyConfig;
+        menuStudio?: MenuStudioConfig;
+        gadaanaMenu?: GadaanaMenuConfig;
       },
     ) => {
       if (dualColors) {
@@ -6112,6 +6381,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         menuColumns,
         ...(dualColors?.lightThemeColors ? { lightThemeColors: dualColors.lightThemeColors } : {}),
         ...(dualColors?.darkThemeColors ? { darkThemeColors: dualColors.darkThemeColors } : {}),
+        ...(dualColors?.menuTypography ? { menuTypography: dualColors.menuTypography } : {}),
+        ...(dualColors?.menuStudio ? { menuStudio: dualColors.menuStudio } : {}),
+        ...(dualColors?.gadaanaMenu ? { gadaanaMenu: dualColors.gadaanaMenu } : {}),
       });
     },
     [activeRestaurant.id, updateRestaurant],
@@ -6329,7 +6601,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           is_available: item.isAvailable,
           orders_count: 0,
           sizes: item.sizes,
-          addons: item.addons,
+          addons: encodeAddonsWithMedia(item.addons, item.mediaGallery, {
+            originalPrice: item.originalPrice,
+            offerKind: item.offerKind,
+            offerLabelAr: item.offerLabelAr,
+            offerLabelEn: item.offerLabelEn,
+            dailyDealActive: item.dailyDealActive,
+          }),
           badge: item.badge,
           station_id: st && isUuid(st.id) ? st.id : null,
           sort_order: item.sortOrder,
@@ -6359,6 +6637,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const updateMenuItem = useCallback(
     (itemId: string, patch: Partial<MenuItem>) => {
       ensurePublishedSnapshotBeforeDraft(activeRestaurant.id);
+      const currentItem = allMenuItemsRef.current.find((m) => m.id === itemId);
       setAllMenuItems((prev) => prev.map((m) => (m.id === itemId ? { ...m, ...patch } : m)));
       if (supabase && isUuid(itemId)) {
         const dbPatch: Record<string, any> = {};
@@ -6374,7 +6653,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (patch.isHidden !== undefined) dbPatch.is_hidden = patch.isHidden;
         if (patch.disabledBranchIds !== undefined) dbPatch.disabled_branch_ids = patch.disabledBranchIds;
         if (patch.sizes !== undefined) dbPatch.sizes = patch.sizes;
-        if (patch.addons !== undefined) dbPatch.addons = patch.addons;
+        if (
+          patch.addons !== undefined ||
+          patch.mediaGallery !== undefined ||
+          patch.originalPrice !== undefined ||
+          patch.offerKind !== undefined ||
+          patch.offerLabelAr !== undefined ||
+          patch.offerLabelEn !== undefined ||
+          patch.dailyDealActive !== undefined
+        ) {
+          const nextAddons = patch.addons !== undefined ? patch.addons : currentItem?.addons || [];
+          const nextMedia =
+            patch.mediaGallery !== undefined ? patch.mediaGallery : currentItem?.mediaGallery || [];
+          dbPatch.addons = encodeAddonsWithMedia(nextAddons, nextMedia, {
+            originalPrice:
+              patch.originalPrice !== undefined ? patch.originalPrice : currentItem?.originalPrice,
+            offerKind: patch.offerKind !== undefined ? patch.offerKind : currentItem?.offerKind,
+            offerLabelAr:
+              patch.offerLabelAr !== undefined ? patch.offerLabelAr : currentItem?.offerLabelAr,
+            offerLabelEn:
+              patch.offerLabelEn !== undefined ? patch.offerLabelEn : currentItem?.offerLabelEn,
+            dailyDealActive:
+              patch.dailyDealActive !== undefined
+                ? patch.dailyDealActive
+                : currentItem?.dailyDealActive,
+          });
+        }
         if (patch.badge !== undefined) dbPatch.badge = patch.badge;
         if (patch.sortOrder !== undefined) dbPatch.sort_order = patch.sortOrder;
         if (Object.keys(dbPatch).length > 0) {
@@ -7309,8 +7613,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           title: created.titleAr,
           title_en: created.titleEn,
           subtitle: created.subtitleAr,
-          subtitle_en: created.subtitleEn,
-          placement: created.placement,
+          subtitle_en: encodeOfferSubtitleMeta(created.subtitleEn, created),
+          placement: toDbOfferPlacement(created.placement),
           animation: created.animation,
           bg_color: created.bgColor,
           text_color: created.textColor,

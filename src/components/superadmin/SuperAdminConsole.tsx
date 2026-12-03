@@ -17,6 +17,8 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  Film,
+  Gift,
   GripVertical,
   Home,
   Image as ImageIcon,
@@ -47,17 +49,22 @@ import { CUSTOM_THEME_STARTERS } from '../../data/themes';
 import { compressImageFileToDataUrl } from '../../lib/imageCompression';
 import { SUPER_ADMIN_EMAIL } from '../../lib/supabaseClient';
 import { buildWhatsAppShareUrl } from '../../lib/thermalPrinter';
+import { LandingStudioTab } from './LandingStudioTab';
 import {
   CustomThemeArchetype,
   CustomThemeLayoutConfig,
   CustomThemeRecord,
   FacilityType,
+  HeroMediaConfig,
   LandingCustomSection,
   LandingOfferBanner,
+  LandingSplashPromoConfig,
+  MediaAspectPreset,
   MenuItem,
   ThemeId,
   ThemeMeta,
 } from '../../types/soufra';
+import { SmartMediaFrame } from '../SmartMediaFrame';
 import { CartEntry, MenuThemeLayouts } from '../menu/MenuThemeLayouts';
 import { ThemeMiniMockup } from '../menu/ThemeMiniMockup';
 import { SmartUserGuideTab } from '../dashboard/SmartUserGuideTab';
@@ -362,6 +369,7 @@ interface SuperAdminConsoleProps {
 
 type SuperAdminTab =
   | 'restaurants'
+  | 'landing_studio'
   | 'sanfor_brain'
   | 'theme_studio'
   | 'cms_branding'
@@ -421,6 +429,7 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
   );
   const [platformLogoNotice, setPlatformLogoNotice] = useState('');
+  const [previewSplashOpen, setPreviewSplashOpen] = useState(false);
 
   // Drag & Drop indexes
   const [dragNavIdx, setDragNavIdx] = useState<number | null>(null);
@@ -655,9 +664,16 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
       badge: restaurants.length,
     },
     {
+      id: 'landing_studio',
+      ar: 'استوديو واجهات الهبوط والـ 3D',
+      en: 'Landing UI, 3D & Fonts Studio',
+      Icon: Sparkles,
+      badge: 29,
+    },
+    {
       id: 'theme_studio',
-      ar: 'استوديو ضخ الثيمات',
-      en: 'Theme Injection Studio',
+      ar: 'استوديو ضخ ثيمات المنيو',
+      en: 'Menu Theme Injection Studio',
       Icon: Palette,
       badge: allThemes.length,
     },
@@ -1761,6 +1777,618 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
               </div>
             </div>
 
+            {/* Hero Media Slot + Layered Hero Background Image */}
+            <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <Film className="w-4 h-4 text-amber-500" />
+                    <span>
+                      {isEn
+                        ? 'Hero Showcase Media Slot (Mascot / Photo / Embedded Video Link)'
+                        : 'تحكم واجهة العرض في الهيرو (سنفور / صورة مخصصة / فيديو يوتيوب·تيك توك·فيسبوك / إخفاء)'}
+                    </span>
+                  </h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {isEn
+                      ? 'Plays inline automatically after page paint in native widescreen (16:9) or portrait (9:16) proportions.'
+                      : 'يشتغل الفيديو تلقائياً جوا الصفحة بأبعاده الأصلية بدون تحميل تقيل وبالتسلسل السريع.'}
+                  </p>
+                </div>
+              </div>
+
+              {(() => {
+                const heroMedia: HeroMediaConfig = platformConfig.heroMedia || {
+                  mode: 'default_sanfor',
+                  aspectPreset: 'auto',
+                };
+                const patchHeroMedia = (partial: Partial<HeroMediaConfig>) =>
+                  updatePlatformConfig({
+                    heroMedia: { ...heroMedia, ...partial },
+                  });
+
+                return (
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start text-xs">
+                    <div className="lg:col-span-7 space-y-3">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {(
+                          [
+                            { id: 'default_sanfor', ar: 'سنفور الافتراضي', en: 'Default Sanfor' },
+                            { id: 'image', ar: 'صورة مخصصة', en: 'Custom Image' },
+                            { id: 'video', ar: 'رابط فيديو', en: 'Video Link' },
+                            { id: 'hidden', ar: 'إخفاء المربع', en: 'Hide Slot' },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => patchHeroMedia({ mode: opt.id })}
+                            className={`px-3 py-2 rounded-lg border font-bold text-center transition-colors ${
+                              heroMedia.mode === opt.id
+                                ? 'bg-amber-500 text-slate-950 border-amber-500'
+                                : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                            }`}
+                          >
+                            {isEn ? opt.en : opt.ar}
+                          </button>
+                        ))}
+                      </div>
+
+                      {heroMedia.mode === 'image' && (
+                        <div className="space-y-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <input
+                              type="text"
+                              dir="ltr"
+                              value={heroMedia.imageUrl || ''}
+                              onChange={(e) => patchHeroMedia({ imageUrl: e.target.value })}
+                              placeholder="https://... or /assets/..."
+                              className="flex-1 min-w-[180px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                            />
+                            <label className="px-3 py-2 rounded-lg bg-amber-500 text-slate-950 font-bold cursor-pointer inline-flex items-center gap-1.5">
+                              <Upload className="w-3.5 h-3.5" />
+                              <span>{isEn ? 'Upload' : 'رفع صورة'}</span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={async (e) => {
+                                  const file = e.target.files?.[0];
+                                  e.target.value = '';
+                                  if (!file) return;
+                                  const compressed = await compressImageFileToDataUrl(file, {
+                                    maxDimension: 900,
+                                    quality: 0.84,
+                                  });
+                                  patchHeroMedia({ imageUrl: compressed.dataUrl });
+                                }}
+                              />
+                            </label>
+                          </div>
+                        </div>
+                      )}
+
+                      {heroMedia.mode === 'video' && (
+                        <div className="space-y-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <div className="sm:col-span-2">
+                              <label className="block text-slate-500 mb-1">
+                                {isEn
+                                  ? 'Video Link (YouTube, Shorts, TikTok, Facebook Reels, Instagram, MP4)'
+                                  : 'رابط الفيديو (YouTube أو Shorts أو TikTok أو Facebook أو MP4)'}
+                              </label>
+                              <input
+                                type="text"
+                                dir="ltr"
+                                value={heroMedia.videoUrl || ''}
+                                onChange={(e) => patchHeroMedia({ videoUrl: e.target.value })}
+                                placeholder="https://www.youtube.com/watch?v=... or https://www.tiktok.com/@user/video/..."
+                                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-slate-500 mb-1">
+                                {isEn ? 'Aspect Ratio' : 'مقاس الشاشة'}
+                              </label>
+                              <select
+                                value={heroMedia.aspectPreset || 'auto'}
+                                onChange={(e) =>
+                                  patchHeroMedia({ aspectPreset: e.target.value as MediaAspectPreset })
+                                }
+                                className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                              >
+                                <option value="auto">{isEn ? 'Auto Detect' : 'تلقائي حسب الرابط'}</option>
+                                <option value="16:9">16:9 · {isEn ? 'Widescreen' : 'بالعرض'}</option>
+                                <option value="9:16">9:16 · {isEn ? 'Story / TikTok' : 'طولي ستوري'}</option>
+                                <option value="4:5">4:5 · {isEn ? 'Portrait' : 'رأسي'}</option>
+                                <option value="1:1">1:1 · {isEn ? 'Square' : 'مربع'}</option>
+                              </select>
+                            </div>
+                          </div>
+                          <p className="text-[11px] text-slate-500">
+                            {isEn
+                              ? 'TikTok links with /video/ID load only that exact clip with zero prev/next feed arrows.'
+                              : 'روابط تيك توك المباشرة (/video/ID) تعرض نفس الفيديو فقط بدون أسهم يمين أو شمال أو تنقل لحسابات تانية.'}
+                          </p>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          value={heroMedia.captionAr || ''}
+                          onChange={(e) => patchHeroMedia({ captionAr: e.target.value })}
+                          placeholder={isEn ? 'Optional Caption (AR)' : 'تسمية توضيحية اختيارية (عربي)'}
+                          className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                        />
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={heroMedia.captionEn || ''}
+                          onChange={(e) => patchHeroMedia({ captionEn: e.target.value })}
+                          placeholder="Optional Caption (EN)"
+                          className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                        />
+                      </div>
+
+                      {/* Hero Background Image + Opacity Slider */}
+                      <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-bold text-slate-800 dark:text-slate-100">
+                            {isEn
+                              ? 'Hero Translucent Background Image (Under Text)'
+                              : 'صورة خلفية لقسم الهيرو (شفافة تحت النصوص)'}
+                          </span>
+                          <span className="font-mono text-[11px] text-amber-600 dark:text-amber-400 font-bold">
+                            {platformConfig.heroBackgroundOpacity ?? 18}%
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="text"
+                            dir="ltr"
+                            value={platformConfig.heroBackgroundImageUrl || ''}
+                            onChange={(e) =>
+                              updatePlatformConfig({ heroBackgroundImageUrl: e.target.value })
+                            }
+                            placeholder={isEn ? 'Hero background image URL...' : 'رابط صورة الخلفية...'}
+                            className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                          />
+                          <label className="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 font-bold cursor-pointer inline-flex items-center gap-1">
+                            <Upload className="w-3 h-3" />
+                            <span>{isEn ? 'Upload' : 'رفع'}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = '';
+                                if (!file) return;
+                                const compressed = await compressImageFileToDataUrl(file, {
+                                  maxDimension: 1200,
+                                  quality: 0.78,
+                                });
+                                updatePlatformConfig({ heroBackgroundImageUrl: compressed.dataUrl });
+                              }}
+                            />
+                          </label>
+                          {platformConfig.heroBackgroundImageUrl && (
+                            <button
+                              type="button"
+                              onClick={() => updatePlatformConfig({ heroBackgroundImageUrl: '' })}
+                              className="px-2.5 py-1.5 rounded-lg border border-rose-500/30 text-rose-500 font-bold"
+                            >
+                              {isEn ? 'Clear' : 'إزالة'}
+                            </button>
+                          )}
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={platformConfig.heroBackgroundOpacity ?? 18}
+                          onChange={(e) =>
+                            updatePlatformConfig({ heroBackgroundOpacity: Number(e.target.value) })
+                          }
+                          className="w-full accent-amber-500"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Live Hero Slot Preview */}
+                    <div className="lg:col-span-5 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-2">
+                      <div className="text-[11px] font-bold text-slate-500">
+                        {isEn ? 'Live Hero Slot Preview' : 'معاينة فورية للمكان في الهيرو'}
+                      </div>
+                      {heroMedia.mode === 'hidden' ? (
+                        <div className="py-10 text-center text-slate-400">
+                          {isEn ? 'Hero media slot is hidden' : 'تم إخفاء هذا المربع من الهيرو'}
+                        </div>
+                      ) : heroMedia.mode === 'video' && heroMedia.videoUrl?.trim() ? (
+                        <SmartMediaFrame
+                          url={heroMedia.videoUrl}
+                          kindHint="video"
+                          aspectPreset={heroMedia.aspectPreset || 'auto'}
+                          stagedDelayMs={0}
+                          lazyOnVisible={false}
+                          compact
+                          title="Hero video preview"
+                          isEn={isEn}
+                        />
+                      ) : (
+                        <div className="flex justify-center py-2">
+                          <img
+                            src={
+                              heroMedia.mode === 'image' && heroMedia.imageUrl?.trim()
+                                ? heroMedia.imageUrl
+                                : '/assets/aistudio/sanfor_menu_992200af.png'
+                            }
+                            alt="Hero slot"
+                            referrerPolicy="no-referrer"
+                            className="h-36 w-auto rounded-xl object-contain"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* Full-Screen Entry Promotional Splash CMS + Live Preview */}
+            <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+              {(() => {
+                const splash: LandingSplashPromoConfig = platformConfig.landingSplashOffer || {
+                  enabled: false,
+                  badgeAr: 'هدية ترحيبية حصرية',
+                  badgeEn: 'Exclusive Welcome Gift',
+                  titleAr: 'افتح منيو مطعمك الاحترافي الآن واحصل على خصم التفعيل',
+                  titleEn: 'Launch Your Interactive QR Menu & Unlock Setup Bonus',
+                  subtitleAr: '',
+                  subtitleEn: '',
+                  promoCode: 'SOUFRA2026',
+                  ctaAr: 'استلام الهدية الآن',
+                  ctaEn: 'Claim Welcome Gift',
+                  targetAction: 'register',
+                  backgroundImageUrl: '',
+                  backgroundOpacity: 24,
+                  videoUrl: '',
+                  aspectPreset: 'auto',
+                };
+                const patchSplash = (partial: Partial<LandingSplashPromoConfig>) =>
+                  updatePlatformConfig({ landingSplashOffer: { ...splash, ...partial } });
+
+                return (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                          <Gift className="w-4 h-4 text-amber-500" />
+                          <span>
+                            {isEn
+                              ? 'Full-Screen Entry Promotional Splash (Landing Welcome Offer)'
+                              : 'شاشة العرض الترحيبية الكاملة عند فتح الموقع (هدية / عرض + إغلاق X)'}
+                          </span>
+                        </h2>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {isEn
+                            ? 'Shown immediately over the Landing page with custom background photo, opacity, promo video, X button, and Claim Gift CTA.'
+                            : 'تظهر بكامل الشاشة فور فتح الموقع مع خلفية بصورة شفافة أو فيديو ترويجي وزر X للإغلاق وزر استلام الهدية.'}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewSplashOpen(true)}
+                          className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          <Eye className="w-3.5 h-3.5 text-amber-500" />
+                          <span>{isEn ? 'Preview Splash' : 'معاينة شاشة الهدية'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => patchSplash({ enabled: !splash.enabled })}
+                          className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 ${
+                            splash.enabled
+                              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                              : 'border-slate-300 dark:border-slate-700 text-slate-500'
+                          }`}
+                        >
+                          {splash.enabled ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                          <span>
+                            {splash.enabled
+                              ? isEn
+                                ? 'Splash Enabled'
+                                : 'الشاشة الترحيبية مفعلة ✓'
+                              : isEn
+                                ? 'Splash Disabled'
+                                : 'معطّلة'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                      <div>
+                        <label className="block text-slate-500 mb-1">
+                          {isEn ? 'Badge (AR)' : 'الشارة (عربي)'}
+                        </label>
+                        <input
+                          type="text"
+                          value={splash.badgeAr}
+                          onChange={(e) => patchSplash({ badgeAr: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-500 mb-1">
+                          {isEn ? 'Badge (EN)' : 'الشارة (إنجليزي)'}
+                        </label>
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={splash.badgeEn}
+                          onChange={(e) => patchSplash({ badgeEn: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-500 mb-1">
+                          {isEn ? 'Promo Code' : 'كود الهدية / الخصم'}
+                        </label>
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={splash.promoCode || ''}
+                          onChange={(e) => patchSplash({ promoCode: e.target.value.toUpperCase() })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono uppercase"
+                        />
+                      </div>
+                      <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-slate-500 mb-1">
+                            {isEn ? 'Headline (AR)' : 'العنوان الكبير للعرض (عربي)'}
+                          </label>
+                          <input
+                            type="text"
+                            value={splash.titleAr}
+                            onChange={(e) => patchSplash({ titleAr: e.target.value })}
+                            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-slate-500 mb-1">
+                            {isEn ? 'Headline (EN)' : 'العنوان الكبير للعرض (إنجليزي)'}
+                          </label>
+                          <input
+                            type="text"
+                            dir="ltr"
+                            value={splash.titleEn}
+                            onChange={(e) => patchSplash({ titleEn: e.target.value })}
+                            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                          />
+                        </div>
+                      </div>
+                      <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <textarea
+                          rows={2}
+                          value={splash.subtitleAr}
+                          onChange={(e) => patchSplash({ subtitleAr: e.target.value })}
+                          placeholder={isEn ? 'Offer details (AR)' : 'تفاصيل العرض والهدية (عربي)'}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                        />
+                        <textarea
+                          rows={2}
+                          dir="ltr"
+                          value={splash.subtitleEn}
+                          onChange={(e) => patchSplash({ subtitleEn: e.target.value })}
+                          placeholder="Offer details (EN)"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-500 mb-1">
+                          {isEn ? 'Claim Button (AR)' : 'نص زر استلام الهدية (عربي)'}
+                        </label>
+                        <input
+                          type="text"
+                          value={splash.ctaAr}
+                          onChange={(e) => patchSplash({ ctaAr: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-500 mb-1">
+                          {isEn ? 'Claim Button (EN)' : 'نص زر استلام الهدية (إنجليزي)'}
+                        </label>
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={splash.ctaEn}
+                          onChange={(e) => patchSplash({ ctaEn: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-slate-500 mb-1">
+                          {isEn ? 'Button Target' : 'وجهة الزر'}
+                        </label>
+                        <select
+                          value={splash.targetAction}
+                          onChange={(e) =>
+                            patchSplash({
+                              targetAction: e.target.value as LandingSplashPromoConfig['targetAction'],
+                            })
+                          }
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                        >
+                          <option value="register">{isEn ? 'Open Registration' : 'صفحة تسجيل المطعم'}</option>
+                          <option value="menu">{isEn ? 'Open Demo QR Menu' : 'معاينة المنيو المباشر'}</option>
+                          <option value="contact">{isEn ? 'Jump to Contact' : 'قسم التواصل والتجهيز'}</option>
+                        </select>
+                      </div>
+
+                      {/* Background Photo + Opacity */}
+                      <div className="sm:col-span-2 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold">
+                            {isEn ? 'Splash Background Photo & Opacity' : 'صورة خلفية شاشة الهدية وشفافيتها'}
+                          </span>
+                          <span className="font-mono font-bold text-amber-600">
+                            {splash.backgroundOpacity ?? 24}%
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="text"
+                            dir="ltr"
+                            value={splash.backgroundImageUrl || ''}
+                            onChange={(e) => patchSplash({ backgroundImageUrl: e.target.value })}
+                            placeholder="https://..."
+                            className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                          />
+                          <label className="px-2.5 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold cursor-pointer inline-flex items-center gap-1">
+                            <Upload className="w-3 h-3" />
+                            <span>{isEn ? 'Upload' : 'رفع'}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = '';
+                                if (!file) return;
+                                const compressed = await compressImageFileToDataUrl(file, {
+                                  maxDimension: 1000,
+                                  quality: 0.8,
+                                });
+                                patchSplash({ backgroundImageUrl: compressed.dataUrl });
+                              }}
+                            />
+                          </label>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={splash.backgroundOpacity ?? 24}
+                          onChange={(e) => patchSplash({ backgroundOpacity: Number(e.target.value) })}
+                          className="w-full accent-amber-500"
+                        />
+                      </div>
+
+                      {/* Optional Video inside Splash */}
+                      <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-2">
+                        <label className="block font-bold">
+                          {isEn ? 'Optional Splash Video Link' : 'فيديو داخل شاشة الهدية (اختياري)'}
+                        </label>
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={splash.videoUrl || ''}
+                          onChange={(e) => patchSplash({ videoUrl: e.target.value })}
+                          placeholder="YouTube / TikTok / Facebook / MP4"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                        />
+                        <select
+                          value={splash.aspectPreset || 'auto'}
+                          onChange={(e) =>
+                            patchSplash({ aspectPreset: e.target.value as MediaAspectPreset })
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                        >
+                          <option value="auto">{isEn ? 'Auto Aspect' : 'مقاس تلقائي'}</option>
+                          <option value="16:9">16:9</option>
+                          <option value="9:16">9:16</option>
+                          <option value="4:5">4:5</option>
+                          <option value="1:1">1:1</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    {previewSplashOpen && (
+                      <div
+                        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+                        onClick={() => setPreviewSplashOpen(false)}
+                      >
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border border-[#E8833A]/50 bg-[#0E1B3D] text-[#FBF7EF] shadow-2xl"
+                        >
+                          {splash.backgroundImageUrl && splash.backgroundImageUrl.trim() && (
+                            <div
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-3xl"
+                            >
+                              <img
+                                src={splash.backgroundImageUrl}
+                                alt=""
+                                referrerPolicy="no-referrer"
+                                style={{ opacity: (splash.backgroundOpacity ?? 24) / 100 }}
+                                className="w-full h-full object-cover"
+                              />
+                            </div>
+                          )}
+                          <div className="relative z-10 p-6 sm:p-8 space-y-4">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#E8833A] text-slate-950 text-xs font-extrabold">
+                                <Gift className="w-4 h-4" />
+                                <span>{isEn ? splash.badgeEn : splash.badgeAr}</span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setPreviewSplashOpen(false)}
+                                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            </div>
+                            <h3 className="text-xl sm:text-2xl font-extrabold text-white">
+                              {isEn ? splash.titleEn : splash.titleAr}
+                            </h3>
+                            {(splash.subtitleAr || splash.subtitleEn) && (
+                              <p className="text-xs sm:text-sm text-[#F3EBDD]/85">
+                                {isEn ? splash.subtitleEn : splash.subtitleAr}
+                              </p>
+                            )}
+                            {splash.videoUrl && splash.videoUrl.trim() && (
+                              <SmartMediaFrame
+                                url={splash.videoUrl}
+                                kindHint="video"
+                                aspectPreset={splash.aspectPreset || 'auto'}
+                                stagedDelayMs={0}
+                                lazyOnVisible={false}
+                                title={isEn ? splash.titleEn : splash.titleAr}
+                                isEn={isEn}
+                              />
+                            )}
+                            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/15">
+                              {splash.promoCode ? (
+                                <span className="px-3 py-1.5 rounded-xl bg-white/10 font-mono text-xs font-bold text-[#FDBA74]">
+                                  {splash.promoCode}
+                                </span>
+                              ) : (
+                                <span />
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setPreviewSplashOpen(false)}
+                                className="px-5 py-2 rounded-xl bg-[#E8833A] text-slate-950 text-xs font-extrabold"
+                              >
+                                {isEn ? splash.ctaEn : splash.ctaAr}
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
+            </div>
+
             {/* Restaurant Owner Launch Offers Banner CMS */}
             <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2007,6 +2635,9 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
           </div>
         )}
 
+        {/* TAB: LANDING UI, 3D, TYPOGRAPHY & COLOR ENCYCLOPEDIAS STUDIO */}
+        {activeTab === 'landing_studio' && <LandingStudioTab />}
+
         {/* TAB: NAVIGATION, DASHBOARD TABS & THEMES DRAG/DROP */}
         {activeTab === 'cms_navigation' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -2104,7 +2735,7 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                     : 'ترتيب وتعديل عناوين أقسام صفحة الهبوط'}
                 </h3>
               </div>
-              <div className="space-y-2 max-h-[340px] overflow-y-auto">
+              <div className="space-y-2.5 max-h-[460px] overflow-y-auto">
                 {platformConfig.landingSections.map((sec, idx) => (
                   <div
                     key={sec.id}
@@ -2123,71 +2754,144 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                         setDragSectionIdx(null);
                       }
                     }}
-                    className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center gap-2 text-xs cursor-grab"
+                    className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-2 text-xs cursor-grab"
                   >
-                    <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />
-                    <input
-                      type="text"
-                      value={isEn ? sec.labelEn : sec.labelAr}
-                      onChange={(e) => {
-                        const next = platformConfig.landingSections.map((item, i) =>
-                          i === idx
-                            ? {
-                                ...item,
-                                ...(isEn
-                                  ? { labelEn: e.target.value }
-                                  : { labelAr: e.target.value }),
-                              }
-                            : item,
-                        );
-                        updatePlatformConfig({ landingSections: next });
-                      }}
-                      className="flex-1 min-w-0 bg-transparent border-b border-transparent focus:border-amber-500 outline-none font-semibold text-slate-900 dark:text-white"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updatePlatformConfig({
-                          landingSections: moveArrayItem(
-                            platformConfig.landingSections,
-                            idx,
-                            idx - 1,
-                          ),
-                        })
-                      }
-                      className="p-1 text-slate-500 hover:text-amber-500"
-                    >
-                      <ArrowUp className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updatePlatformConfig({
-                          landingSections: moveArrayItem(
-                            platformConfig.landingSections,
-                            idx,
-                            idx + 1,
-                          ),
-                        })
-                      }
-                      className="p-1 text-slate-500 hover:text-amber-500"
-                    >
-                      <ArrowDown className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = platformConfig.landingSections.map((item, i) =>
-                          i === idx ? { ...item, visible: !item.visible } : item,
-                        );
-                        updatePlatformConfig({ landingSections: next });
-                      }}
-                      className={`p-1.5 rounded ${
-                        sec.visible ? 'text-emerald-500' : 'text-slate-400'
-                      }`}
-                    >
-                      {sec.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />
+                      <input
+                        type="text"
+                        value={isEn ? sec.labelEn : sec.labelAr}
+                        onChange={(e) => {
+                          const next = platformConfig.landingSections.map((item, i) =>
+                            i === idx
+                              ? {
+                                  ...item,
+                                  ...(isEn
+                                    ? { labelEn: e.target.value }
+                                    : { labelAr: e.target.value }),
+                                }
+                              : item,
+                          );
+                          updatePlatformConfig({ landingSections: next });
+                        }}
+                        className="flex-1 min-w-0 bg-transparent border-b border-transparent focus:border-amber-500 outline-none font-semibold text-slate-900 dark:text-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updatePlatformConfig({
+                            landingSections: moveArrayItem(
+                              platformConfig.landingSections,
+                              idx,
+                              idx - 1,
+                            ),
+                          })
+                        }
+                        className="p-1 text-slate-500 hover:text-amber-500"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updatePlatformConfig({
+                            landingSections: moveArrayItem(
+                              platformConfig.landingSections,
+                              idx,
+                              idx + 1,
+                            ),
+                          })
+                        }
+                        className="p-1 text-slate-500 hover:text-amber-500"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = platformConfig.landingSections.map((item, i) =>
+                            i === idx ? { ...item, visible: !item.visible } : item,
+                          );
+                          updatePlatformConfig({ landingSections: next });
+                        }}
+                        className={`p-1.5 rounded ${
+                          sec.visible ? 'text-emerald-500' : 'text-slate-400'
+                        }`}
+                      >
+                        {sec.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                      </button>
+                    </div>
+
+                    {/* Section Background Image + Opacity Layering Controls */}
+                    <div className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-slate-200 dark:border-slate-800 text-[11px]">
+                      <ImageIcon className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={sec.backgroundImageUrl || ''}
+                        onChange={(e) => {
+                          const next = platformConfig.landingSections.map((item, i) =>
+                            i === idx ? { ...item, backgroundImageUrl: e.target.value } : item,
+                          );
+                          updatePlatformConfig({ landingSections: next });
+                        }}
+                        placeholder={isEn ? 'Section background image URL...' : 'رابط صورة خلفية القسم...'}
+                        className="flex-1 min-w-[140px] px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                      />
+                      <label className="px-2 py-1 rounded bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 font-bold cursor-pointer">
+                        <span>{isEn ? 'Upload' : 'رفع'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (!file) return;
+                            const compressed = await compressImageFileToDataUrl(file, {
+                              maxDimension: 1200,
+                              quality: 0.78,
+                            });
+                            const next = platformConfig.landingSections.map((item, i) =>
+                              i === idx ? { ...item, backgroundImageUrl: compressed.dataUrl } : item,
+                            );
+                            updatePlatformConfig({ landingSections: next });
+                          }}
+                        />
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-slate-500 font-mono">{sec.backgroundOpacity ?? 18}%</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={sec.backgroundOpacity ?? 18}
+                          onChange={(e) => {
+                            const next = platformConfig.landingSections.map((item, i) =>
+                              i === idx
+                                ? { ...item, backgroundOpacity: Number(e.target.value) }
+                                : item,
+                            );
+                            updatePlatformConfig({ landingSections: next });
+                          }}
+                          className="w-20 accent-amber-500"
+                        />
+                      </div>
+                      {sec.backgroundImageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = platformConfig.landingSections.map((item, i) =>
+                              i === idx ? { ...item, backgroundImageUrl: '' } : item,
+                            );
+                            updatePlatformConfig({ landingSections: next });
+                          }}
+                          className="text-rose-500 font-bold"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -2486,6 +3190,91 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                             {isEn ? 'Action: Jump to Contact' : 'الإجراء: الانتقال للتواصل'}
                           </option>
                         </select>
+                      </div>
+
+                      {/* Custom Section Background Image + Opacity */}
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-800 text-[11px]">
+                        <ImageIcon className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={csec.backgroundImageUrl || ''}
+                          onChange={(e) =>
+                            updatePlatformConfig({
+                              landingCustomSections: (
+                                platformConfig.landingCustomSections || []
+                              ).map((s) =>
+                                s.id === csec.id ? { ...s, backgroundImageUrl: e.target.value } : s,
+                              ),
+                            })
+                          }
+                          placeholder={isEn ? 'Background image URL...' : 'رابط صورة خلفية القسم...'}
+                          className="flex-1 min-w-[160px] px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                        />
+                        <label className="px-2.5 py-1 rounded bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 font-bold cursor-pointer">
+                          <span>{isEn ? 'Upload' : 'رفع'}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              if (!file) return;
+                              const compressed = await compressImageFileToDataUrl(file, {
+                                maxDimension: 1200,
+                                quality: 0.78,
+                              });
+                              updatePlatformConfig({
+                                landingCustomSections: (
+                                  platformConfig.landingCustomSections || []
+                                ).map((s) =>
+                                  s.id === csec.id
+                                    ? { ...s, backgroundImageUrl: compressed.dataUrl }
+                                    : s,
+                                ),
+                              });
+                            }}
+                          />
+                        </label>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-slate-500">{csec.backgroundOpacity ?? 18}%</span>
+                          <input
+                            type="range"
+                            min={0}
+                            max={100}
+                            value={csec.backgroundOpacity ?? 18}
+                            onChange={(e) =>
+                              updatePlatformConfig({
+                                landingCustomSections: (
+                                  platformConfig.landingCustomSections || []
+                                ).map((s) =>
+                                  s.id === csec.id
+                                    ? { ...s, backgroundOpacity: Number(e.target.value) }
+                                    : s,
+                                ),
+                              })
+                            }
+                            className="w-24 accent-amber-500"
+                          />
+                        </div>
+                        {csec.backgroundImageUrl && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updatePlatformConfig({
+                                landingCustomSections: (
+                                  platformConfig.landingCustomSections || []
+                                ).map((s) =>
+                                  s.id === csec.id ? { ...s, backgroundImageUrl: '' } : s,
+                                ),
+                              })
+                            }
+                            className="text-rose-500 font-bold"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}

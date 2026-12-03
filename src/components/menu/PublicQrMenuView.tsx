@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ShoppingBag,
   Bell,
@@ -26,13 +26,22 @@ import {
   Banknote,
   Eye,
   Calendar,
+  Gift,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { useApp } from '../../contexts/AppContext';
+import { DEFAULT_MENU_STUDIO, useApp } from '../../contexts/AppContext';
 import { INITIAL_CATEGORIES, INITIAL_MENU_ITEMS } from '../../data/seedStore';
+import {
+  buildBilingualFontCssVars,
+  DEFAULT_MENU_TYPOGRAPHY,
+  normalizeTypographyConfig,
+} from '../../data/typographyCatalog';
 import { buildWhatsAppReceiptText, buildWhatsAppShareUrl } from '../../lib/thermalPrinter';
 import { CustomerProfile, MenuItem, OrderType, ThemeId } from '../../types/soufra';
 import { resolvePolaritySafeThemeColors } from '../../lib/contrastGuard';
+import { SmartMediaFrame } from '../SmartMediaFrame';
+import { DishBeforeAfterPrice, DishOfferTag } from './DishOfferBadge';
+import { DishMediaViewer } from './DishMediaViewer';
 import { CartEntry, MenuThemeLayouts } from './MenuThemeLayouts';
 
 interface PublicQrMenuViewProps {
@@ -108,7 +117,6 @@ export function PublicQrMenuView({
   const [cartOpen, setCartOpen] = useState(false);
   const [serviceModalOpen, setServiceModalOpen] = useState(false);
   const [modalItem, setModalItem] = useState<MenuItem | null>(null);
-  const [modalImageFailed, setModalImageFailed] = useState(false);
   const [selectedSizeIdx, setSelectedSizeIdx] = useState<number>(0);
   const [selectedAddons, setSelectedAddons] = useState<number[]>([]);
   const [modalQty, setModalQty] = useState<number>(1);
@@ -139,11 +147,15 @@ export function PublicQrMenuView({
   const [appliedPromoCode, setAppliedPromoCode] = useState('');
   const [promoFeedback, setPromoFeedback] = useState('');
   const [welcomeDismissed, setWelcomeDismissed] = useState(false);
+  const [menuSplashDismissed, setMenuSplashDismissed] = useState(false);
+  const [floatingDismissed, setFloatingDismissed] = useState(false);
   const [copiedMenuLink, setCopiedMenuLink] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [placedOrderNumber, setPlacedOrderNumber] = useState<string>('');
   const [placedShareUrl, setPlacedShareUrl] = useState<string>('');
   const [serviceToast, setServiceToast] = useState<string>('');
+  const [pendingPromoAfterSignup, setPendingPromoAfterSignup] = useState<string>('');
+  const menuCanvasRef = useRef<HTMLDivElement | null>(null);
 
   const guestStorageKey = `soufra_guest_${activeRestaurant.id}`;
 
@@ -175,10 +187,24 @@ export function PublicQrMenuView({
   const activeThemeMeta =
     allThemes.find((t) => t.id === activeRestaurant.activeTheme) || allThemes[0];
 
+  const menuTypographyVars = useMemo(
+    () =>
+      buildBilingualFontCssVars(
+        normalizeTypographyConfig(activeRestaurant.menuTypography, DEFAULT_MENU_TYPOGRAPHY),
+        lang,
+      ),
+    [activeRestaurant.menuTypography, lang],
+  );
+
   const availableThemes = useMemo(() => {
     const visible = allThemes.filter((t) => !platformConfig.disabledThemes.includes(t.id));
     return visible.length > 0 ? visible : allThemes;
   }, [allThemes, platformConfig.disabledThemes]);
+
+  const menuStudio = useMemo(
+    () => ({ ...DEFAULT_MENU_STUDIO, ...(activeRestaurant.menuStudio || {}) }),
+    [activeRestaurant.menuStudio],
+  );
 
   const isDarkView =
     activeRestaurant.colorMode === 'dark'
@@ -244,6 +270,52 @@ export function PublicQrMenuView({
     });
   }, [availableItems, favoritesOnly, guestProfile, searchQuery, selectedCategory]);
 
+  // Reveal all .rouh-reveal dish cards cleanly without ever trapping filtered cards at opacity 0
+  useEffect(() => {
+    const root = menuCanvasRef.current;
+    if (!root) return;
+    const nodes = Array.from(root.querySelectorAll<HTMLElement>('.rouh-reveal'));
+    if (nodes.length === 0) return;
+    if (menuStudio.motionStyle === 'none' || typeof IntersectionObserver === 'undefined') {
+      nodes.forEach((el) => el.classList.add('is-visible'));
+      return;
+    }
+    const vh = window.innerHeight || 800;
+    nodes.forEach((el) => {
+      const rect = el.getBoundingClientRect();
+      if (rect.top < vh * 1.1) {
+        el.classList.add('is-visible');
+      }
+    });
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.05, rootMargin: '80px' },
+    );
+    nodes.forEach((el) => {
+      if (!el.classList.contains('is-visible')) observer.observe(el);
+    });
+    const safetyTimer = window.setTimeout(() => {
+      nodes.forEach((el) => el.classList.add('is-visible'));
+    }, 380);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(safetyTimer);
+    };
+  }, [
+    activeRestaurant.activeTheme,
+    menuStudio.motionStyle,
+    selectedCategory,
+    searchQuery,
+    visibleItems.length,
+  ]);
+
   const activeOffers = useMemo(
     () =>
       menuOffers.filter((o) => {
@@ -258,8 +330,11 @@ export function PublicQrMenuView({
   );
   const topOffers = activeOffers.filter((o) => o.placement === 'top');
   const aboveGridOffers = activeOffers.filter((o) => o.placement === 'above_grid');
+  const inFeedOffers = activeOffers.filter((o) => o.placement === 'in_feed');
   const belowGridOffers = activeOffers.filter((o) => o.placement === 'below_grid');
+  const floatingOffers = activeOffers.filter((o) => o.placement === 'floating');
   const welcomePopupOffer = activeOffers.find((o) => o.placement === 'popup_welcome');
+  const fullscreenSplashOffer = activeOffers.find((o) => o.placement === 'fullscreen_splash');
 
   const cartCount = cart.reduce((s, c) => s + c.quantity, 0);
   const cartSubtotal = cart.reduce((s, c) => s + c.unitPrice * c.quantity, 0);
@@ -333,11 +408,52 @@ export function PublicQrMenuView({
     }
     setAppliedPromoCode(found.code);
     setPromoInput(found.code);
-    setPromoFeedback(
-      isEn
-        ? `Promo ${found.code} applied!`
-        : `تم تطبيق كود الخصم ${found.code} بنجاح ✓`,
-    );
+    const kindHint =
+      found.promoType === 'free_delivery'
+        ? isEn
+          ? 'Free Delivery unlocked!'
+          : 'تم تفعيل التوصيل المجاني!'
+        : found.promoType === 'bogo'
+          ? isEn
+            ? 'Buy 2 Get 1 gift unlocked!'
+            : 'تم تفعيل عرض اشتري 2 واحصل على 1!'
+          : isEn
+            ? `Promo ${found.code} applied!`
+            : `تم تطبيق كود الخصم ${found.code} بنجاح ✓`;
+    setPromoFeedback(kindHint);
+  };
+
+  const handleClaimOfferCta = async (offer: (typeof activeOffers)[number]) => {
+    const code = (offer.promoCode || '').trim().toUpperCase();
+    if (code) {
+      try {
+        await navigator.clipboard?.writeText(code);
+      } catch {
+        // ignore clipboard permission errors
+      }
+      if (offer.requireSignupCopyFlow && !guestProfile) {
+        setPendingPromoAfterSignup(code);
+        setGuestModalTab('register');
+        setGuestModalOpen(true);
+        setServiceToast(
+          isEn
+            ? `Code ${code} copied! Complete quick signup below to unlock your gift.`
+            : `تم نسخ الكود ${code}! أكمل تسجيل اسمك ورقمك لتفعيل الخصم فوراً.`,
+        );
+        window.setTimeout(() => setServiceToast(''), 4000);
+        return;
+      }
+      applyPromoCodeString(code);
+      setServiceToast(
+        isEn ? `Promo ${code} copied & applied!` : `تم نسخ وتطبيق الكود ${code} ✓`,
+      );
+      window.setTimeout(() => setServiceToast(''), 3200);
+    } else if (offer.requireSignupCopyFlow && !guestProfile) {
+      setGuestModalTab('register');
+      setGuestModalOpen(true);
+      return;
+    }
+    setCartOpen(true);
   };
 
   const resolveActivePerson = () => {
@@ -397,7 +513,6 @@ export function PublicQrMenuView({
 
   const openCustomizeModal = (item: MenuItem) => {
     setModalItem(item);
-    setModalImageFailed(false);
     setSelectedSizeIdx(0);
     setSelectedAddons([]);
     setModalQty(1);
@@ -544,7 +659,10 @@ export function PublicQrMenuView({
         } catch {
           // ignore
         }
-        if (!profile.firstOrderDiscountUsed) {
+        if (pendingPromoAfterSignup) {
+          applyPromoCodeString(pendingPromoAfterSignup);
+          setPendingPromoAfterSignup('');
+        } else if (!profile.firstOrderDiscountUsed) {
           const welcomePromo = restaurantPromos.find(
             (p) => p.isActive && p.code.toUpperCase() === 'WELCOME10',
           );
@@ -596,6 +714,10 @@ export function PublicQrMenuView({
         // ignore
       }
       setGuestModalOpen(false);
+      if (pendingPromoAfterSignup) {
+        applyPromoCodeString(pendingPromoAfterSignup);
+        setPendingPromoAfterSignup('');
+      }
       setServiceToast(
         isEn
           ? `Welcome back ${found.fullName}!`
@@ -754,6 +876,10 @@ export function PublicQrMenuView({
   const renderOfferCard = (offer: typeof activeOffers[number]) => {
     const title = isEn ? offer.titleEn : offer.titleAr;
     const sub = isEn ? offer.subtitleEn : offer.subtitleAr;
+    const ctaText = isEn
+      ? offer.ctaLabelEn || (offer.promoCode ? `Apply ${offer.promoCode}` : 'Claim Offer')
+      : offer.ctaLabelAr || (offer.promoCode ? `تفعيل كود ${offer.promoCode}` : 'احصل على العرض');
+    const bgOpacity = Math.min(1, Math.max(0.06, (offer.backgroundOpacity ?? 30) / 100));
     const waPhone =
       activeRestaurant.whatsappConfig.sharePhone || activeRestaurant.whatsappNumber || '';
     const dateConfirmUrl =
@@ -771,83 +897,140 @@ export function PublicQrMenuView({
         key={offer.id}
         initial={{ opacity: 0, y: 8 }}
         animate={{
-          opacity: 1,
+          opacity: offer.animation === 'fade' ? [0.75, 1, 0.75] : 1,
           y: offer.animation === 'bounce' ? [0, -4, 0] : 0,
         }}
         transition={
           offer.animation === 'bounce'
             ? { duration: 2.2, repeat: Infinity, ease: 'easeInOut' }
-            : { duration: 0.35 }
+            : offer.animation === 'fade'
+              ? { duration: 3, repeat: Infinity, ease: 'easeInOut' }
+              : { duration: 0.35 }
         }
-        className="rounded-xl px-4 py-2.5 overflow-hidden flex flex-wrap items-center justify-between gap-3 shadow-sm"
+        className={`relative rounded-xl px-4 py-3 overflow-hidden shadow-sm border border-white/15 ${
+          offer.animation === 'orbit' ? 'ring-2 ring-amber-400/60' : ''
+        }`}
         style={{ backgroundColor: offer.bgColor, color: offer.textColor }}
       >
-        {offer.animation === 'marquee' ? (
-          <div className="flex-1 min-w-[200px] overflow-hidden">
-            <div className="animate-soufra-marquee gap-8 text-xs font-bold">
-              <span>
-                {title} {sub ? `— ${sub}` : ''}
-              </span>
-              <span>
-                {title} {sub ? `— ${sub}` : ''}
-              </span>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-0.5 flex-1 min-w-[200px]">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold">{title}</span>
-              {offer.packagePricePerPerson && offer.packagePricePerPerson > 0 && (
-                <span className="px-2 py-0.5 rounded bg-black/20 text-[10px] font-mono font-bold">
-                  {offer.packagePricePerPerson} {activeRestaurant.currency} / {isEn ? 'person' : 'فرد'}
-                </span>
-              )}
-              {previewMode && offer.targetPhone && (
-                <span className="px-2 py-0.5 rounded bg-black/20 text-[10px] font-mono">
-                  {isEn ? `Targeted: ${offer.targetPhone}` : `مخصص لـ: ${offer.targetPhone}`}
-                </span>
-              )}
-            </div>
-            {sub && <div className="text-[11px] opacity-90">{sub}</div>}
-          </div>
+        {/* Layer 1: Optional Translucent Background Photo */}
+        {offer.backgroundImageUrl && (
+          <>
+            <img
+              src={offer.backgroundImageUrl}
+              alt=""
+              referrerPolicy="no-referrer"
+              loading="lazy"
+              decoding="async"
+              className="pointer-events-none absolute inset-0 w-full h-full object-cover z-0"
+              style={{ opacity: bgOpacity }}
+            />
+            <div className="pointer-events-none absolute inset-0 z-0 bg-black/25" />
+          </>
         )}
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {offer.askPreferredDate && (
-            <div className="flex items-center gap-1.5 bg-white/15 rounded-lg px-2 py-1">
-              <Calendar className="w-3.5 h-3.5 opacity-90" />
-              <input
-                type="date"
-                value={preferredOfferDate}
-                onChange={(e) => setPreferredOfferDate(e.target.value)}
-                aria-label={isEn ? 'Preferred date' : 'تاريخ الاحتفال المفضل'}
-                className="bg-transparent text-[11px] font-mono outline-none"
-              />
-              {dateConfirmUrl && (
-                <a
-                  href={dateConfirmUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-2 py-1 rounded bg-white text-slate-900 text-[10px] font-bold hover:opacity-90"
+        {/* Orbit Glow Ring Decoration */}
+        {offer.animation === 'orbit' && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-12 -end-12 w-36 h-36 rounded-full border-2 border-dashed border-white/35 animate-soufra-orbit-ring z-0"
+          />
+        )}
+
+        {/* Layer 2: Foreground Content & Optional Video */}
+        <div className="relative z-10 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {offer.animation === 'marquee' ? (
+              <div className="flex-1 min-w-[200px] overflow-hidden">
+                <div
+                  className={`${
+                    offer.marqueeDirection === 'rtl'
+                      ? 'animate-soufra-marquee-rtl'
+                      : offer.marqueeDirection === 'ltr'
+                        ? 'animate-soufra-marquee-ltr'
+                        : isRtl
+                          ? 'animate-soufra-marquee-rtl'
+                          : 'animate-soufra-marquee-ltr'
+                  } gap-8 text-xs font-bold`}
                 >
-                  {isEn ? 'Confirm Date' : 'تأكيد الموعد'}
-                </a>
+                  <span>
+                    {title} {sub ? `— ${sub}` : ''}
+                  </span>
+                  <span>
+                    {title} {sub ? `— ${sub}` : ''}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-0.5 flex-1 min-w-[200px]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs sm:text-sm font-bold">{title}</span>
+                  {offer.packagePricePerPerson && offer.packagePricePerPerson > 0 && (
+                    <span className="px-2 py-0.5 rounded bg-black/25 text-[10px] font-mono font-bold tabular-nums">
+                      {offer.packagePricePerPerson} {activeRestaurant.currency} / {isEn ? 'person' : 'فرد'}
+                    </span>
+                  )}
+                  {previewMode && offer.targetPhone && (
+                    <span className="px-2 py-0.5 rounded bg-black/25 text-[10px] font-mono">
+                      {isEn ? `Targeted: ${offer.targetPhone}` : `مخصص لـ: ${offer.targetPhone}`}
+                    </span>
+                  )}
+                </div>
+                {sub && <div className="text-[11px] opacity-95">{sub}</div>}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {offer.askPreferredDate && (
+                <div className="flex items-center gap-1.5 bg-white/15 rounded-lg px-2 py-1">
+                  <Calendar className="w-3.5 h-3.5 opacity-90" />
+                  <input
+                    type="date"
+                    value={preferredOfferDate}
+                    onChange={(e) => setPreferredOfferDate(e.target.value)}
+                    aria-label={isEn ? 'Preferred date' : 'تاريخ الاحتفال المفضل'}
+                    className="bg-transparent text-[11px] font-mono outline-none"
+                  />
+                  {dateConfirmUrl && (
+                    <a
+                      href={dateConfirmUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-2 py-1 rounded bg-white text-slate-900 text-[10px] font-bold hover:opacity-90"
+                    >
+                      {isEn ? 'Confirm Date' : 'تأكيد الموعد'}
+                    </a>
+                  )}
+                </div>
+              )}
+
+              {(offer.promoCode || offer.ctaLabelAr || offer.ctaLabelEn || offer.requireSignupCopyFlow) && (
+                <button
+                  type="button"
+                  onClick={() => void handleClaimOfferCta(offer)}
+                  className="px-3 py-1.5 rounded-lg bg-white text-slate-900 hover:opacity-90 text-[11px] font-bold inline-flex items-center gap-1.5 shrink-0 shadow-sm"
+                >
+                  <Tag className="w-3.5 h-3.5 text-amber-600" />
+                  <span>{ctaText}</span>
+                </button>
               )}
             </div>
-          )}
+          </div>
 
-          {offer.promoCode && (
-            <button
-              type="button"
-              onClick={() => {
-                applyPromoCodeString(offer.promoCode || '');
-                setCartOpen(true);
-              }}
-              className="px-3 py-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-[11px] font-mono font-bold inline-flex items-center gap-1.5 shrink-0"
-            >
-              <Tag className="w-3.5 h-3.5" />
-              <span>{offer.promoCode}</span>
-            </button>
+          {offer.videoUrl && offer.placement !== 'top' && (
+            <div className="pt-1">
+              <SmartMediaFrame
+                url={offer.videoUrl}
+                kindHint="video"
+                aspectPreset={offer.aspectPreset || 'auto'}
+                stagedDelayMs={420}
+                lazyOnVisible
+                compact={offer.placement !== 'in_feed'}
+                constrainPortraitWidth
+                title={title}
+                isEn={isEn}
+                className={offer.placement === 'in_feed' ? 'max-w-xl mx-auto' : 'max-w-sm'}
+              />
+            </div>
           )}
         </div>
       </motion.div>
@@ -856,8 +1039,14 @@ export function PublicQrMenuView({
 
   return (
     <div
-      className="min-h-screen transition-colors pb-16"
+      ref={menuCanvasRef}
+      data-motion={menuStudio.motionStyle}
+      data-tilt={menuStudio.tilt3D ? 'on' : 'off'}
+      data-shine={menuStudio.shineEffect ? 'on' : 'off'}
+      data-custom-radius="on"
+      className="min-h-screen transition-colors pb-16 soufra-menu-canvas"
       style={{
+        ...menuTypographyVars,
         backgroundColor: resolvedPalette.bgHex,
         color: resolvedPalette.headingHex,
         ['--soufra-bg' as string]: resolvedPalette.bgHex,
@@ -866,11 +1055,196 @@ export function PublicQrMenuView({
         ['--soufra-text' as string]: resolvedPalette.textHex,
         ['--soufra-accent' as string]: resolvedPalette.accentHex,
         ['--soufra-border' as string]: resolvedPalette.borderHex,
+        ['--soufra-radius' as string]: `${menuStudio.cardRadiusPx}px`,
       }}
     >
+      {/* Full-Screen Entry Promotional Splash Modal (When Configured by Restaurant Owner) */}
+      <AnimatePresence>
+        {fullscreenSplashOffer && !menuSplashDismissed && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setMenuSplashDismissed(true)}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 14 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 14 }}
+              transition={{ duration: 0.22 }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-lg rounded-3xl overflow-hidden shadow-2xl border border-white/20 max-h-[90vh] overflow-y-auto"
+              style={{
+                backgroundColor: fullscreenSplashOffer.bgColor || '#0E1B3D',
+                color: fullscreenSplashOffer.textColor || '#FFFFFF',
+              }}
+            >
+              {fullscreenSplashOffer.backgroundImageUrl && (
+                <>
+                  <img
+                    src={fullscreenSplashOffer.backgroundImageUrl}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="pointer-events-none absolute inset-0 w-full h-full object-cover z-0"
+                    style={{
+                      opacity: Math.min(
+                        1,
+                        Math.max(0.08, (fullscreenSplashOffer.backgroundOpacity ?? 35) / 100),
+                      ),
+                    }}
+                  />
+                  <div className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-t from-black/75 via-black/40 to-black/30" />
+                </>
+              )}
+
+              <div className="relative z-10 p-6 sm:p-7 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="inline-flex items-center gap-2 text-xs font-bold opacity-95">
+                    <Gift className="w-4 h-4 text-amber-400" />
+                    <span>{isEn ? activeRestaurant.nameEn : activeRestaurant.nameAr}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setMenuSplashDismissed(true)}
+                    aria-label={isEn ? 'Close offer' : 'إغلاق العرض'}
+                    className="w-10 h-10 rounded-full bg-black/35 hover:bg-black/60 text-white flex items-center justify-center transition-colors"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <div className="space-y-1.5 text-center">
+                  <h2 className="text-2xl sm:text-3xl font-extrabold leading-tight">
+                    {isEn ? fullscreenSplashOffer.titleEn : fullscreenSplashOffer.titleAr}
+                  </h2>
+                  {(fullscreenSplashOffer.subtitleAr || fullscreenSplashOffer.subtitleEn) && (
+                    <p className="text-xs sm:text-sm opacity-90 leading-relaxed max-w-md mx-auto">
+                      {isEn ? fullscreenSplashOffer.subtitleEn : fullscreenSplashOffer.subtitleAr}
+                    </p>
+                  )}
+                </div>
+
+                {fullscreenSplashOffer.videoUrl && (
+                  <SmartMediaFrame
+                    url={fullscreenSplashOffer.videoUrl}
+                    kindHint="video"
+                    aspectPreset={fullscreenSplashOffer.aspectPreset || 'auto'}
+                    stagedDelayMs={220}
+                    lazyOnVisible={false}
+                    constrainPortraitWidth
+                    title={isEn ? fullscreenSplashOffer.titleEn : fullscreenSplashOffer.titleAr}
+                    isEn={isEn}
+                  />
+                )}
+
+                <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuSplashDismissed(true);
+                      void handleClaimOfferCta(fullscreenSplashOffer);
+                    }}
+                    className="px-6 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-extrabold shadow-lg transition-colors inline-flex items-center gap-2"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    <span>
+                      {isEn
+                        ? fullscreenSplashOffer.ctaLabelEn ||
+                          (fullscreenSplashOffer.promoCode
+                            ? `Claim ${fullscreenSplashOffer.promoCode} & Order`
+                            : 'Claim Gift & Browse Menu')
+                        : fullscreenSplashOffer.ctaLabelAr ||
+                          (fullscreenSplashOffer.promoCode
+                            ? `تفعيل كود ${fullscreenSplashOffer.promoCode} وتصفح المنيو`
+                            : 'احصل على الهدية وتصفح المنيو')}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMenuSplashDismissed(true)}
+                    className="px-4 py-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition-colors"
+                  >
+                    {isEn ? 'Browse Menu' : 'تصفح المنيو'}
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Fixed Corner Floating Offer Card (Opposite corner from Sanfor Assistant) */}
+      {floatingOffers.length > 0 && !floatingDismissed && (
+        <div className="fixed bottom-20 start-4 z-30 max-w-[260px] rounded-2xl p-3 shadow-2xl border border-white/20 overflow-hidden"
+          style={{
+            backgroundColor: floatingOffers[0].bgColor || '#0E1B3D',
+            color: floatingOffers[0].textColor || '#FFFFFF',
+          }}
+        >
+          {floatingOffers[0].backgroundImageUrl && (
+            <img
+              src={floatingOffers[0].backgroundImageUrl}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="pointer-events-none absolute inset-0 w-full h-full object-cover z-0"
+              style={{ opacity: Math.min(1, Math.max(0.08, (floatingOffers[0].backgroundOpacity ?? 30) / 100)) }}
+            />
+          )}
+          <div className="relative z-10 space-y-1.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="text-xs font-extrabold leading-snug">
+                {isEn ? floatingOffers[0].titleEn : floatingOffers[0].titleAr}
+              </div>
+              <button
+                type="button"
+                onClick={() => setFloatingDismissed(true)}
+                aria-label={isEn ? 'Dismiss floating offer' : 'إخفاء العرض العائم'}
+                className="p-1 rounded-full bg-black/30 hover:bg-black/50 text-white shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            {(floatingOffers[0].subtitleAr || floatingOffers[0].subtitleEn) && (
+              <div className="text-[11px] opacity-90 line-clamp-2">
+                {isEn ? floatingOffers[0].subtitleEn : floatingOffers[0].subtitleAr}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (floatingOffers[0].promoCode) {
+                  applyPromoCodeString(floatingOffers[0].promoCode);
+                }
+                setCartOpen(true);
+              }}
+              className="w-full py-1.5 px-3 rounded-lg bg-white text-slate-900 text-[11px] font-bold hover:opacity-90"
+            >
+              {isEn
+                ? floatingOffers[0].ctaLabelEn || 'Claim Now'
+                : floatingOffers[0].ctaLabelAr || 'احصل على العرض الآن'}
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="max-w-5xl mx-auto px-4 pt-5 space-y-4">
         {/* Top Placement Animated Offers */}
         {topOffers.length > 0 && <div className="space-y-2">{topOffers.map(renderOfferCard)}</div>}
+
+        {/* Reopen Full-Screen Welcome Offer Chip if Dismissed */}
+        {fullscreenSplashOffer && menuSplashDismissed && (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setMenuSplashDismissed(false)}
+              className="px-3.5 py-1.5 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-amber-500/25 transition-colors"
+            >
+              <Gift className="w-3.5 h-3.5" />
+              <span>{isEn ? fullscreenSplashOffer.titleEn : fullscreenSplashOffer.titleAr}</span>
+            </button>
+          </div>
+        )}
 
         {/* Dismissible Welcome Promo Card */}
         {welcomePopupOffer && !welcomeDismissed && !appliedPromoCode && (
@@ -1252,6 +1626,11 @@ export function PublicQrMenuView({
           <div className="space-y-2">{aboveGridOffers.map(renderOfferCard)}</div>
         )}
 
+        {/* In-Feed Featured Promo Showcase Cards */}
+        {inFeedOffers.length > 0 && (
+          <div className="space-y-3">{inFeedOffers.map(renderOfferCard)}</div>
+        )}
+
         {serviceToast && (
           <div className="p-3 rounded-xl bg-emerald-600 text-white text-xs font-medium flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -1352,28 +1731,21 @@ export function PublicQrMenuView({
               onClick={(e) => e.stopPropagation()}
               className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-800 overflow-hidden shadow-2xl max-h-[90vh] flex flex-col"
             >
-              {/* Dish Full Header Photo + Close + Favorite */}
-              <div className="relative h-52 bg-slate-200 dark:bg-slate-800 shrink-0">
-                {!modalImageFailed && modalItem.imageUrl ? (
-                  <img
-                    src={modalItem.imageUrl}
-                    alt={isEn ? modalItem.nameEn : modalItem.nameAr}
-                    referrerPolicy="no-referrer"
-                    onError={() => setModalImageFailed(true)}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-amber-500/20 to-slate-900 text-amber-500">
-                    <UtensilsCrossed className="w-10 h-10" />
-                  </div>
-                )}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/30" />
+              {/* Dish Full Header Multi-Media Carousel (Photos + Video Links) + Close + Favorite */}
+              <div className="relative h-60 sm:h-64 bg-slate-900 shrink-0">
+                <DishMediaViewer
+                  item={modalItem}
+                  isEn={isEn}
+                  isRtl={isRtl}
+                  variant="modal_hero"
+                />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/35 z-10" />
 
-                <div className="absolute top-3 inset-x-3 flex items-center justify-between">
+                <div className="pointer-events-none absolute top-3 inset-x-3 z-30 flex items-center justify-between">
                   <button
                     type="button"
                     onClick={() => void handleToggleFavorite(modalItem.id)}
-                    className="p-2 rounded-lg bg-black/50 text-white hover:bg-black/70 transition-colors"
+                    className="pointer-events-auto p-2 rounded-lg bg-black/55 text-white hover:bg-black/80 transition-colors"
                     aria-label={isEn ? 'Toggle favorite' : 'إضافة للمفضلة'}
                   >
                     <Heart
@@ -1387,20 +1759,21 @@ export function PublicQrMenuView({
                   <button
                     type="button"
                     onClick={() => setModalItem(null)}
-                    className="p-2 rounded-lg bg-black/50 text-white hover:bg-black/70 transition-colors"
+                    className="pointer-events-auto p-2 rounded-lg bg-black/55 text-white hover:bg-black/80 transition-colors"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
-                <div className="absolute bottom-3 inset-x-4 text-white">
-                  <div className="text-lg font-bold leading-snug">
-                    {isEn ? modalItem.nameEn : modalItem.nameAr}
+                <div className="pointer-events-none absolute bottom-6 inset-x-4 z-20 text-white">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="text-lg font-bold leading-snug">
+                      {isEn ? modalItem.nameEn : modalItem.nameAr}
+                    </div>
+                    <DishOfferTag item={modalItem} isEn={isEn} accentColor={accentColor} compact />
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] opacity-90 mt-0.5 tabular-nums">
-                    <span className="font-mono font-bold text-amber-400">
-                      {modalItem.basePrice} {activeRestaurant.currency}
-                    </span>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] opacity-95 mt-0.5 tabular-nums">
+                    <DishBeforeAfterPrice item={modalItem} currency={activeRestaurant.currency} accentColor="#FBBF24" sizeClass="text-xs" />
                     {modalItem.calories && (
                       <span>· {modalItem.calories} {isEn ? 'kcal' : 'سعرة'}</span>
                     )}
@@ -1954,6 +2327,18 @@ export function PublicQrMenuView({
                       <span className="font-mono tabular-nums">
                         -{discountAmount.toFixed(2)} {activeRestaurant.currency}
                       </span>
+                    </div>
+                  )}
+                  {appliedPromoRecord?.promoType === 'free_delivery' && orderType === 'delivery' && (
+                    <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
+                      <span>{isEn ? `Delivery (${appliedPromoRecord.code})` : `التوصيل (${appliedPromoRecord.code})`}</span>
+                      <span className="font-mono">{isEn ? 'FREE' : 'مجاني ✓'}</span>
+                    </div>
+                  )}
+                  {appliedPromoRecord?.promoType === 'bogo' && (
+                    <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
+                      <span>{isEn ? `Gift Offer (${appliedPromoRecord.code})` : `عرض الهدية (${appliedPromoRecord.code})`}</span>
+                      <span>{isEn ? 'Buy 2 Get 1 Active' : 'اشتري 2 واحصل على 1'}</span>
                     </div>
                   )}
                   <div className="flex items-center justify-between text-sm font-bold pt-1">

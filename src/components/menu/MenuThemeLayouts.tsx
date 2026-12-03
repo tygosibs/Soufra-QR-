@@ -24,6 +24,9 @@ import {
 } from 'lucide-react';
 import { resolvePolaritySafeThemeColors } from '../../lib/contrastGuard';
 import { BuiltinThemeId, Category, CustomThemeRecord, MenuItem, Restaurant, ThemeId } from '../../types/soufra';
+import { DishBeforeAfterPrice, DishOfferTag } from './DishOfferBadge';
+import { DishMediaViewer } from './DishMediaViewer';
+import { GadaanaBookletView } from './GadaanaBookletView';
 
 export interface CartEntry {
   key: string;
@@ -242,7 +245,7 @@ export function MenuThemeLayouts({
         <div
           key={item.id}
           onClick={() => onOpenCustomize(item)}
-          className={`soufra-ct-card cursor-pointer ${radiusClass} border overflow-hidden transition-transform duration-150 hover:-translate-y-0.5 ${
+          className={`soufra-ct-card soufra-tilt-card rouh-reveal cursor-pointer ${radiusClass} border overflow-hidden transition-transform duration-150 hover:-translate-y-0.5 ${
             isBentoHero ? 'md:col-span-2' : ''
           } ${isEditorialGrid ? 'flex flex-col justify-between' : 'p-3.5 flex items-center gap-3.5'}`}
           style={{
@@ -254,11 +257,12 @@ export function MenuThemeLayouts({
           {isEditorialGrid ? (
             <>
               <div className={`${isBentoHero ? 'h-56' : 'h-40'} relative overflow-hidden`}>
-                <img
-                  src={item.imageUrl}
-                  alt={isEn ? item.nameEn : item.nameAr}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover transition-transform duration-300 hover:scale-[1.03]"
+                <DishMediaViewer
+                  item={item}
+                  isEn={isEn}
+                  isRtl={isRtl}
+                  variant="card_cover"
+                  imgClassName="w-full h-full object-cover transition-transform duration-300 hover:scale-[1.03]"
                 />
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
                 {onToggleFavorite && (
@@ -268,7 +272,7 @@ export function MenuThemeLayouts({
                       e.stopPropagation();
                       onToggleFavorite(item.id);
                     }}
-                    className="absolute top-2.5 end-2.5 w-8 h-8 rounded-full bg-black/50 backdrop-blur flex items-center justify-center text-white"
+                    className="absolute top-2.5 end-2.5 z-20 w-8 h-8 rounded-full bg-black/50 backdrop-blur flex items-center justify-center text-white"
                     aria-label="Favorite"
                   >
                     <Heart className={`w-4 h-4 ${isFav ? 'fill-rose-500 text-rose-500' : 'text-white'}`} />
@@ -277,12 +281,15 @@ export function MenuThemeLayouts({
               </div>
               <div className="p-4 space-y-2">
                 <div className="flex items-start justify-between gap-2">
-                  <h3 className="text-sm font-bold leading-snug">
-                    {isEn ? item.nameEn : item.nameAr}
-                  </h3>
-                  <span className="text-sm font-bold font-mono tabular-nums shrink-0" style={{ color: accentHex }}>
-                    {item.basePrice} {restaurant.currency}
-                  </span>
+                  <div className="space-y-1 min-w-0">
+                    <h3 className="text-sm font-bold leading-snug">
+                      {isEn ? item.nameEn : item.nameAr}
+                    </h3>
+                    <DishOfferTag item={item} isEn={isEn} accentColor={accentHex} compact />
+                  </div>
+                  <div className="shrink-0">
+                    <DishBeforeAfterPrice item={item} currency={restaurant.currency} accentColor={accentHex} />
+                  </div>
                 </div>
                 {cfg.showDescription !== false && (
                   <p className="text-xs line-clamp-2" style={{ color: mutedHex }}>
@@ -334,19 +341,21 @@ export function MenuThemeLayouts({
             </>
           ) : (
             <>
-              <img
-                src={item.imageUrl}
-                alt={isEn ? item.nameEn : item.nameAr}
-                referrerPolicy="no-referrer"
-                className={`w-20 h-20 object-cover shrink-0 ${
+              <div
+                className={`w-20 h-20 overflow-hidden shrink-0 ${
                   cfg.archetype === 'cafe_minimal' ? 'rounded-full' : 'rounded-xl'
                 }`}
-              />
+              >
+                <DishMediaViewer item={item} isEn={isEn} isRtl={isRtl} variant="card_thumb" />
+              </div>
               <div className="flex-1 min-w-0 space-y-1">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold truncate">
-                    {isEn ? item.nameEn : item.nameAr}
-                  </h3>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <h3 className="text-sm font-bold truncate">
+                      {isEn ? item.nameEn : item.nameAr}
+                    </h3>
+                    <DishOfferTag item={item} isEn={isEn} accentColor={accentHex} compact />
+                  </div>
                   {onToggleFavorite && (
                     <button
                       type="button"
@@ -368,9 +377,7 @@ export function MenuThemeLayouts({
                 )}
                 <div className="pt-1 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold font-mono tabular-nums" style={{ color: accentHex }}>
-                      {item.basePrice} {restaurant.currency}
-                    </span>
+                    <DishBeforeAfterPrice item={item} currency={restaurant.currency} accentColor={accentHex} />
                     {cfg.showCalories && item.calories && (
                       <span className="text-[10px] font-mono tabular-nums" style={{ color: mutedHex }}>
                         · {item.calories} kcal
@@ -465,12 +472,9 @@ export function MenuThemeLayouts({
             className={`cursor-pointer ${radiusClass} border overflow-hidden grid grid-cols-1 sm:grid-cols-12 items-center`}
             style={{ backgroundColor: cardHex, borderColor: borderHex }}
           >
-            <img
-              src={featuredItem.imageUrl}
-              alt={isEn ? featuredItem.nameEn : featuredItem.nameAr}
-              referrerPolicy="no-referrer"
-              className="sm:col-span-5 w-full h-44 object-cover"
-            />
+            <div className="sm:col-span-5 w-full h-44 relative overflow-hidden">
+              <DishMediaViewer item={featuredItem} isEn={isEn} isRtl={isRtl} variant="card_cover" />
+            </div>
             <div className="sm:col-span-7 p-5 space-y-2">
               <span className="text-[11px] font-bold uppercase" style={{ color: accentHex }}>
                 {isEn ? 'Chef Spotlight' : 'ترشيح الشيف'}
@@ -480,9 +484,7 @@ export function MenuThemeLayouts({
                 {isEn ? featuredItem.descriptionEn : featuredItem.descriptionAr}
               </p>
               <div className="pt-1 flex items-center justify-between gap-2">
-                <span className="text-base font-bold font-mono tabular-nums" style={{ color: accentHex }}>
-                  {featuredItem.basePrice} {restaurant.currency}
-                </span>
+                <DishBeforeAfterPrice item={featuredItem} currency={restaurant.currency} accentColor={accentHex} sizeClass="text-base" />
                 <button
                   type="button"
                   onClick={(e) => {
@@ -542,6 +544,573 @@ export function MenuThemeLayouts({
 
   // Silence unused import warning for BuiltinThemeId if referenced via ThemeId
   void (undefined as unknown as BuiltinThemeId);
+
+  // ============================================================================
+  // THEME 10: GADAANA INSTANT FLIPBOOK & PDF BOOKLET MENU (منيو الجدعنة)
+  // ============================================================================
+  if (themeId === 'theme-10') {
+    return (
+      <GadaanaBookletView
+        restaurant={restaurant}
+        categories={categories}
+        items={allItems}
+        onQuickAdd={onQuickAdd}
+        onOpenCustomize={onOpenCustomize}
+        onOpenCart={onOpenCart}
+        cartCount={cartCount}
+        isEn={isEn}
+        isRtl={isRtl}
+      />
+    );
+  }
+
+  // ============================================================================
+  // THEME 12: EDITORIAL LOOKBOOK (المجلة الفاخرة)
+  // ============================================================================
+  if (themeId === 'theme-12') {
+    const edAccent = restaurant.primaryColor || '#BE185D';
+    const featureDish = items[0];
+    const remainingDishes = items.slice(1);
+    return (
+      <div
+        className={`rounded-3xl border p-5 sm:p-7 space-y-6 shadow-xl ${
+          forceDark ? 'bg-[#120F17] text-slate-100 border-white/10' : 'bg-[#FFFDF9] text-[#1C1917] border-[#EFE5D8]'
+        }`}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b border-current/15">
+          <div>
+            <div className="text-[11px] font-extrabold uppercase tracking-widest flex items-center gap-1.5" style={{ color: edAccent }}>
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>{isEn ? 'Editorial Lookbook Edition' : 'إصدار المجلة الفاخرة'}</span>
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-black mt-1">
+              {isEn ? restaurant.nameEn : restaurant.nameAr}
+            </h2>
+          </div>
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            <button
+              type="button"
+              onClick={() => onSelectCategory('all')}
+              className="px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 border transition-colors"
+              style={
+                selectedCategory === 'all'
+                  ? { backgroundColor: edAccent, borderColor: edAccent, color: '#FFFFFF' }
+                  : { borderColor: 'rgba(148,163,184,0.35)' }
+              }
+            >
+              {isEn ? 'All Stories' : 'كل المختارات'}
+            </button>
+            {categories.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => onSelectCategory(cat.id)}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 border transition-colors inline-flex items-center gap-1.5"
+                style={
+                  selectedCategory === cat.id
+                    ? { backgroundColor: edAccent, borderColor: edAccent, color: '#FFFFFF' }
+                    : { borderColor: 'rgba(148,163,184,0.35)' }
+                }
+              >
+                {cat.imageUrl && <img src={cat.imageUrl} alt="" className="w-4 h-4 rounded-full object-cover" />}
+                <span>{isEn ? cat.nameEn : cat.nameAr}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Hero Editorial Feature Spread */}
+        {featureDish && (
+          <div
+            onClick={() => onOpenCustomize(featureDish)}
+            className={`soufra-tilt-card rouh-reveal cursor-pointer rounded-3xl border overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-md ${
+              forceDark ? 'bg-[#1B1622] border-white/10' : 'bg-white border-[#EFE5D8]'
+            }`}
+          >
+            <div className="lg:col-span-7 h-56 sm:h-72 relative overflow-hidden">
+              <DishMediaViewer item={featureDish} isEn={isEn} isRtl={isRtl} variant="card_cover" />
+            </div>
+            <div className="lg:col-span-5 p-6 flex flex-col justify-between gap-4">
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: edAccent }}>
+                    {isEn ? 'Cover Feature' : 'طبق العدد المختار'}
+                  </span>
+                  <DishOfferTag item={featureDish} isEn={isEn} accentColor={edAccent} />
+                </div>
+                <h3 className="text-xl sm:text-2xl font-black">
+                  {isEn ? featureDish.nameEn : featureDish.nameAr}
+                </h3>
+                <p className="text-xs opacity-75 leading-relaxed line-clamp-3">
+                  {isEn ? featureDish.descriptionEn : featureDish.descriptionAr}
+                </p>
+              </div>
+              <div className="flex items-center justify-between gap-3 pt-3 border-t border-current/10">
+                <DishBeforeAfterPrice item={featureDish} currency={restaurant.currency} accentColor={edAccent} sizeClass="text-lg" />
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onQuickAdd(featureDish);
+                  }}
+                  className="px-4 py-2.5 rounded-xl text-white text-xs font-extrabold inline-flex items-center gap-1.5"
+                  style={{ backgroundColor: edAccent }}
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{isEn ? 'Order Dish' : 'اطلب الطبق'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Gallery Grid */}
+        <div className={`grid ${gridColsClass} gap-4`}>
+          {remainingDishes.map((item) => {
+            const isFav = favoriteIds.includes(item.id);
+            const qty = getQty(item.id);
+            return (
+              <div
+                key={item.id}
+                onClick={() => onOpenCustomize(item)}
+                className={`soufra-tilt-card rouh-reveal cursor-pointer rounded-2xl border overflow-hidden flex flex-col justify-between ${
+                  forceDark ? 'bg-[#1B1622] border-white/10' : 'bg-white border-[#EFE5D8]'
+                }`}
+              >
+                <div className="h-44 relative overflow-hidden">
+                  <DishMediaViewer item={item} isEn={isEn} isRtl={isRtl} variant="card_cover" />
+                  {onToggleFavorite && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleFavorite(item.id);
+                      }}
+                      className="absolute top-2.5 end-2.5 z-20 w-8 h-8 rounded-full bg-black/50 text-white flex items-center justify-center"
+                      aria-label="Favorite"
+                    >
+                      <Heart className={`w-4 h-4 ${isFav ? 'fill-rose-500 text-rose-500' : 'text-white'}`} />
+                    </button>
+                  )}
+                </div>
+                <div className="p-4 space-y-2.5 flex-1 flex flex-col justify-between">
+                  <div className="space-y-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="text-sm font-extrabold leading-snug">
+                        {isEn ? item.nameEn : item.nameAr}
+                      </h3>
+                      <DishOfferTag item={item} isEn={isEn} accentColor={edAccent} compact />
+                    </div>
+                    <p className="text-xs opacity-70 line-clamp-2">
+                      {isEn ? item.descriptionEn : item.descriptionAr}
+                    </p>
+                  </div>
+                  <div className="pt-2 border-t border-current/10 flex items-center justify-between gap-2">
+                    <DishBeforeAfterPrice item={item} currency={restaurant.currency} accentColor={edAccent} />
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onQuickAdd(item);
+                      }}
+                      className="px-3.5 py-1.5 rounded-xl text-white text-xs font-bold inline-flex items-center gap-1"
+                      style={{ backgroundColor: edAccent }}
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{qty > 0 ? `(${qty})` : isEn ? 'Add' : 'أضف'}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  // ============================================================================
+  // THEME 13: FLOATING EXPRESS (الشرائح السريعة)
+  // ============================================================================
+  if (themeId === 'theme-13') {
+    const expAccent = restaurant.primaryColor || '#F97316';
+    return (
+      <div className="space-y-4 pb-20">
+        {/* Sticky Floating Category Thumbnails Strip */}
+        <div
+          className={`p-3 rounded-2xl border flex items-center gap-2.5 overflow-x-auto shadow-sm ${
+            forceDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-orange-100'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => onSelectCategory('all')}
+            className={`px-4 py-2 rounded-xl text-xs font-extrabold shrink-0 transition-all ${
+              selectedCategory === 'all' ? 'text-white shadow' : 'bg-black/5 dark:bg-white/5'
+            }`}
+            style={selectedCategory === 'all' ? { backgroundColor: expAccent } : undefined}
+          >
+            {isEn ? 'All Fast' : 'الكل سريع'}
+          </button>
+          {categories.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => onSelectCategory(cat.id)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 inline-flex items-center gap-2 transition-all ${
+                selectedCategory === cat.id ? 'text-white shadow' : 'bg-black/5 dark:bg-white/5'
+              }`}
+              style={selectedCategory === cat.id ? { backgroundColor: expAccent } : undefined}
+            >
+              {cat.imageUrl && (
+                <img src={cat.imageUrl} alt="" className="w-5 h-5 rounded-md object-cover shrink-0" />
+              )}
+              <span>{isEn ? cat.nameEn : cat.nameAr}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className={`grid ${gridColsClass} gap-3`}>
+          {items.map((item) => {
+            const qty = getQty(item.id);
+            return (
+              <div
+                key={item.id}
+                onClick={() => onOpenCustomize(item)}
+                className={`soufra-tilt-card rouh-reveal cursor-pointer p-3 rounded-2xl border flex items-center gap-3.5 shadow-xs ${
+                  forceDark ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-orange-100 text-slate-900'
+                }`}
+              >
+                <div className="w-20 h-20 rounded-xl overflow-hidden shrink-0">
+                  <DishMediaViewer item={item} isEn={isEn} isRtl={isRtl} variant="card_thumb" />
+                </div>
+                <div className="flex-1 min-w-0 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-extrabold truncate">{isEn ? item.nameEn : item.nameAr}</h3>
+                    <DishOfferTag item={item} isEn={isEn} accentColor={expAccent} compact />
+                  </div>
+                  <p className="text-[11px] opacity-70 line-clamp-1">
+                    {isEn ? item.descriptionEn : item.descriptionAr}
+                  </p>
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <DishBeforeAfterPrice item={item} currency={restaurant.currency} accentColor={expAccent} />
+                    <div className="flex items-center gap-1.5">
+                      {qty > 0 && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onQuickDecrement(item.id);
+                            }}
+                            className="w-8 h-8 rounded-lg border border-current/20 flex items-center justify-center font-bold"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <span className="text-xs font-mono font-extrabold tabular-nums px-1">{qty}</span>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onQuickAdd(item);
+                        }}
+                        className="w-9 h-9 rounded-xl text-white flex items-center justify-center shadow-xs"
+                        style={{ backgroundColor: expAccent }}
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {cartCount > 0 && (
+          <div className="fixed bottom-4 inset-x-0 z-30 flex justify-center px-4 pointer-events-none">
+            <button
+              type="button"
+              onClick={onOpenCart}
+              className="pointer-events-auto px-6 py-3 rounded-2xl text-white text-xs font-extrabold shadow-2xl flex items-center gap-3"
+              style={{ backgroundColor: expAccent }}
+            >
+              <ShoppingBag className="w-4 h-4" />
+              <span className="font-mono tabular-nums">
+                {cartCount} {isEn ? 'Items' : 'أصناف'} · {cartSubtotal.toFixed(0)} {restaurant.currency}
+              </span>
+              <span>· {isEn ? 'Checkout' : 'إتمام الطلب'}</span>
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ============================================================================
+  // THEME 14: 3D SPOTLIGHT GRID (بطاقات 3D التفاعلية)
+  // ============================================================================
+  if (themeId === 'theme-14') {
+    const emeraldAccent = restaurant.primaryColor || '#10B981';
+    const spotlightItem = items.find((i) => i.dailyDealActive || (i.originalPrice && i.originalPrice > i.basePrice)) || items[0];
+    return (
+      <div
+        className={`rounded-3xl border p-5 sm:p-7 space-y-6 shadow-2xl ${
+          forceDark ? 'bg-[#070B14] text-slate-100 border-slate-800' : 'bg-[#F0FDF4] text-slate-900 border-emerald-200'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-current/10">
+          <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider" style={{ color: emeraldAccent }}>
+            <Sparkles className="w-4 h-4" />
+            <span>{isEn ? '3D Interactive Spotlight Stage' : 'منصة البطاقات ثلاثية الأبعاد'}</span>
+          </div>
+          <div className="flex items-center gap-2 overflow-x-auto">
+            <button
+              type="button"
+              onClick={() => onSelectCategory('all')}
+              className="px-3 py-1.5 rounded-xl text-xs font-bold border shrink-0"
+              style={
+                selectedCategory === 'all'
+                  ? { backgroundColor: emeraldAccent, borderColor: emeraldAccent, color: '#070B14' }
+                  : { borderColor: 'rgba(148,163,184,0.3)' }
+              }
+            >
+              {isEn ? 'All 3D Cards' : 'الكل'}
+            </button>
+            {categories.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => onSelectCategory(cat.id)}
+                className="px-3 py-1.5 rounded-xl text-xs font-bold border shrink-0"
+                style={
+                  selectedCategory === cat.id
+                    ? { backgroundColor: emeraldAccent, borderColor: emeraldAccent, color: '#070B14' }
+                    : { borderColor: 'rgba(148,163,184,0.3)' }
+                }
+              >
+                {isEn ? cat.nameEn : cat.nameAr}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {spotlightItem && (
+          <div
+            onClick={() => onOpenCustomize(spotlightItem)}
+            className={`soufra-tilt-card rouh-reveal cursor-pointer rounded-3xl border p-4 sm:p-5 grid grid-cols-1 md:grid-cols-12 gap-5 items-center shadow-lg ${
+              forceDark ? 'bg-[#101829] border-emerald-500/30' : 'bg-white border-emerald-200'
+            }`}
+          >
+            <div className="md:col-span-5 h-48 rounded-2xl overflow-hidden">
+              <DishMediaViewer item={spotlightItem} isEn={isEn} isRtl={isRtl} variant="card_cover" />
+            </div>
+            <div className="md:col-span-7 space-y-2.5">
+              <DishOfferTag item={spotlightItem} isEn={isEn} accentColor={emeraldAccent} />
+              <h3 className="text-xl font-black">{isEn ? spotlightItem.nameEn : spotlightItem.nameAr}</h3>
+              <p className="text-xs opacity-75 line-clamp-2">
+                {isEn ? spotlightItem.descriptionEn : spotlightItem.descriptionAr}
+              </p>
+              <div className="pt-1 flex items-center justify-between">
+                <DishBeforeAfterPrice item={spotlightItem} currency={restaurant.currency} accentColor={emeraldAccent} sizeClass="text-lg" />
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onQuickAdd(spotlightItem);
+                  }}
+                  className="px-4 py-2 rounded-xl text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5"
+                  style={{ backgroundColor: emeraldAccent }}
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{isEn ? 'Add Spotlight' : 'أضف للطلب'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className={`grid ${gridColsClass} gap-4`}>
+          {items.map((item) => {
+            const isFav = favoriteIds.includes(item.id);
+            const qty = getQty(item.id);
+            return (
+              <div
+                key={item.id}
+                onClick={() => onOpenCustomize(item)}
+                className={`soufra-tilt-card rouh-reveal cursor-pointer rounded-2xl border overflow-hidden flex flex-col justify-between ${
+                  forceDark ? 'bg-[#101829] border-slate-800' : 'bg-white border-emerald-200'
+                }`}
+              >
+                <div className="h-40 relative overflow-hidden">
+                  <DishMediaViewer item={item} isEn={isEn} isRtl={isRtl} variant="card_cover" />
+                  {onToggleFavorite && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleFavorite(item.id);
+                      }}
+                      className="absolute top-2.5 end-2.5 z-20 w-8 h-8 rounded-full bg-black/55 text-white flex items-center justify-center"
+                      aria-label="Favorite"
+                    >
+                      <Heart className={`w-4 h-4 ${isFav ? 'fill-rose-500 text-rose-500' : 'text-white'}`} />
+                    </button>
+                  )}
+                </div>
+                <div className="p-4 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <h4 className="text-sm font-extrabold">{isEn ? item.nameEn : item.nameAr}</h4>
+                    <DishOfferTag item={item} isEn={isEn} accentColor={emeraldAccent} compact />
+                  </div>
+                  <p className="text-[11px] opacity-70 line-clamp-2">
+                    {isEn ? item.descriptionEn : item.descriptionAr}
+                  </p>
+                  <div className="pt-1 flex items-center justify-between">
+                    <DishBeforeAfterPrice item={item} currency={restaurant.currency} accentColor={emeraldAccent} />
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onQuickAdd(item);
+                      }}
+                      className="px-3.5 py-1.5 rounded-xl text-slate-950 text-xs font-extrabold"
+                      style={{ backgroundColor: emeraldAccent }}
+                    >
+                      + {qty > 0 ? `(${qty})` : isEn ? 'Add' : 'أضف'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  // ============================================================================
+  // THEME 15: COMPACT PRICE BOARD (قائمة الأسعار المدمجة)
+  // ============================================================================
+  if (themeId === 'theme-15') {
+    const boardAccent = restaurant.primaryColor || '#0D9488';
+    const visibleCategories =
+      selectedCategory === 'all' ? categories : categories.filter((c) => c.id === selectedCategory);
+    return (
+      <div
+        className={`max-w-4xl mx-auto rounded-2xl border p-5 sm:p-7 space-y-5 shadow-md ${
+          forceDark ? 'bg-[#0F172A] text-slate-100 border-slate-800' : 'bg-[#F8FAFC] text-[#0F172A] border-[#CBD5E1]'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-current/15">
+          <div>
+            <h2 className="text-xl font-black">{isEn ? restaurant.nameEn : restaurant.nameAr}</h2>
+            <p className="text-xs opacity-70">
+              {isEn ? 'Fast Tabular Price Board' : 'لوحة الأسعار والطلبات السريعة'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onSelectCategory('all')}
+              className="px-3 py-1.5 rounded-lg text-xs font-bold border"
+              style={
+                selectedCategory === 'all'
+                  ? { backgroundColor: boardAccent, borderColor: boardAccent, color: '#FFFFFF' }
+                  : { borderColor: 'rgba(148,163,184,0.35)' }
+              }
+            >
+              {isEn ? 'All' : 'الكل'}
+            </button>
+            {categories.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => onSelectCategory(cat.id)}
+                className="px-3 py-1.5 rounded-lg text-xs font-bold border"
+                style={
+                  selectedCategory === cat.id
+                    ? { backgroundColor: boardAccent, borderColor: boardAccent, color: '#FFFFFF' }
+                    : { borderColor: 'rgba(148,163,184,0.35)' }
+                }
+              >
+                {isEn ? cat.nameEn : cat.nameAr}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-6">
+          {visibleCategories.map((cat) => {
+            const catDishes = items.filter((i) => i.categoryId === cat.id);
+            if (catDishes.length === 0) return null;
+            return (
+              <section key={cat.id} className="space-y-2">
+                <div
+                  className="flex items-center justify-between px-3 py-2 rounded-xl border font-extrabold text-xs"
+                  style={{ borderColor: `${boardAccent}55`, color: boardAccent }}
+                >
+                  <span>{isEn ? cat.nameEn : cat.nameAr}</span>
+                  <span className="font-mono">{catDishes.length}</span>
+                </div>
+                <div className={`grid ${cols > 1 ? gridColsClass : 'grid-cols-1'} gap-2`}>
+                  {catDishes.map((item) => {
+                    const qty = getQty(item.id);
+                    return (
+                      <div
+                        key={item.id}
+                        onClick={() => onOpenCustomize(item)}
+                        className={`soufra-tilt-card rouh-reveal cursor-pointer px-3 py-2.5 rounded-xl border flex items-center justify-between gap-3 ${
+                          forceDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <img
+                            src={item.imageUrl}
+                            alt={isEn ? item.nameEn : item.nameAr}
+                            className="w-11 h-11 rounded-lg object-cover shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-bold truncate">
+                                {isEn ? item.nameEn : item.nameAr}
+                              </span>
+                              <DishOfferTag item={item} isEn={isEn} accentColor={boardAccent} compact />
+                            </div>
+                            <p className="text-[11px] opacity-65 truncate">
+                              {isEn ? item.descriptionEn : item.descriptionAr}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          <DishBeforeAfterPrice item={item} currency={restaurant.currency} accentColor={boardAccent} sizeClass="text-xs" />
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onQuickAdd(item);
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg text-white text-xs font-bold inline-flex items-center gap-1 min-h-[34px]"
+                            style={{ backgroundColor: boardAccent }}
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            {qty > 0 && <span className="font-mono">{qty}</span>}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
 
   // ============================================================================
   // THEME 11: WHATSAPP INTERACTIVE CHAT MENU
@@ -666,20 +1235,20 @@ export function MenuThemeLayouts({
                 <div
                   key={item.id}
                   onClick={() => onOpenCustomize(item)}
-                  className={`cursor-pointer rounded-xl p-2.5 shadow-sm flex items-center gap-3 transition-transform duration-150 hover:-translate-y-0.5 ${
+                  className={`soufra-tilt-card rouh-reveal cursor-pointer rounded-xl p-2.5 shadow-sm flex items-center gap-3 transition-transform duration-150 hover:-translate-y-0.5 ${
                     forceDark ? 'bg-[#1F2C34] text-slate-100' : 'bg-white text-[#111B21]'
                   }`}
                 >
-                  <img
-                    src={item.imageUrl}
-                    alt={isEn ? item.nameEn : item.nameAr}
-                    referrerPolicy="no-referrer"
-                    className="w-16 h-16 rounded-lg object-cover shrink-0"
-                  />
+                  <div className="w-16 h-16 rounded-lg overflow-hidden shrink-0">
+                    <DishMediaViewer item={item} isEn={isEn} isRtl={isRtl} variant="card_thumb" />
+                  </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-1">
-                      <div className="text-xs font-bold truncate">
-                        {isEn ? item.nameEn : item.nameAr}
+                      <div className="flex items-center gap-1 min-w-0">
+                        <div className="text-xs font-bold truncate">
+                          {isEn ? item.nameEn : item.nameAr}
+                        </div>
+                        <DishOfferTag item={item} isEn={isEn} accentColor={waAccent} compact />
                       </div>
                       {onToggleFavorite && (
                         <button
@@ -699,12 +1268,12 @@ export function MenuThemeLayouts({
                       {isEn ? item.descriptionEn : item.descriptionAr}
                     </div>
                     <div className="mt-1 flex items-center justify-between">
-                      <span
-                        className="text-xs font-bold font-mono tabular-nums"
-                        style={{ color: forceDark ? '#34D399' : '#075E54' }}
-                      >
-                        {item.basePrice} {restaurant.currency}
-                      </span>
+                      <DishBeforeAfterPrice
+                        item={item}
+                        currency={restaurant.currency}
+                        accentColor={forceDark ? '#34D399' : '#075E54'}
+                        sizeClass="text-xs"
+                      />
                       <button
                         type="button"
                         onClick={(e) => {
@@ -868,12 +1437,9 @@ export function MenuThemeLayouts({
                     onClick={() => onOpenCustomize(activeWheelItem)}
                     className="cursor-pointer w-44 h-44 sm:w-52 sm:h-52 rounded-full p-2 bg-white shadow-2xl border-4 border-slate-100 overflow-hidden"
                   >
-                    <img
-                      src={activeWheelItem.imageUrl}
-                      alt={isEn ? activeWheelItem.nameEn : activeWheelItem.nameAr}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full rounded-full object-cover"
-                    />
+                    <div className="w-full h-full rounded-full overflow-hidden">
+                      <DishMediaViewer item={activeWheelItem} isEn={isEn} isRtl={isRtl} variant="card_thumb" />
+                    </div>
                   </motion.div>
                 </AnimatePresence>
 
@@ -900,11 +1466,8 @@ export function MenuThemeLayouts({
                 <p className="text-xs opacity-70 max-w-md mx-auto">
                   {isEn ? activeWheelItem.descriptionEn : activeWheelItem.descriptionAr}
                 </p>
-                <div
-                  className="text-lg font-bold font-mono tabular-nums"
-                  style={{ color: wheelAccent }}
-                >
-                  {activeWheelItem.basePrice} {restaurant.currency}
+                <div className="flex justify-center">
+                  <DishBeforeAfterPrice item={activeWheelItem} currency={restaurant.currency} accentColor={wheelAccent} sizeClass="text-lg" />
                 </div>
                 <div className="pt-1 flex items-center justify-center gap-2">
                   <button
@@ -936,20 +1499,20 @@ export function MenuThemeLayouts({
                         setWheelIndex(idx);
                         onOpenCustomize(it);
                       }}
-                      className={`cursor-pointer p-3 rounded-2xl border flex items-center gap-3 transition-transform duration-150 hover:-translate-y-0.5 ${
+                      className={`soufra-tilt-card rouh-reveal cursor-pointer p-3 rounded-2xl border flex items-center gap-3 transition-transform duration-150 hover:-translate-y-0.5 ${
                         forceDark ? 'bg-slate-950 border-slate-800' : 'bg-slate-50 border-slate-200'
                       } ${isFocused ? 'ring-1 ring-amber-500/60' : ''}`}
                     >
-                      <img
-                        src={it.imageUrl}
-                        alt={isEn ? it.nameEn : it.nameAr}
-                        referrerPolicy="no-referrer"
-                        className="w-16 h-16 rounded-full object-cover shrink-0 border-2 border-white shadow-sm"
-                      />
+                      <div className="w-16 h-16 rounded-full overflow-hidden shrink-0 border-2 border-white shadow-sm">
+                        <DishMediaViewer item={it} isEn={isEn} isRtl={isRtl} variant="card_thumb" />
+                      </div>
                       <div className="flex-1 min-w-0 space-y-1">
                         <div className="flex items-center justify-between gap-1">
-                          <div className="text-xs font-bold truncate">
-                            {isEn ? it.nameEn : it.nameAr}
+                          <div className="flex items-center gap-1 min-w-0">
+                            <div className="text-xs font-bold truncate">
+                              {isEn ? it.nameEn : it.nameAr}
+                            </div>
+                            <DishOfferTag item={it} isEn={isEn} accentColor={wheelAccent} compact />
                           </div>
                           {onToggleFavorite && (
                             <button
@@ -969,9 +1532,7 @@ export function MenuThemeLayouts({
                           {isEn ? it.descriptionEn : it.descriptionAr}
                         </p>
                         <div className="flex items-center justify-between pt-0.5">
-                          <span className="text-xs font-bold font-mono tabular-nums" style={{ color: wheelAccent }}>
-                            {it.basePrice} {restaurant.currency}
-                          </span>
+                          <DishBeforeAfterPrice item={it} currency={restaurant.currency} accentColor={wheelAccent} sizeClass="text-xs" />
                           <button
                             type="button"
                             onClick={(e) => {
@@ -1056,26 +1617,25 @@ export function MenuThemeLayouts({
             }`}
           >
             <AnimatePresence mode="wait">
-              <motion.img
+              <motion.div
                 key={activeReelItem.id}
-                src={activeReelItem.imageUrl}
-                alt={isEn ? activeReelItem.nameEn : activeReelItem.nameAr}
-                referrerPolicy="no-referrer"
                 onClick={() => onOpenCustomize(activeReelItem)}
                 initial={{ opacity: 0.45, scale: 1.03 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0.35 }}
                 transition={{ duration: 0.2 }}
-                className="cursor-pointer absolute inset-0 w-full h-full object-cover"
-              />
+                className="cursor-pointer absolute inset-0"
+              >
+                <DishMediaViewer item={activeReelItem} isEn={isEn} isRtl={isRtl} variant="card_cover" />
+              </motion.div>
             </AnimatePresence>
 
             {/* Scrim */}
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/95 via-black/30 to-black/60" />
 
             {/* Top Stories Progress Bars */}
-            <div className="relative z-10 p-4 space-y-3">
-              <div className="flex gap-1.5">
+            <div className="pointer-events-none relative z-10 p-4 space-y-3">
+              <div className="pointer-events-auto flex gap-1.5">
                 {safeReelItems.map((it, idx) => (
                   <button
                     key={it.id}
@@ -1098,7 +1658,7 @@ export function MenuThemeLayouts({
             </div>
 
             {/* Right/Left Vertical Navigation Stack */}
-            <div className="absolute end-4 top-1/2 -translate-y-1/2 z-10 flex flex-col gap-2">
+            <div className="absolute end-3 top-20 z-30 flex flex-col gap-2">
               <button
                 type="button"
                 onClick={() =>
@@ -1135,11 +1695,8 @@ export function MenuThemeLayouts({
                     {isEn ? activeReelItem.descriptionEn : activeReelItem.descriptionAr}
                   </p>
                 </div>
-                <div
-                  className="text-lg font-bold font-mono tabular-nums shrink-0"
-                  style={{ color: reelAccent }}
-                >
-                  {activeReelItem.basePrice} {restaurant.currency}
+                <div className="shrink-0">
+                  <DishBeforeAfterPrice item={activeReelItem} currency={restaurant.currency} accentColor={reelAccent} sizeClass="text-lg" />
                 </div>
               </div>
 
@@ -1174,21 +1731,19 @@ export function MenuThemeLayouts({
                 setReelIndex(idx);
                 onOpenCustomize(it);
               }}
-              className={`cursor-pointer p-2.5 rounded-xl border flex items-center gap-2.5 transition-transform duration-150 hover:-translate-y-0.5 ${
+              className={`soufra-tilt-card rouh-reveal cursor-pointer p-2.5 rounded-xl border flex items-center gap-2.5 transition-transform duration-150 hover:-translate-y-0.5 ${
                 forceLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-zinc-900 border-zinc-800 text-white'
               } ${idx === reelIndex % safeReelItems.length ? 'ring-1 ring-rose-500' : ''}`}
             >
-              <img
-                src={it.imageUrl}
-                alt={isEn ? it.nameEn : it.nameAr}
-                referrerPolicy="no-referrer"
-                className="w-12 h-12 rounded-lg object-cover shrink-0"
-              />
+              <div className="w-12 h-12 rounded-lg overflow-hidden shrink-0">
+                <DishMediaViewer item={it} isEn={isEn} isRtl={isRtl} variant="card_thumb" />
+              </div>
               <div className="min-w-0 flex-1">
-                <div className="text-xs font-bold truncate">{isEn ? it.nameEn : it.nameAr}</div>
-                <div className="text-[11px] font-mono font-bold tabular-nums" style={{ color: reelAccent }}>
-                  {it.basePrice} {restaurant.currency}
+                <div className="flex items-center gap-1">
+                  <div className="text-xs font-bold truncate">{isEn ? it.nameEn : it.nameAr}</div>
+                  <DishOfferTag item={it} isEn={isEn} accentColor={reelAccent} compact />
                 </div>
+                <DishBeforeAfterPrice item={it} currency={restaurant.currency} accentColor={reelAccent} sizeClass="text-[11px]" />
               </div>
             </div>
           ))}
@@ -1271,7 +1826,7 @@ export function MenuThemeLayouts({
               <div
                 key={item.id}
                 onClick={() => onOpenCustomize(item)}
-                className={`cursor-pointer py-4 flex items-center justify-between gap-4 transition-transform duration-150 hover:-translate-y-0.5 ${
+                className={`soufra-tilt-card rouh-reveal cursor-pointer py-4 flex items-center justify-between gap-4 transition-transform duration-150 hover:-translate-y-0.5 ${
                   cols > 1
                     ? `px-3.5 rounded-xl border ${
                         forceDark ? 'border-stone-800 bg-stone-900/50' : 'border-[#E6DDD0] bg-white/60'
@@ -1280,17 +1835,19 @@ export function MenuThemeLayouts({
                 }`}
               >
                 <div className="flex items-center gap-4 min-w-0">
-                  <img
-                    src={item.imageUrl}
-                    alt={isEn ? item.nameEn : item.nameAr}
-                    referrerPolicy="no-referrer"
-                    className={`w-16 h-16 rounded-full object-cover border shrink-0 ${
+                  <div
+                    className={`w-16 h-16 rounded-full overflow-hidden border shrink-0 ${
                       forceDark ? 'border-stone-700' : 'border-[#E6DDD0]'
                     }`}
-                  />
+                  >
+                    <DishMediaViewer item={item} isEn={isEn} isRtl={isRtl} variant="card_thumb" />
+                  </div>
                   <div className="min-w-0">
-                    <div className="text-sm font-bold truncate">
-                      {isEn ? item.nameEn : item.nameAr}
+                    <div className="flex items-center gap-1.5">
+                      <div className="text-sm font-bold truncate">
+                        {isEn ? item.nameEn : item.nameAr}
+                      </div>
+                      <DishOfferTag item={item} isEn={isEn} accentColor={cafeAccent} compact />
                     </div>
                     <p className={`text-xs line-clamp-2 mt-0.5 ${forceDark ? 'text-stone-400' : 'text-[#7D6356]'}`}>
                       {isEn ? item.descriptionEn : item.descriptionAr}
@@ -1312,9 +1869,7 @@ export function MenuThemeLayouts({
                       <Heart className={`w-4 h-4 ${isFav ? 'fill-rose-500 text-rose-500' : 'opacity-50'}`} />
                     </button>
                   )}
-                  <span className="text-sm font-bold font-mono tabular-nums">
-                    {item.basePrice} {restaurant.currency}
-                  </span>
+                  <DishBeforeAfterPrice item={item} currency={restaurant.currency} accentColor={cafeAccent} />
                   <button
                     type="button"
                     onClick={(e) => {
@@ -1389,19 +1944,14 @@ export function MenuThemeLayouts({
                 layout
                 whileHover={{ y: -3 }}
                 onClick={() => onOpenCustomize(item)}
-                className={`cursor-pointer rounded-2xl overflow-hidden border shadow-sm flex flex-col justify-between ${
+                className={`soufra-tilt-card rouh-reveal cursor-pointer rounded-2xl overflow-hidden border shadow-sm flex flex-col justify-between ${
                   forceDark
                     ? 'bg-slate-900 text-white border-slate-800'
                     : 'bg-white text-slate-900 border-slate-200'
                 } ${isHeroTile ? 'md:col-span-2' : ''}`}
               >
                 <div className={`${isHeroTile ? 'h-60' : 'h-40'} overflow-hidden relative`}>
-                  <img
-                    src={item.imageUrl}
-                    alt={isEn ? item.nameEn : item.nameAr}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
+                  <DishMediaViewer item={item} isEn={isEn} isRtl={isRtl} variant="card_cover" />
                   {onToggleFavorite && (
                     <button
                       type="button"
@@ -1409,7 +1959,7 @@ export function MenuThemeLayouts({
                         e.stopPropagation();
                         onToggleFavorite(item.id);
                       }}
-                      className="absolute top-2.5 end-2.5 w-8 h-8 rounded-full bg-black/45 backdrop-blur flex items-center justify-center text-white"
+                      className="absolute top-2.5 end-2.5 z-20 w-8 h-8 rounded-full bg-black/45 backdrop-blur flex items-center justify-center text-white"
                       aria-label="Favorite"
                     >
                       <Heart className={`w-4 h-4 ${isFav ? 'fill-rose-500 text-rose-500' : 'text-white'}`} />
@@ -1417,13 +1967,17 @@ export function MenuThemeLayouts({
                   )}
                 </div>
                 <div className="p-4 flex items-center justify-between gap-3">
-                  <div>
-                    <div className="text-sm font-bold">
-                      {isEn ? item.nameEn : item.nameAr}
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex items-center gap-1.5">
+                      <div className="text-sm font-bold truncate">
+                        {isEn ? item.nameEn : item.nameAr}
+                      </div>
+                      <DishOfferTag item={item} isEn={isEn} accentColor={bentoAccent} compact />
                     </div>
                     <div className="text-xs opacity-70 line-clamp-1">
                       {isEn ? item.descriptionEn : item.descriptionAr}
                     </div>
+                    <DishBeforeAfterPrice item={item} currency={restaurant.currency} accentColor={bentoAccent} sizeClass="text-xs" />
                   </div>
                   <button
                     type="button"
@@ -1434,7 +1988,7 @@ export function MenuThemeLayouts({
                     className="px-3.5 py-2 rounded-xl text-white text-xs font-bold shrink-0 font-mono tabular-nums"
                     style={{ backgroundColor: bentoAccent }}
                   >
-                    + {item.basePrice} {restaurant.currency}
+                    + {isEn ? 'Add' : 'أضف'}
                   </button>
                 </div>
               </motion.div>
@@ -1512,19 +2066,16 @@ export function MenuThemeLayouts({
                 <div
                   key={item.id}
                   onClick={() => onOpenCustomize(item)}
-                  className={`cursor-pointer p-3 rounded-xl border flex flex-col justify-between gap-3 transition-transform duration-150 hover:-translate-y-0.5 ${
+                  className={`soufra-tilt-card rouh-reveal cursor-pointer p-3 rounded-xl border flex flex-col justify-between gap-3 transition-transform duration-150 hover:-translate-y-0.5 ${
                     forceDark
                       ? 'border-slate-800 bg-slate-950'
                       : 'border-slate-200 bg-slate-50'
                   }`}
                 >
                   <div className="flex gap-3">
-                    <img
-                      src={item.imageUrl}
-                      alt={isEn ? item.nameEn : item.nameAr}
-                      referrerPolicy="no-referrer"
-                      className="w-16 h-16 rounded-lg object-cover shrink-0"
-                    />
+                    <div className="w-16 h-16 rounded-lg overflow-hidden shrink-0">
+                      <DishMediaViewer item={item} isEn={isEn} isRtl={isRtl} variant="card_thumb" />
+                    </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-1">
                         <div className="text-xs font-bold truncate">
@@ -1544,11 +2095,9 @@ export function MenuThemeLayouts({
                           </button>
                         )}
                       </div>
-                      <div
-                        className="text-xs font-bold font-mono tabular-nums mt-1"
-                        style={{ color: kioskAccent }}
-                      >
-                        {item.basePrice} {restaurant.currency}
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <DishBeforeAfterPrice item={item} currency={restaurant.currency} accentColor={kioskAccent} sizeClass="text-xs" />
+                        <DishOfferTag item={item} isEn={isEn} accentColor={kioskAccent} compact />
                       </div>
                     </div>
                   </div>
@@ -1680,22 +2229,22 @@ export function MenuThemeLayouts({
               <div
                 key={item.id}
                 onClick={() => onOpenCustomize(item)}
-                className={`cursor-pointer p-3 rounded-2xl border shadow-sm flex items-center gap-3.5 transition-transform duration-150 hover:-translate-y-0.5 ${
+                className={`soufra-tilt-card rouh-reveal cursor-pointer p-3 rounded-2xl border shadow-sm flex items-center gap-3.5 transition-transform duration-150 hover:-translate-y-0.5 ${
                   forceDark
                     ? 'bg-slate-900 text-white border-slate-800'
                     : 'bg-white text-slate-900 border-slate-200'
                 }`}
               >
-                <img
-                  src={item.imageUrl}
-                  alt={isEn ? item.nameEn : item.nameAr}
-                  referrerPolicy="no-referrer"
-                  className="w-24 h-24 rounded-xl object-cover shrink-0"
-                />
+                <div className="w-24 h-24 rounded-xl overflow-hidden shrink-0">
+                  <DishMediaViewer item={item} isEn={isEn} isRtl={isRtl} variant="card_thumb" />
+                </div>
                 <div className="flex-1 min-w-0 space-y-1">
                   <div className="flex items-center justify-between gap-1">
-                    <div className="text-sm font-bold truncate">
-                      {isEn ? item.nameEn : item.nameAr}
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <div className="text-sm font-bold truncate">
+                        {isEn ? item.nameEn : item.nameAr}
+                      </div>
+                      <DishOfferTag item={item} isEn={isEn} accentColor={restaurant.primaryColor || '#0F172A'} compact />
                     </div>
                     {onToggleFavorite && (
                       <button
@@ -1715,9 +2264,7 @@ export function MenuThemeLayouts({
                     {isEn ? item.descriptionEn : item.descriptionAr}
                   </p>
                   <div className="pt-1 flex items-center justify-between">
-                    <span className="text-sm font-bold font-mono tabular-nums">
-                      {item.basePrice} {restaurant.currency}
-                    </span>
+                    <DishBeforeAfterPrice item={item} currency={restaurant.currency} accentColor={restaurant.primaryColor || '#0F172A'} />
                     <button
                       type="button"
                       onClick={(e) => {
@@ -1831,7 +2378,7 @@ export function MenuThemeLayouts({
               <div
                 key={item.id}
                 onClick={() => onOpenCustomize(item)}
-                className={`cursor-pointer rounded-xl border p-3.5 flex gap-4 items-center transition-transform duration-150 hover:-translate-y-0.5 ${
+                className={`soufra-tilt-card rouh-reveal cursor-pointer rounded-xl border p-3.5 flex gap-4 items-center transition-transform duration-150 hover:-translate-y-0.5 ${
                   forceLight ? 'bg-white' : 'bg-[#181C25]'
                 }`}
                 style={{ borderColor: `${goldAccent}4D` }}
@@ -1840,18 +2387,14 @@ export function MenuThemeLayouts({
                   className="w-24 h-24 sm:w-28 sm:h-28 rounded-lg overflow-hidden border shrink-0"
                   style={{ borderColor: `${goldAccent}66` }}
                 >
-                  <img
-                    src={item.imageUrl}
-                    alt={isEn ? item.nameEn : item.nameAr}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
+                  <DishMediaViewer item={item} isEn={isEn} isRtl={isRtl} variant="card_thumb" />
                 </div>
                 <div className="flex-1 min-w-0 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[10px] flex items-center gap-1" style={{ color: goldAccent }}>
                       <Award className="w-3 h-3" />
                       <span>{item.calories ? `${item.calories} kcal` : isEn ? 'Chef Choice' : 'اختيار الشيف'}</span>
+                      <DishOfferTag item={item} isEn={isEn} accentColor={goldAccent} compact />
                     </span>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {onToggleFavorite && (
@@ -1867,9 +2410,7 @@ export function MenuThemeLayouts({
                           <Heart className={`w-3.5 h-3.5 ${isFav ? 'fill-rose-500 text-rose-500' : 'opacity-50'}`} />
                         </button>
                       )}
-                      <span className="text-sm font-bold font-mono tabular-nums" style={{ color: goldAccent }}>
-                        {item.basePrice} {restaurant.currency}
-                      </span>
+                      <DishBeforeAfterPrice item={item} currency={restaurant.currency} accentColor={goldAccent} />
                     </div>
                   </div>
                   <h3 className="text-sm font-bold truncate">
@@ -1986,24 +2527,19 @@ export function MenuThemeLayouts({
                   key={`spot-${it.id}`}
                   whileHover={{ scale: 1.02 }}
                   onClick={() => onOpenCustomize(it)}
-                  className="cursor-pointer relative h-36 rounded-2xl overflow-hidden border"
+                  className="soufra-tilt-card rouh-reveal cursor-pointer relative h-36 rounded-2xl overflow-hidden border"
                   style={{ borderColor: `${flameAccent}4D` }}
                 >
-                  <img
-                    src={it.imageUrl}
-                    alt={isEn ? it.nameEn : it.nameAr}
-                    referrerPolicy="no-referrer"
-                    className="absolute inset-0 w-full h-full object-cover"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
-                  <div className="absolute bottom-2.5 inset-x-3 flex items-end justify-between gap-2 text-white">
+                  <div className="absolute inset-0">
+                    <DishMediaViewer item={it} isEn={isEn} isRtl={isRtl} variant="card_thumb" />
+                  </div>
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
+                  <div className="absolute bottom-2.5 inset-x-3 z-10 flex items-end justify-between gap-2 text-white">
                     <div className="min-w-0">
                       <div className="text-xs font-bold truncate">
                         {isEn ? it.nameEn : it.nameAr}
                       </div>
-                      <div className="text-xs font-mono font-bold" style={{ color: flameAccent }}>
-                        {it.basePrice} {restaurant.currency}
-                      </div>
+                      <DishBeforeAfterPrice item={it} currency={restaurant.currency} accentColor={flameAccent} sizeClass="text-xs" />
                     </div>
                     <button
                       type="button"
@@ -2031,18 +2567,15 @@ export function MenuThemeLayouts({
               <div
                 key={item.id}
                 onClick={() => onOpenCustomize(item)}
-                className={`cursor-pointer p-3 rounded-2xl border flex items-center gap-3.5 transition-transform duration-150 hover:-translate-y-0.5 ${
+                className={`soufra-tilt-card rouh-reveal cursor-pointer p-3 rounded-2xl border flex items-center gap-3.5 transition-transform duration-150 hover:-translate-y-0.5 ${
                   forceLight
                     ? 'bg-white border-zinc-200'
                     : 'bg-[#1A1A1A] border-zinc-800'
                 }`}
               >
-                <img
-                  src={item.imageUrl}
-                  alt={isEn ? item.nameEn : item.nameAr}
-                  referrerPolicy="no-referrer"
-                  className="w-20 h-20 rounded-xl object-cover shrink-0"
-                />
+                <div className="w-20 h-20 rounded-xl overflow-hidden shrink-0">
+                  <DishMediaViewer item={item} isEn={isEn} isRtl={isRtl} variant="card_thumb" />
+                </div>
                 <div className="flex-1 min-w-0 space-y-1">
                   <div className="flex items-center justify-between gap-1.5">
                     <div className="flex items-center gap-1.5 min-w-0">
@@ -2050,6 +2583,7 @@ export function MenuThemeLayouts({
                         {isEn ? item.nameEn : item.nameAr}
                       </h3>
                       {item.isSpicy && <Flame className="w-3.5 h-3.5 shrink-0" style={{ color: flameAccent }} />}
+                      <DishOfferTag item={item} isEn={isEn} accentColor={flameAccent} compact />
                     </div>
                     {onToggleFavorite && (
                       <button
@@ -2069,9 +2603,7 @@ export function MenuThemeLayouts({
                     {isEn ? item.descriptionEn : item.descriptionAr}
                   </p>
                   <div className="pt-1 flex items-center justify-between">
-                    <span className="text-sm font-bold font-mono tabular-nums" style={{ color: flameAccent }}>
-                      {item.basePrice} {restaurant.currency}
-                    </span>
+                    <DishBeforeAfterPrice item={item} currency={restaurant.currency} accentColor={flameAccent} />
                     <button
                       type="button"
                       onClick={(e) => {
@@ -2204,23 +2736,23 @@ export function MenuThemeLayouts({
                     <div
                       key={item.id}
                       onClick={() => onOpenCustomize(item)}
-                      className={`cursor-pointer p-3 rounded-xl border transition-transform duration-150 hover:-translate-y-0.5 flex items-center gap-3.5 ${
+                      className={`soufra-tilt-card rouh-reveal cursor-pointer p-3 rounded-xl border transition-transform duration-150 hover:-translate-y-0.5 flex items-center gap-3.5 ${
                         forceDark
                           ? 'border-slate-800 hover:border-slate-600'
                           : 'border-slate-200 hover:border-slate-400'
                       }`}
                     >
-                      <img
-                        src={item.imageUrl}
-                        alt={isEn ? item.nameEn : item.nameAr}
-                        referrerPolicy="no-referrer"
-                        className="w-20 h-20 rounded-lg object-cover shrink-0"
-                      />
+                      <div className="w-20 h-20 rounded-lg overflow-hidden shrink-0">
+                        <DishMediaViewer item={item} isEn={isEn} isRtl={isRtl} variant="card_thumb" />
+                      </div>
                       <div className="flex-1 min-w-0 space-y-1">
                         <div className="flex items-center justify-between gap-2">
-                          <h4 className="text-sm font-bold truncate">
-                            {isEn ? item.nameEn : item.nameAr}
-                          </h4>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <h4 className="text-sm font-bold truncate">
+                              {isEn ? item.nameEn : item.nameAr}
+                            </h4>
+                            <DishOfferTag item={item} isEn={isEn} accentColor={forceDark ? '#93C5FD' : accentHex} compact />
+                          </div>
                           <div className="flex items-center gap-1.5 shrink-0">
                             {onToggleFavorite && (
                               <button
@@ -2235,12 +2767,12 @@ export function MenuThemeLayouts({
                                 <Heart className={`w-3.5 h-3.5 ${isFav ? 'fill-rose-500 text-rose-500' : 'opacity-45'}`} />
                               </button>
                             )}
-                            <span
-                              className="text-xs font-bold font-mono tabular-nums"
-                              style={{ color: forceDark ? '#93C5FD' : accentHex }}
-                            >
-                              {item.basePrice} {restaurant.currency}
-                            </span>
+                            <DishBeforeAfterPrice
+                              item={item}
+                              currency={restaurant.currency}
+                              accentColor={forceDark ? '#93C5FD' : accentHex}
+                              sizeClass="text-xs"
+                            />
                           </div>
                         </div>
                         <p className="text-[11px] text-slate-500 line-clamp-2">

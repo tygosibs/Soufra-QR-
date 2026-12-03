@@ -16,6 +16,9 @@ import {
   UtensilsCrossed,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
+import { DEFAULT_LANDING_STUDIO } from '../data/landingSkins';
+import { buildBilingualFontCssVars } from '../data/typographyCatalog';
+import { resolvePolaritySafeThemeColors } from '../lib/contrastGuard';
 import { AppLang } from '../types/soufra';
 
 export type MainRoute = 'landing' | 'admin' | 'kds' | 'menu' | 'superadmin';
@@ -320,13 +323,56 @@ export function TopNav({
     }
   };
 
+  const landingStudio = platformConfig.landingStudio || DEFAULT_LANDING_STUDIO;
+  const isLandingRoute = currentRoute === 'landing';
+  const navStyleVariant = isLandingRoute ? landingStudio.topNavStyle : 'classic-bar';
+  const landingCustomNavColors =
+    isLandingRoute && landingStudio.useCustomColors
+      ? resolvePolaritySafeThemeColors(darkMode, landingStudio.lightColors, landingStudio.darkColors)
+      : null;
+  const landingFontVars = isLandingRoute
+    ? buildBilingualFontCssVars(landingStudio.typography, lang)
+    : undefined;
+
+  const headerLayoutClass =
+    navStyleVariant === 'floating-glass'
+      ? 'fixed top-2.5 inset-x-3 sm:inset-x-6 z-40 rounded-2xl border border-[#E6D9C3]/80 dark:border-slate-700/80 bg-[#FBF7EF]/85 dark:bg-[#090D16]/85 backdrop-blur-xl shadow-lg overflow-hidden no-print transition-all'
+      : navStyleVariant === 'bordered-editorial'
+        ? 'fixed top-0 inset-x-0 z-40 border-b-2 border-[#0E1B3D] dark:border-slate-700 bg-[#FBF7EF] dark:bg-[#090D16] no-print transition-all'
+        : navStyleVariant === 'minimal-split'
+          ? 'fixed top-0 inset-x-0 z-40 border-b border-[#E6D9C3]/60 dark:border-slate-800/70 bg-[#FBF7EF]/90 dark:bg-[#090D16]/90 backdrop-blur-md no-print transition-all'
+          : 'fixed top-0 inset-x-0 z-40 border-b border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF]/95 dark:bg-[#090D16]/95 backdrop-blur-md no-print transition-all';
+
   // Fixed, airy 3-zone public header with Settings Gear Popover + 1 Primary CTA
   return (
     <>
-      <header className="fixed top-0 inset-x-0 z-40 border-b border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF]/95 dark:bg-[#090D16]/95 backdrop-blur-md no-print">
-        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
+      <header
+        className={headerLayoutClass}
+        style={{
+          ...(landingFontVars || {}),
+          ...(landingCustomNavColors
+            ? {
+                backgroundColor:
+                  navStyleVariant === 'floating-glass'
+                    ? `${landingCustomNavColors.cardHex}E6`
+                    : landingCustomNavColors.cardHex,
+                borderColor: landingCustomNavColors.borderHex,
+                color: landingCustomNavColors.headingHex,
+              }
+            : {}),
+        }}
+      >
+        <div
+          className={`max-w-[1440px] mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8 ${
+            navStyleVariant === 'centered-brand' ? 'lg:px-10' : ''
+          }`}
+        >
           {/* Zone 1: Brand & Sidebar Trigger */}
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div
+            className={`flex items-center gap-2.5 shrink-0 ${
+              navStyleVariant === 'centered-brand' ? 'md:order-2' : ''
+            }`}
+          >
             {currentRoute === 'landing' && onToggleLandingDrawer && (
               <button
                 type="button"
@@ -349,14 +395,24 @@ export function TopNav({
                 alt="Soufra QR"
                 className="w-10 h-10 object-contain bg-transparent shrink-0"
               />
-              <span className="text-base sm:text-lg font-extrabold tracking-tight text-[#0E1B3D] dark:text-white whitespace-nowrap shrink-0">
+              <span
+                className="text-base sm:text-lg font-extrabold tracking-tight text-[#0E1B3D] dark:text-white whitespace-nowrap shrink-0"
+                style={{
+                  fontFamily: isLandingRoute ? 'var(--soufra-heading-font)' : undefined,
+                  color: landingCustomNavColors ? landingCustomNavColors.headingHex : undefined,
+                }}
+              >
                 {isEn ? 'Soufra QR' : 'سفرة QR'}
               </span>
             </button>
           </div>
 
           {/* Zone 2: Concise Single-Line Section/Route Navigation */}
-          <nav className="hidden md:flex items-center gap-6 text-sm font-semibold">
+          <nav
+            className={`hidden md:flex items-center gap-6 text-sm font-semibold ${
+              navStyleVariant === 'centered-brand' ? 'md:order-1' : ''
+            }`}
+          >
             {currentRoute === 'landing'
               ? jumpSectionLinks.map((sec) => (
                   <button
@@ -388,7 +444,11 @@ export function TopNav({
           </nav>
 
           {/* Zone 3: Settings Gear Popover + 1 Primary CTA */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div
+            className={`flex items-center gap-2 shrink-0 ${
+              navStyleVariant === 'centered-brand' ? 'md:order-3' : ''
+            }`}
+          >
             <div ref={gearRef} className="relative">
               <button
                 type="button"
@@ -532,15 +592,32 @@ export function TopNav({
 
         {/* Scroll Progress Indicator Bar */}
         {currentRoute === 'landing' && (
-          <div className="h-1 w-full bg-[#E6D9C3]/70 dark:bg-slate-800 overflow-hidden">
+          <div
+            className="h-1 w-full bg-[#E6D9C3]/70 dark:bg-slate-800 overflow-hidden"
+            style={landingCustomNavColors ? { backgroundColor: `${landingCustomNavColors.borderHex}90` } : undefined}
+          >
             <div
               className="h-full bg-gradient-to-r from-[#14285A] via-[#E8833A] to-[#2F8F5B] transition-[width] duration-150 ease-out"
-              style={{ width: `${Math.max(0, Math.min(100, scrollProgress))}%` }}
+              style={{
+                width: `${Math.max(0, Math.min(100, scrollProgress))}%`,
+                ...(landingCustomNavColors
+                  ? { backgroundImage: 'none', backgroundColor: landingCustomNavColors.accentHex }
+                  : {}),
+              }}
             />
           </div>
         )}
       </header>
-      <div className={currentRoute === 'landing' ? 'h-[68px] no-print' : 'h-16 no-print'} aria-hidden="true" />
+      <div
+        className={
+          currentRoute === 'landing'
+            ? navStyleVariant === 'floating-glass'
+              ? 'h-[82px] no-print'
+              : 'h-[68px] no-print'
+            : 'h-16 no-print'
+        }
+        aria-hidden="true"
+      />
     </>
   );
 }

@@ -20,10 +20,11 @@ import {
   RotateCcw,
   Upload,
   Image as ImageIcon,
+  Film,
 } from 'lucide-react';
 import { normalizeMenuSlug, useApp } from '../../contexts/AppContext';
 import { compressImageFileToDataUrl } from '../../lib/imageCompression';
-import { Category, ItemAddon, ItemSize, MenuItem } from '../../types/soufra';
+import { Category, DishMediaEntry, ItemAddon, ItemSize, MediaAspectPreset, MenuItem } from '../../types/soufra';
 import { PublicQrMenuView } from '../menu/PublicQrMenuView';
 
 export function MenuBuilderTab() {
@@ -100,10 +101,17 @@ export function MenuBuilderTab() {
   const [price, setPrice] = useState('180');
   const [itemImageUrl, setItemImageUrl] = useState('');
   const [itemImgInfo, setItemImgInfo] = useState('');
+  const [itemMediaGallery, setItemMediaGallery] = useState<DishMediaEntry[]>([]);
   const [catId, setCatId] = useState(categories[0]?.id || '');
   const [stationKey, setStationKey] = useState(
     stations.find((s) => s.screenType !== 'captain')?.stationKey || stations[0]?.stationKey || 'kitchen',
   );
+  const [originalPrice, setOriginalPrice] = useState('');
+  const [offerKind, setOfferKind] = useState<NonNullable<MenuItem['offerKind']>>('none');
+  const [offerLabelAr, setOfferLabelAr] = useState('');
+  const [offerLabelEn, setOfferLabelEn] = useState('');
+  const [dailyDealActive, setDailyDealActive] = useState(false);
+  const [itemBadge, setItemBadge] = useState<MenuItem['badge']>('new');
 
   // Edit Existing Item Modal state
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
@@ -112,8 +120,15 @@ export function MenuBuilderTab() {
   const [editDescAr, setEditDescAr] = useState('');
   const [editDescEn, setEditDescEn] = useState('');
   const [editPrice, setEditPrice] = useState('');
+  const [editOriginalPrice, setEditOriginalPrice] = useState('');
+  const [editOfferKind, setEditOfferKind] = useState<NonNullable<MenuItem['offerKind']>>('none');
+  const [editOfferLabelAr, setEditOfferLabelAr] = useState('');
+  const [editOfferLabelEn, setEditOfferLabelEn] = useState('');
+  const [editDailyDealActive, setEditDailyDealActive] = useState(false);
+  const [editBadge, setEditBadge] = useState<MenuItem['badge']>('none');
   const [editImageUrl, setEditImageUrl] = useState('');
   const [editImgInfo, setEditImgInfo] = useState('');
+  const [editMediaGallery, setEditMediaGallery] = useState<DishMediaEntry[]>([]);
   const [editCalories, setEditCalories] = useState('');
   const [editSpicy, setEditSpicy] = useState(false);
   const [editSizes, setEditSizes] = useState<ItemSize[]>([]);
@@ -289,6 +304,7 @@ export function MenuBuilderTab() {
   const handleCreateItem = (e: React.FormEvent) => {
     e.preventDefault();
     if (!nameAr.trim() && !nameEn.trim()) return;
+    const parsedOrig = Number(originalPrice);
     addMenuItem({
       categoryId: catId || categories[0]?.id || '',
       nameAr: nameAr.trim() || nameEn.trim(),
@@ -296,12 +312,18 @@ export function MenuBuilderTab() {
       descriptionAr: descAr.trim() || 'صنف محضر طازجاً حسب الطلب.',
       descriptionEn: descEn.trim() || 'Freshly prepared to order.',
       basePrice: Number(price) || 100,
+      originalPrice: parsedOrig > 0 ? parsedOrig : undefined,
+      offerKind,
+      offerLabelAr: offerLabelAr.trim() || undefined,
+      offerLabelEn: offerLabelEn.trim() || undefined,
+      dailyDealActive,
       imageUrl: itemImageUrl.trim() || '/src/assets/images/dish_wagyu_steak_1795708400681.jpg',
+      mediaGallery: itemMediaGallery.filter((m) => m.url.trim()),
       isSpicy: false,
       isAvailable: true,
       sizes: [],
       addons: [],
-      badge: 'new',
+      badge: offerKind === 'bogo' ? 'bogo' : itemBadge,
       stationKey,
       sortOrder: menuItems.length + 1,
     });
@@ -309,8 +331,15 @@ export function MenuBuilderTab() {
     setNameEn('');
     setDescAr('');
     setDescEn('');
+    setOriginalPrice('');
+    setOfferKind('none');
+    setOfferLabelAr('');
+    setOfferLabelEn('');
+    setDailyDealActive(false);
+    setItemBadge('new');
     setItemImageUrl('');
     setItemImgInfo('');
+    setItemMediaGallery([]);
     setShowAddForm(false);
   };
 
@@ -321,8 +350,15 @@ export function MenuBuilderTab() {
     setEditDescAr(item.descriptionAr);
     setEditDescEn(item.descriptionEn);
     setEditPrice(String(item.basePrice));
+    setEditOriginalPrice(item.originalPrice ? String(item.originalPrice) : '');
+    setEditOfferKind(item.offerKind || 'none');
+    setEditOfferLabelAr(item.offerLabelAr || '');
+    setEditOfferLabelEn(item.offerLabelEn || '');
+    setEditDailyDealActive(Boolean(item.dailyDealActive));
+    setEditBadge(item.badge || 'none');
     setEditImageUrl(item.imageUrl || '');
     setEditImgInfo('');
+    setEditMediaGallery((item.mediaGallery || []).map((m) => ({ ...m })));
     setEditCalories(item.calories ? String(item.calories) : '');
     setEditSpicy(item.isSpicy);
     setEditSizes(item.sizes.map((s) => ({ ...s })));
@@ -332,13 +368,21 @@ export function MenuBuilderTab() {
   const handleSaveEdit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingItem) return;
+    const parsedOrig = Number(editOriginalPrice);
     updateMenuItem(editingItem.id, {
       nameAr: editNameAr.trim() || editingItem.nameAr,
       nameEn: editNameEn.trim() || editingItem.nameEn,
       descriptionAr: editDescAr.trim(),
       descriptionEn: editDescEn.trim(),
       basePrice: Number(editPrice) || editingItem.basePrice,
+      originalPrice: parsedOrig > 0 ? parsedOrig : undefined,
+      offerKind: editOfferKind,
+      offerLabelAr: editOfferLabelAr.trim() || undefined,
+      offerLabelEn: editOfferLabelEn.trim() || undefined,
+      dailyDealActive: editDailyDealActive,
+      badge: editOfferKind === 'bogo' ? 'bogo' : editBadge,
       imageUrl: editImageUrl.trim() || editingItem.imageUrl,
+      mediaGallery: editMediaGallery.filter((m) => m.url.trim()),
       calories: editCalories ? Number(editCalories) : undefined,
       isSpicy: editSpicy,
       sizes: editSizes.filter((s) => s.nameAr.trim() || s.nameEn.trim()),
@@ -771,6 +815,76 @@ export function MenuBuilderTab() {
             />
           </div>
 
+          {/* Per-Dish Before/After Offer & Daily Deal Options */}
+          <div className="sm:col-span-2 lg:col-span-5 grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs items-end">
+            <div>
+              <label className="block text-[11px] text-slate-500 mb-1">
+                {isEn ? 'Original Price (Before)' : 'السعر قبل العرض (اختياري)'}
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={originalPrice}
+                onChange={(e) => setOriginalPrice(e.target.value)}
+                placeholder="240"
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] text-slate-500 mb-1">
+                {isEn ? 'Dish Offer Type' : 'نوع العرض على الصنف'}
+              </label>
+              <select
+                value={offerKind}
+                onChange={(e) => setOfferKind(e.target.value as NonNullable<MenuItem['offerKind']>)}
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+              >
+                <option value="none">{isEn ? 'No Offer' : 'بدون عرض'}</option>
+                <option value="percent">{isEn ? '% Discount' : 'خصم نسبة %'}</option>
+                <option value="fixed">{isEn ? 'Price Cut' : 'سعر بعد الخصم'}</option>
+                <option value="bogo">{isEn ? 'Buy 1 Get 1 (BOGO)' : 'اشترِ ١ واحصل على ١'}</option>
+                <option value="daily_special">{isEn ? 'Daily Special' : 'عرض اليوم الخاص'}</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] text-slate-500 mb-1">
+                {isEn ? 'Offer Tag (AR)' : 'شارة العرض (عربي)'}
+              </label>
+              <input
+                type="text"
+                value={offerLabelAr}
+                onChange={(e) => setOfferLabelAr(e.target.value)}
+                placeholder="خصم ٢٥٪ اليوم"
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] text-slate-500 mb-1">
+                {isEn ? 'Dish Badge' : 'وسام الصنف'}
+              </label>
+              <select
+                value={itemBadge}
+                onChange={(e) => setItemBadge(e.target.value as MenuItem['badge'])}
+                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+              >
+                <option value="new">{isEn ? 'New' : 'جديد'}</option>
+                <option value="best_seller">{isEn ? 'Best Seller' : 'الأكثر مبيعاً'}</option>
+                <option value="chef_choice">{isEn ? 'Chef Choice' : 'ترشيح الشيف'}</option>
+                <option value="bogo">{isEn ? '1+1 Offer' : 'عرض ١+١'}</option>
+                <option value="none">{isEn ? 'None' : 'بدون وسام'}</option>
+              </select>
+            </div>
+            <label className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 cursor-pointer font-semibold text-amber-800 dark:text-amber-300">
+              <input
+                type="checkbox"
+                checked={dailyDealActive}
+                onChange={(e) => setDailyDealActive(e.target.checked)}
+                className="accent-amber-500"
+              />
+              <span>{isEn ? 'Daily Deal' : 'عرض اليوم'}</span>
+            </label>
+          </div>
+
           <div className="sm:col-span-2 lg:col-span-5 flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
             {itemImageUrl && (
               <img
@@ -822,6 +936,104 @@ export function MenuBuilderTab() {
                 {itemImgInfo}
               </span>
             )}
+          </div>
+
+          {/* Extra Media Links (Photos & Embedded Dish Videos) */}
+          <div className="sm:col-span-2 lg:col-span-5 pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5">
+                <Film className="w-3.5 h-3.5 text-amber-500" />
+                <span>
+                  {isEn
+                    ? 'Dish Extra Photos & Video Links (Light URL Embeds)'
+                    : 'معرض صور وفيديوهات الصنف (روابط خفيفة لا تثقل الموقع)'}
+                </span>
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setItemMediaGallery((prev) => [
+                      ...prev,
+                      { id: `med_${Date.now()}_${prev.length}`, type: 'image', url: '', aspectPreset: 'auto' },
+                    ])
+                  }
+                  className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-200"
+                >
+                  + {isEn ? 'Photo URL' : 'رابط صورة'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setItemMediaGallery((prev) => [
+                      ...prev,
+                      { id: `med_${Date.now()}_${prev.length}`, type: 'video', url: '', aspectPreset: 'auto' },
+                    ])
+                  }
+                  className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold"
+                >
+                  + {isEn ? 'Video Link' : 'رابط فيديو'}
+                </button>
+              </div>
+            </div>
+            {itemMediaGallery.map((entry, mIdx) => (
+              <div key={entry.id} className="grid grid-cols-12 gap-2 items-center">
+                <select
+                  value={entry.type}
+                  onChange={(e) =>
+                    setItemMediaGallery((prev) =>
+                      prev.map((m, i) =>
+                        i === mIdx ? { ...m, type: e.target.value as 'image' | 'video' } : m,
+                      ),
+                    )
+                  }
+                  className="col-span-3 px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                >
+                  <option value="image">{isEn ? 'Photo' : 'صورة'}</option>
+                  <option value="video">{isEn ? 'Video' : 'فيديو'}</option>
+                </select>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={entry.url}
+                  onChange={(e) =>
+                    setItemMediaGallery((prev) =>
+                      prev.map((m, i) => (i === mIdx ? { ...m, url: e.target.value } : m)),
+                    )
+                  }
+                  placeholder={entry.type === 'video' ? 'YouTube / TikTok / Facebook / MP4' : 'https://...'}
+                  className="col-span-6 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
+                />
+                <select
+                  value={entry.aspectPreset || 'auto'}
+                  onChange={(e) =>
+                    setItemMediaGallery((prev) =>
+                      prev.map((m, i) =>
+                        i === mIdx
+                          ? { ...m, aspectPreset: e.target.value as MediaAspectPreset }
+                          : m,
+                      ),
+                    )
+                  }
+                  className="col-span-2 px-1.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                >
+                  <option value="auto">Auto</option>
+                  <option value="16:9">16:9</option>
+                  <option value="9:16">9:16</option>
+                  <option value="4:5">4:5</option>
+                  <option value="1:1">1:1</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setItemMediaGallery((prev) => prev.filter((_, i) => i !== mIdx))
+                  }
+                  className="col-span-1 text-rose-500 flex justify-center"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
           </div>
         </form>
       )}
@@ -1007,7 +1219,23 @@ export function MenuBuilderTab() {
                     </select>
                   </td>
                   <td className="px-4 py-3 font-mono font-semibold tabular-nums text-slate-900 dark:text-white">
-                    {item.basePrice.toFixed(2)} {activeRestaurant.currency}
+                    <div>
+                      {item.originalPrice && item.originalPrice > item.basePrice && (
+                        <span className="line-through text-slate-400 text-[11px] me-1.5">
+                          {item.originalPrice.toFixed(0)}
+                        </span>
+                      )}
+                      <span>
+                        {item.basePrice.toFixed(2)} {activeRestaurant.currency}
+                      </span>
+                    </div>
+                    {(item.dailyDealActive || (item.offerKind && item.offerKind !== 'none')) && (
+                      <div className="text-[10px] font-sans font-bold text-amber-600 dark:text-amber-400 mt-0.5">
+                        {isEn
+                          ? item.offerLabelEn || (item.offerKind === 'bogo' ? 'Buy 1 Get 1' : 'Daily Deal')
+                          : item.offerLabelAr || (item.offerKind === 'bogo' ? '١ + ١ مجاناً' : 'عرض خاص')}
+                      </div>
+                    )}
                   </td>
                   <td className="px-4 py-3 space-y-0.5">
                     <div
@@ -1180,6 +1408,86 @@ export function MenuBuilderTab() {
               </div>
             </div>
 
+            {/* Edit Dish Before/After Price & Offer Tag */}
+            <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/5 space-y-2.5">
+              <div className="font-bold text-amber-800 dark:text-amber-300">
+                {isEn ? 'Dish Offer & Before/After Pricing' : 'عرض الصنف والسعر قبل وبعد الخصم'}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">
+                    {isEn ? 'Original Price (Before)' : 'السعر قبل الخصم'}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={editOriginalPrice}
+                    onChange={(e) => setEditOriginalPrice(e.target.value)}
+                    placeholder="240"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">
+                    {isEn ? 'Offer Kind' : 'نوع العرض'}
+                  </label>
+                  <select
+                    value={editOfferKind}
+                    onChange={(e) => setEditOfferKind(e.target.value as NonNullable<MenuItem['offerKind']>)}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                  >
+                    <option value="none">{isEn ? 'No Offer' : 'بدون عرض'}</option>
+                    <option value="percent">{isEn ? '% Discount' : 'خصم نسبة %'}</option>
+                    <option value="fixed">{isEn ? 'Fixed Cut' : 'سعر قبل وبعد'}</option>
+                    <option value="bogo">{isEn ? 'Buy 1 Get 1' : 'اشترِ ١ واحصل على ١'}</option>
+                    <option value="daily_special">{isEn ? 'Daily Special' : 'عرض اليوم الخاص'}</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">
+                    {isEn ? 'Badge' : 'الوسام'}
+                  </label>
+                  <select
+                    value={editBadge}
+                    onChange={(e) => setEditBadge(e.target.value as MenuItem['badge'])}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                  >
+                    <option value="none">{isEn ? 'None' : 'بدون'}</option>
+                    <option value="best_seller">{isEn ? 'Best Seller' : 'الأكثر مبيعاً'}</option>
+                    <option value="chef_choice">{isEn ? 'Chef Choice' : 'ترشيح الشيف'}</option>
+                    <option value="new">{isEn ? 'New' : 'جديد'}</option>
+                    <option value="bogo">{isEn ? '1+1 Offer' : '١+١'}</option>
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
+                <input
+                  type="text"
+                  value={editOfferLabelAr}
+                  onChange={(e) => setEditOfferLabelAr(e.target.value)}
+                  placeholder={isEn ? 'Offer label (AR)' : 'شارة العرض بالعربية...'}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                />
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={editOfferLabelEn}
+                  onChange={(e) => setEditOfferLabelEn(e.target.value)}
+                  placeholder="Offer label (EN)"
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                />
+                <label className="flex items-center gap-2 cursor-pointer font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={editDailyDealActive}
+                    onChange={(e) => setEditDailyDealActive(e.target.checked)}
+                    className="accent-amber-500"
+                  />
+                  <span>{isEn ? 'Pin as Daily Deal' : 'تفعيل كعرض اليوم'}</span>
+                </label>
+              </div>
+            </div>
+
             <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <label className="font-semibold text-slate-700 dark:text-slate-200">
@@ -1235,6 +1543,115 @@ export function MenuBuilderTab() {
                   />
                 </label>
               </div>
+            </div>
+
+            {/* Dish Multi-Media Gallery Editor (Photos & Video Links) */}
+            <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5">
+                  <Film className="w-3.5 h-3.5 text-amber-500" />
+                  <span>
+                    {isEn
+                      ? 'Multi-Media Gallery (Extra Photos & Video Links)'
+                      : 'معرض الصنف متعدد الوسائط (صور وفيديوهات للطبق)'}
+                  </span>
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditMediaGallery((prev) => [
+                        ...prev,
+                        { id: `med_${Date.now()}_${prev.length}`, type: 'image', url: '', aspectPreset: 'auto' },
+                      ])
+                    }
+                    className="px-2 py-1 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-bold"
+                  >
+                    + {isEn ? 'Photo' : 'صورة'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditMediaGallery((prev) => [
+                        ...prev,
+                        { id: `med_${Date.now()}_${prev.length}`, type: 'video', url: '', aspectPreset: 'auto' },
+                      ])
+                    }
+                    className="px-2 py-1 rounded bg-amber-500 text-slate-950 font-bold"
+                  >
+                    + {isEn ? 'Video Link' : 'فيديو'}
+                  </button>
+                </div>
+              </div>
+
+              {editMediaGallery.length === 0 ? (
+                <div className="text-[11px] text-slate-500">
+                  {isEn
+                    ? 'Add YouTube/TikTok/Facebook video links or extra photo links so guests can flip through them directly on the dish card.'
+                    : 'أضف روابط صور إضافية أو روابط فيديو (يوتيوب / تيك توك / فيسبوك / MP4) ليقلب الضيف بينها داخل نفس بطاقة الصنف.'}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {editMediaGallery.map((entry, mIdx) => (
+                    <div key={entry.id} className="grid grid-cols-12 gap-1.5 items-center">
+                      <select
+                        value={entry.type}
+                        onChange={(e) =>
+                          setEditMediaGallery((prev) =>
+                            prev.map((m, i) =>
+                              i === mIdx ? { ...m, type: e.target.value as 'image' | 'video' } : m,
+                            ),
+                          )
+                        }
+                        className="col-span-3 px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                      >
+                        <option value="image">{isEn ? 'Photo' : 'صورة'}</option>
+                        <option value="video">{isEn ? 'Video' : 'فيديو'}</option>
+                      </select>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={entry.url}
+                        onChange={(e) =>
+                          setEditMediaGallery((prev) =>
+                            prev.map((m, i) => (i === mIdx ? { ...m, url: e.target.value } : m)),
+                          )
+                        }
+                        placeholder={entry.type === 'video' ? 'YouTube / TikTok / FB / MP4' : 'https://...'}
+                        className="col-span-6 px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                      />
+                      <select
+                        value={entry.aspectPreset || 'auto'}
+                        onChange={(e) =>
+                          setEditMediaGallery((prev) =>
+                            prev.map((m, i) =>
+                              i === mIdx
+                                ? { ...m, aspectPreset: e.target.value as MediaAspectPreset }
+                                : m,
+                            ),
+                          )
+                        }
+                        className="col-span-2 px-1 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                      >
+                        <option value="auto">Auto</option>
+                        <option value="16:9">16:9</option>
+                        <option value="9:16">9:16</option>
+                        <option value="4:5">4:5</option>
+                        <option value="1:1">1:1</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditMediaGallery((prev) => prev.filter((_, i) => i !== mIdx))
+                        }
+                        className="col-span-1 text-rose-500 flex justify-center"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="space-y-2">
