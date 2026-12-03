@@ -116,6 +116,18 @@ export const DEFAULT_MENU_STUDIO: MenuStudioConfig = {
   tilt3D: true,
   shineEffect: true,
   cardRadiusPx: 18,
+  displayMode: 'animated',
+  surfaceStyle: 'bordered',
+  imageShape: 'default',
+  densityMode: 'comfortable',
+  happyHour: {
+    enabled: false,
+    startTime: '14:00',
+    endTime: '17:00',
+    discountPercent: 15,
+    labelAr: 'ساعة السعادة — خصم فوري',
+    labelEn: 'Happy Hour — Instant Off',
+  },
 };
 
 interface DishOfferMeta {
@@ -398,6 +410,10 @@ function extractMenuStyleFromWp(wp: unknown): DualColorEntry {
         ? ({
             ...DEFAULT_MENU_STUDIO,
             ...(meta.menuStudio as Partial<MenuStudioConfig>),
+            happyHour: {
+              ...DEFAULT_MENU_STUDIO.happyHour,
+              ...((meta.menuStudio as Partial<MenuStudioConfig>).happyHour || {}),
+            },
           } as MenuStudioConfig)
         : undefined,
     gadaanaMenu:

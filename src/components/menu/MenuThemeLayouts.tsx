@@ -23,10 +23,12 @@ import {
   UtensilsCrossed,
 } from 'lucide-react';
 import { resolvePolaritySafeThemeColors } from '../../lib/contrastGuard';
-import { BuiltinThemeId, Category, CustomThemeRecord, MenuItem, Restaurant, ThemeId } from '../../types/soufra';
+import { MENU_THEMES_BY_ID } from '../../data/themes';
+import { BuiltinThemeId, Category, CustomThemeRecord, ItemSize, MenuItem, Restaurant, ThemeId } from '../../types/soufra';
 import { DishBeforeAfterPrice, DishOfferTag } from './DishOfferBadge';
 import { DishMediaViewer } from './DishMediaViewer';
 import { GadaanaBookletView } from './GadaanaBookletView';
+import { RepoMenuThemeRenderers } from './RepoMenuThemeRenderers';
 
 export interface CartEntry {
   key: string;
@@ -80,6 +82,7 @@ interface MenuThemeLayoutsProps {
   cartCount: number;
   cartSubtotal: number;
   onQuickAdd: (item: MenuItem) => void;
+  onQuickAddVariant?: (item: MenuItem, size: ItemSize) => void;
   onQuickDecrement: (itemId: string) => void;
   onOpenCustomize: (item: MenuItem) => void;
   onOpenCart: () => void;
@@ -104,6 +107,7 @@ export function MenuThemeLayouts({
   cartCount,
   cartSubtotal,
   onQuickAdd,
+  onQuickAddVariant,
   onQuickDecrement,
   onOpenCustomize,
   onOpenCart,
@@ -539,6 +543,36 @@ export function MenuThemeLayouts({
           </div>
         )}
       </div>
+    );
+  }
+
+  // ============================================================================
+  // REPO ARCHITECTURAL & 3D THEME ENGINE (theme-16 .. theme-45)
+  // ============================================================================
+  const matchedMeta = MENU_THEMES_BY_ID.get(themeId);
+  if (matchedMeta && matchedMeta.number >= 16 && matchedMeta.layoutType) {
+    return (
+      <RepoMenuThemeRenderers
+        layoutType={matchedMeta.layoutType}
+        restaurant={restaurant}
+        categories={categories}
+        items={items}
+        allItems={allItems}
+        selectedCategory={selectedCategory}
+        onSelectCategory={onSelectCategory}
+        searchQuery={searchQuery}
+        onSearchChange={onSearchChange}
+        getQty={getQty}
+        onQuickAdd={onQuickAdd}
+        onQuickAddVariant={onQuickAddVariant}
+        onQuickDecrement={onQuickDecrement}
+        onOpenCustomize={onOpenCustomize}
+        favoriteIds={favoriteIds}
+        onToggleFavorite={onToggleFavorite}
+        isEn={isEn}
+        isRtl={isRtl}
+        displayMode={restaurant.menuStudio?.displayMode || 'animated'}
+      />
     );
   }
 

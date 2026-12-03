@@ -45,7 +45,7 @@ import { DEFAULT_LANDING_STUDIO } from '../data/landingSkins';
 import { buildBilingualFontCssVars } from '../data/typographyCatalog';
 import { resolvePolaritySafeThemeColors } from '../lib/contrastGuard';
 import { parseMediaSource } from '../lib/mediaEmbed';
-import { ThemeId } from '../types/soufra';
+import { ThemeCategory, ThemeId } from '../types/soufra';
 import { SmartMediaFrame } from './SmartMediaFrame';
 import { ThemeMiniMockup } from './menu/ThemeMiniMockup';
 import { MainRoute } from './TopNav';
@@ -572,12 +572,23 @@ export function LandingHub({
   });
   const [pricePulseKey, setPricePulseKey] = useState(0);
 
-  // Showcase 2: Visible Theme Grid Selection
+  // Showcase 2: Visible Theme Grid Selection + Category Filter
+  const [landingThemeCatFilter, setLandingThemeCatFilter] = useState<'all' | ThemeCategory>('all');
   const [selectedThemeId, setSelectedThemeId] = useState<ThemeId>(
     displayThemes[0]?.id || 'theme-5',
   );
+  const filteredLandingThemes = useMemo(
+    () =>
+      landingThemeCatFilter === 'all'
+        ? displayThemes
+        : displayThemes.filter((t) => t.category === landingThemeCatFilter),
+    [displayThemes, landingThemeCatFilter],
+  );
   const activeGalleryTheme =
-    displayThemes.find((t) => t.id === selectedThemeId) || displayThemes[0];
+    filteredLandingThemes.find((t) => t.id === selectedThemeId) ||
+    displayThemes.find((t) => t.id === selectedThemeId) ||
+    filteredLandingThemes[0] ||
+    displayThemes[0];
 
   // Showcase 3: Role Screens Tabs
   const [roleIndex, setRoleIndex] = useState(0);
@@ -1921,9 +1932,41 @@ export function LandingHub({
               backgroundImageUrl={mod.backgroundImageUrl}
               backgroundOpacity={mod.backgroundOpacity}
             >
+              {/* Category Filter Bar for 45+ Themes */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {([
+                    { id: 'all', ar: `الكل (${displayThemes.length})`, en: `All (${displayThemes.length})` },
+                    { id: 'interactive-3d', ar: '3D وتفاعلي', en: '3D & Interactive' },
+                    { id: 'drawer-navigation', ar: 'قوائم وأدراج', en: 'Navigation' },
+                    { id: 'editorial-classic', ar: 'كلاسيكي فاخر', en: 'Editorial' },
+                    { id: 'visual-cards', ar: 'بطاقات وصور', en: 'Visual Cards' },
+                    { id: 'compact-express', ar: 'سريع ومختصر', en: 'Express' },
+                  ] as const).map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setLandingThemeCatFilter(cat.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors border ${
+                        landingThemeCatFilter === cat.id
+                          ? 'bg-[#14285A] text-[#FBF7EF] border-[#14285A] dark:bg-[#E8833A] dark:text-slate-950 dark:border-[#E8833A]'
+                          : 'bg-white dark:bg-slate-900 border-[#E6D9C3] dark:border-slate-700 text-[#0E1B3D] dark:text-slate-200 hover:border-[#E8833A]'
+                      }`}
+                    >
+                      {isEn ? cat.en : cat.ar}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                  {isEn
+                    ? `Showing ${filteredLandingThemes.length} themes`
+                    : `معروض ${filteredLandingThemes.length} ثيم`}
+                </span>
+              </div>
+
               {/* All Active Themes Visible in Multi-Column Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                {displayThemes.map((t) => {
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 max-h-[540px] overflow-y-auto pe-1">
+                {filteredLandingThemes.map((t) => {
                   const selected = activeGalleryTheme?.id === t.id;
                   const swatches = [t.bgPreview, t.cardPreview, t.recommendedColor];
                   return (
@@ -2020,6 +2063,7 @@ export function LandingHub({
                       themeId={activeGalleryTheme.id}
                       isEn={isEn}
                       customTheme={activeGalleryTheme.customTheme}
+                      themeMeta={activeGalleryTheme}
                     />
                   </div>
                 </div>

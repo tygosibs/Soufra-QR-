@@ -1271,6 +1271,44 @@ export function generateSanforReply(rawQuery: string, input: SanforBrainInput): 
       }
     }
 
+    // Creator / Founder recognition (Eng. Hossam Bassiouny & Tygos)
+    if (
+      matchesAnyIntent(query, [
+        'مصمم',
+        'مطور',
+        'برمج',
+        'صنع',
+        'انشا',
+        'مؤسس',
+        'تايجوس',
+        'حسام',
+        'بسيوني',
+        'creator',
+        'designer',
+        'developer',
+        'founder',
+        'hossam',
+        'bassiouny',
+        'tygos',
+        'who made',
+      ])
+    ) {
+      return {
+        text: isEn
+          ? `Soufra QR is designed and engineered by Eng. Hossam Bassiouny and Tygos Studio — built specifically to give restaurants ultra-fast QR menus (45+ interactive & 3D themes), isolated staff screens, and 0% commission WhatsApp ordering!`
+          : `منصة سفرة QR (Soufra QR) من تصميم وتطوير المهندس حسام بسيوني وشركة تايجوس (Tygos) — اتعملت مخصوص عشان تدي المطاعم والكافيهات أسرع منيو تفاعلي (أكتر من ٤٥ ثيم 3D ومتحرك) وشاشات فريق عمل مفصولة تماماً وبـ ٠٪ عمولة على الأوردرات!`,
+        quickReplies: isEn
+          ? [
+              { label: 'Explore 45+ Menu Themes', query: 'Tell me about Menu Themes and 3D studio' },
+              { label: 'Offers & Free Start', query: 'What offers and pricing are active?' },
+            ]
+          : [
+              { label: 'استكشف الـ ٤٥+ ثيم و3D', query: 'قولي عن ثيمات المنيو واستوديو الـ 3D' },
+              { label: 'العروض والبداية المجانية', query: 'إيه العروض والأسعار المتاحة؟' },
+            ],
+      };
+    }
+
     // Auto-surface dynamic Owner Launch Offers + Pricing/Trial
     if (
       matchesAnyIntent(query, [
@@ -1344,8 +1382,8 @@ export function generateSanforReply(rawQuery: string, input: SanforBrainInput): 
 
       return {
         text: isEn
-          ? `You can start free today with 1 branch, unlimited menu items, all 15 interactive themes (including Gadaana PDF Flipbook!), 1-Click Style Packs, and zero commission on WhatsApp orders! Pro Hospitality OS is 490 EGP/mo covering Cashier Vault, Captain, Host, Accountant, Split Thermal Print, and KDS.${offerSummaryEn}`
-          : `تقدر تبدأ دلوقتي مجاناً بفرع واحد وأصناف غير محدودة وكل الـ ١٥ ثيم للمنيو (ومعاهم منيو الجدعنة لتحويل الـ PDF بدون تحميل) وباقات المظهر الفورية وبـ ٠٪ عمولة على طلبات الواتساب! والباقة الاحترافية بـ ٤٩٠ ج.م شهرياً شاملة الكاشير والخزنة والكابتن والاستقبال والمحاسب وشاشات المطبخ والطباعة الحرارية.${offerSummaryAr}`,
+          ? `You can start free today with 1 branch, unlimited menu items, all 45+ interactive & 3D themes (including WebGL 3D Dish Stage, Tri-Fold Brochure, and Gadaana PDF Flipbook!), 16 Color Skins, Happy Hour automation, and zero commission on WhatsApp orders! Pro Hospitality OS is 490 EGP/mo covering Cashier Vault, Captain, Host, Accountant, Split Thermal Print, and KDS.${offerSummaryEn}`
+          : `تقدر تبدأ دلوقتي مجاناً بفرع واحد وأصناف غير محدودة وكل الـ ٤٥+ ثيم للمنيو (منهم مسرح أطباق WebGL 3D والبروشور الثلاثي المطوي ومنيو الجدعنة PDF!) + ١٦ باقة ألوان معممة + ساعة السعادة التلقائية + ٠٪ عمولة على الواتساب! والباقة الاحترافية بـ ٤٩٠ ج.م شهرياً شاملة الكاشير والخزنة والكابتن والاستقبال والمحاسب وشاشات المطبخ والطباعة الحرارية.${offerSummaryAr}`,
         quickReplies: isEn
           ? [
               { label: 'Cashier Simulator & POS', query: 'Explain Cashier and Drawer POS' },
@@ -1398,11 +1436,11 @@ export function generateSanforReply(rawQuery: string, input: SanforBrainInput): 
       };
     }
 
-    if (matchesAnyIntent(query, ['ثيم', 'ثيمات', 'تصميم', 'الوان', 'داكن', 'فاتح', 'منيو', 'فيديو', 'تيك توك', 'يوتيوب', 'ريلز', 'صور', 'معرض', 'خط', 'خطوط', 'استوديو', 'واجهه', 'واجهات', 'ثلاثي', 'حركه', 'جدعنه', 'كتاب', 'pdf', 'theme', 'themes', 'design', 'menu', 'dark', 'light', 'video', 'gallery', 'font', 'fonts', 'studio', 'skin', '3d', 'palette', 'gadaana', 'flipbook'])) {
+    if (matchesAnyIntent(query, ['ثيم', 'ثيمات', 'تصميم', 'الوان', 'داكن', 'فاتح', 'منيو', 'فيديو', 'تيك توك', 'يوتيوب', 'ريلز', 'صور', 'معرض', 'خط', 'خطوط', 'استوديو', 'واجهه', 'واجهات', 'ثلاثي', 'حركه', 'جدعنه', 'كتاب', 'pdf', 'سعاده', 'تفاعلي', 'theme', 'themes', 'design', 'menu', 'dark', 'light', 'video', 'gallery', 'font', 'fonts', 'studio', 'skin', '3d', 'palette', 'gadaana', 'flipbook', 'webgl', 'happy hour', 'kiosk'])) {
       return {
         text: isEn
-          ? `Soufra QR packs a full Menu & Design Studio: Super Admins get 29 Landing UI Skins with 3D Hero Perspective, while Restaurant Owners unlock 15 interactive QR themes — including "Gadaana Booklet" (converts PDF/images into instant zero-download flipbook pages), 1-Click Style Packs, Global 3D Motion & Card Radius controls, 20 Arabic/English fonts, 8 Color Encyclopedias, and per-dish Before/After Deals + BOGO offers!`
-          : `منصة سفرة QR بقى فيها استوديو تصميم كامل: السوبر أدمن عنده ٢٩ واجهة لصفحة الهبوط، وأصحاب المطاعم ليهم ١٥ ثيم منيو تفاعلي — ومنهم ثيم "منيو الجدعنة" (اللي بيحول ملف الـ PDF أو الصور لكتاب صفحات متقلب فوراً بدون ما العميل يحمل أي ملف!) + باقات المظهر بضغطة واحدة + استوديو الـ 3D واللمعان وحركات ظهور الأطباق + ٢٠ خط عربي وإنجليزي + ٨ موسوعات ألوان + عروض قبل وبعد و ١+١ على كل صنف!`,
+          ? `Soufra QR packs a next-gen 3D & Interactive Menu Studio: Super Admins control 29 Landing UI Skins + govern all 45+ Menu Themes (including WebGL 3D Stage, 3D Tri-Fold Brochure, 3D Open Book Flip, Tinder Swipe Deck, Needle AR Table, macOS Dock, Self-Order Kiosk & Gadaana PDF Flipbook!). Restaurant Owners get Live Mobile/Tablet/Desktop Device Preview, 16 Color Skins Store + 8 Color Encyclopedias, Surface/Shape/Density controls, Smart Deals Ribbon, and Happy Hour automatic discounts!`
+          : `منصة سفرة QR بقى فيها أقوى استوديو منيو و3D: السوبر أدمن بيتحكم في ٢٩ واجهة هبوط وكل الـ ٤٥+ ثيم للمنيو (زي مسرح الأطباق WebGL 3D، البروشور المطوي 3D، الكتاب المتصفح 3D، السحب باللمس، طاولة AR، الكشك الذاتي ومنيو الجدعنة PDF!). وصاحب المطعم عنده معاينة حية للموبايل والتابلت والديسكتوب، ومتجر ١٦ باقة ألوان معممة + ٨ موسوعات ألوان، وتحكم كامل في الأسطح والأشكال والكثافة، مع شريط العروض الذكي وساعة السعادة التلقائية Happy Hour!`,
         quickReplies: isEn
           ? [
               { label: 'WhatsApp Ordering Fees?', query: 'Are there fees on WhatsApp ordering?' },
@@ -1452,20 +1490,20 @@ export function generateSanforReply(rawQuery: string, input: SanforBrainInput): 
     // Ambiguous / broad landing query -> offer clarification chips
     return {
       text: isEn
-        ? `${actor ? `Got you, ${actor}! ` : ''}Which part of Soufra QR would you like me to clarify first — Launch Offers & Pricing, POS Cashier Simulator, Captain & Kitchen KDS, or our 29 UI Skins, 20 Bilingual Fonts & 8 Color Encyclopedias?`
-        : `${actor ? `من عيني يا ${actor}! ` : ''}تحب أشرحلك أنهي جزء الأول في سفرة QR: عروض التفعيل والأسعار، ولا شاشة الكاشير والمحاكاة الحية، ولا الكابتن والمطبخ KDS، ولا استوديو الـ ٢٩ واجهة والـ ٢٠ خط و٨ موسوعات الألوان؟`,
+        ? `${actor ? `Got you, ${actor}! ` : ''}Which part of Soufra QR would you like me to clarify first — Launch Offers & Pricing, POS Cashier Simulator, Captain & Kitchen KDS, or our 45+ 3D Menu Themes, 16 Color Skins & Happy Hour Studio?`
+        : `${actor ? `من عيني يا ${actor}! ` : ''}تحب أشرحلك أنهي جزء الأول في سفرة QR: عروض التفعيل والأسعار، ولا شاشة الكاشير والمحاكاة الحية، ولا الكابتن والمطبخ KDS، ولا استوديو الـ ٤٥+ ثيم 3D والـ ١٦ باقة ألوان وساعة السعادة؟`,
       quickReplies: isEn
         ? [
             { label: 'Offers & Free Start', query: 'What offers and pricing are active?' },
             { label: 'Cashier & POS Simulator', query: 'Explain Cashier and Drawer POS' },
             { label: 'Captain & Kitchen KDS', query: 'Explain Captain and Kitchen KDS' },
-            { label: '15 Themes & PDF Flipbook', query: 'Tell me about Menu Themes and WhatsApp' },
+            { label: '45+ 3D Themes & Studio', query: 'Tell me about Menu Themes and WhatsApp' },
           ]
         : [
             { label: 'العروض والأسعار المجانية', query: 'إيه العروض والأسعار المتاحة؟' },
             { label: 'شاشة الكاشير والمحاكاة', query: 'احكيلي عن شاشة الكاشير' },
             { label: 'الكابتن وشاشات المطبخ', query: 'احكيلي عن الكابتن والمطبخ' },
-            { label: '١٥ ثيم ومنيو الجدعنة PDF', query: 'قولي عن ثيمات المنيو والواتساب' },
+            { label: '٤٥+ ثيم 3D واستوديو الألوان', query: 'قولي عن ثيمات المنيو والواتساب' },
           ],
     };
   }

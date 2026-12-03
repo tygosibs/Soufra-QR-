@@ -15,9 +15,60 @@ export type BuiltinThemeId =
   | 'theme-12'
   | 'theme-13'
   | 'theme-14'
-  | 'theme-15';
+  | 'theme-15'
+  | 'theme-16'
+  | 'theme-17'
+  | 'theme-18'
+  | 'theme-19'
+  | 'theme-20'
+  | 'theme-21'
+  | 'theme-22'
+  | 'theme-23'
+  | 'theme-24'
+  | 'theme-25'
+  | 'theme-26'
+  | 'theme-27'
+  | 'theme-28'
+  | 'theme-29'
+  | 'theme-30'
+  | 'theme-31'
+  | 'theme-32'
+  | 'theme-33'
+  | 'theme-34'
+  | 'theme-35'
+  | 'theme-36'
+  | 'theme-37'
+  | 'theme-38'
+  | 'theme-39'
+  | 'theme-40'
+  | 'theme-41'
+  | 'theme-42'
+  | 'theme-43'
+  | 'theme-44'
+  | 'theme-45';
 
 export type ThemeId = BuiltinThemeId | string;
+
+export type ThemeCategory =
+  | 'drawer-navigation'
+  | 'interactive-3d'
+  | 'editorial-classic'
+  | 'visual-cards'
+  | 'compact-express';
+
+export type ThemeDisplayMode = 'static' | 'animated' | '3d-flip';
+export type ThemeSurfaceStyle = 'bordered' | 'elevated' | 'flat' | 'glass';
+export type ThemeImageShape = 'default' | 'square' | 'circle' | 'tall';
+export type ThemeDensityMode = 'compact' | 'comfortable' | 'spacious';
+
+export interface HappyHourConfig {
+  enabled: boolean;
+  startTime: string;
+  endTime: string;
+  discountPercent: number;
+  labelAr: string;
+  labelEn: string;
+}
 
 export type CustomThemeArchetype =
   | 'bento_spotlight'
@@ -139,6 +190,9 @@ export interface ThemeMeta {
   isDark: boolean;
   lightColors?: ThemeColorSet;
   darkColors?: ThemeColorSet;
+  category?: ThemeCategory;
+  layoutType?: string;
+  previewImageKey?: string;
   isFlagship?: boolean;
   isCustom?: boolean;
   customTheme?: CustomThemeRecord;
@@ -554,6 +608,11 @@ export interface MenuStudioConfig {
   tilt3D: boolean;
   shineEffect: boolean;
   cardRadiusPx: number;
+  displayMode?: ThemeDisplayMode;
+  surfaceStyle?: ThemeSurfaceStyle;
+  imageShape?: ThemeImageShape;
+  densityMode?: ThemeDensityMode;
+  happyHour?: HappyHourConfig;
 }
 
 export interface GadaanaBookletPage {

@@ -37,8 +37,8 @@ interface ChatMessage {
 }
 
 const POS_STORAGE_KEY = 'soufra_sanfor_pos_v1';
-const BUBBLE_W = 76;
-const BUBBLE_H = 92;
+const BUBBLE_W = 72;
+const BUBBLE_H = 84;
 
 function clampPosition(x: number, y: number): { x: number; y: number } {
   if (typeof window === 'undefined') return { x: 20, y: 20 };
@@ -337,7 +337,7 @@ export function SanforChatbotWidget({
 
   return (
     <>
-      {/* Draggable Floating Mascot Icon */}
+      {/* Draggable Floating Mascot Icon — Direct Transparent PNG (Zero Circle) */}
       {!open && (
         <button
           type="button"
@@ -358,24 +358,33 @@ export function SanforChatbotWidget({
               ? 'Tap to open Sanfor · Drag anywhere on screen'
               : 'اضغط لفتح سنفور · اسحب لتحريكه في أي مكان'
           }
-          className="fixed z-40 no-print group flex flex-col items-center gap-1 select-none cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8833A] rounded-2xl"
+          className="fixed z-40 no-print group flex flex-col items-center gap-0.5 select-none cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8833A] rounded-lg bg-transparent p-0.5"
         >
-          <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 border-[#E8833A] bg-[#FBF7EF] dark:bg-[#131A29] shadow-xl overflow-hidden transition-transform duration-150 group-hover:scale-105 flex items-center justify-center p-0.5">
+          <div className="relative w-14 h-14 sm:w-16 sm:h-16 transition-transform duration-150 group-hover:scale-105 flex items-center justify-center">
+            {/* Subtle minimal corner lines to define silhouette in Light & Dark mode without any circle */}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-0 start-0 w-2 h-2 border-t-2 border-s-2 border-[#14285A]/55 dark:border-[#E8833A]/80"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-0 end-0 w-2 h-2 border-b-2 border-e-2 border-[#14285A]/55 dark:border-[#E8833A]/80"
+            />
             <img
               src="/assets/aistudio/sanfor_chat_Boot_db0adac1.png"
               alt={isEn ? 'Sanfor' : 'سنفور'}
               draggable={false}
               loading="lazy"
               decoding="async"
-              className="w-full h-full object-contain rounded-full pointer-events-none"
+              className="w-full h-full object-contain pointer-events-none [filter:drop-shadow(0_0_2px_rgba(255,255,255,0.95))_drop-shadow(0_4px_10px_rgba(14,27,61,0.28))] dark:[filter:drop-shadow(0_0_2px_rgba(232,131,58,0.85))_drop-shadow(0_4px_12px_rgba(0,0,0,0.75))]"
             />
+            {liveAlertCount > 0 && (
+              <span className="absolute -top-1 -end-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold font-mono tabular-nums flex items-center justify-center shadow border border-white dark:border-slate-900">
+                {liveAlertCount}
+              </span>
+            )}
           </div>
-          {liveAlertCount > 0 && (
-            <span className="absolute -top-1 -end-1 min-w-[20px] h-5 px-1.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold font-mono tabular-nums flex items-center justify-center shadow border border-white dark:border-slate-900">
-              {liveAlertCount}
-            </span>
-          )}
-          <span className="px-2.5 py-0.5 rounded-lg bg-[#14285A] text-[#FBF7EF] text-[11px] font-extrabold shadow-md border border-[#E8833A]/70 whitespace-nowrap">
+          <span className="text-[11px] font-extrabold tracking-tight text-[#0E1B3D] dark:text-[#FBF7EF] [text-shadow:0_1px_3px_rgba(255,255,255,0.95),0_0_6px_rgba(255,255,255,0.9)] dark:[text-shadow:0_1px_4px_rgba(0,0,0,0.95),0_0_8px_rgba(0,0,0,0.9)] whitespace-nowrap">
             {isEn ? 'Sanfor' : 'سنفور'}
           </span>
         </button>
@@ -387,11 +396,11 @@ export function SanforChatbotWidget({
           {/* Header */}
           <header className="px-4 sm:px-6 py-3.5 bg-[#14285A] text-[#FBF7EF] border-b border-[#1E3A7A] flex items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-full border-2 border-[#E8833A] bg-[#FBF7EF] p-0.5 shrink-0 overflow-hidden">
+              <div className="w-10 h-10 shrink-0 flex items-center justify-center">
                 <img
                   src="/assets/aistudio/sanfor_chat_Boot_db0adac1.png"
                   alt={isEn ? 'Sanfor El-Shatoor' : 'سنفور الشطور'}
-                  className="w-full h-full object-contain rounded-full"
+                  className="w-full h-full object-contain [filter:drop-shadow(0_0_2px_rgba(255,255,255,0.7))]"
                 />
               </div>
               <div className="min-w-0">

@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { DEFAULT_MENU_STUDIO, useApp } from '../../contexts/AppContext';
+import { isHappyHourActive } from '../../data/menuPreviewAssets';
 import { INITIAL_CATEGORIES, INITIAL_MENU_ITEMS } from '../../data/seedStore';
 import {
   buildBilingualFontCssVars,
@@ -37,12 +38,13 @@ import {
   normalizeTypographyConfig,
 } from '../../data/typographyCatalog';
 import { buildWhatsAppReceiptText, buildWhatsAppShareUrl } from '../../lib/thermalPrinter';
-import { CustomerProfile, MenuItem, OrderType, ThemeId } from '../../types/soufra';
+import { CustomerProfile, ItemSize, MenuItem, OrderType, ThemeId } from '../../types/soufra';
 import { resolvePolaritySafeThemeColors } from '../../lib/contrastGuard';
 import { SmartMediaFrame } from '../SmartMediaFrame';
 import { DishBeforeAfterPrice, DishOfferTag } from './DishOfferBadge';
 import { DishMediaViewer } from './DishMediaViewer';
 import { CartEntry, MenuThemeLayouts } from './MenuThemeLayouts';
+import { SmartDealsRibbon } from './SmartDealsRibbon';
 
 interface PublicQrMenuViewProps {
   initialTable?: string;
@@ -354,7 +356,18 @@ export function PublicQrMenuView({
     return (cartSubtotal * (activeRestaurant.serviceCharge || 0)) / 100;
   }, [activeRestaurant.serviceCharge, appliedPromoRecord, cartSubtotal, orderType]);
 
-  const discountAmount = useMemo(() => {
+  const happyHourLive = useMemo(
+    () => isHappyHourActive(menuStudio.happyHour),
+    [menuStudio.happyHour],
+  );
+
+  const happyHourDiscountAmount = useMemo(() => {
+    if (!happyHourLive || cartSubtotal <= 0 || !menuStudio.happyHour) return 0;
+    const pct = Math.max(0, Math.min(80, menuStudio.happyHour.discountPercent || 0));
+    return (cartSubtotal * pct) / 100;
+  }, [happyHourLive, cartSubtotal, menuStudio.happyHour]);
+
+  const promoDiscountAmount = useMemo(() => {
     if (!appliedPromoRecord || cartSubtotal <= 0) return 0;
     if (cartSubtotal < (appliedPromoRecord.minOrder || 0)) return 0;
     if (appliedPromoRecord.promoType === 'percent') {
@@ -365,6 +378,8 @@ export function PublicQrMenuView({
     }
     return 0;
   }, [appliedPromoRecord, cartSubtotal]);
+
+  const discountAmount = Math.min(cartSubtotal, promoDiscountAmount + happyHourDiscountAmount);
 
   const taxAmount = useMemo(() => {
     const taxable = Math.max(0, cartSubtotal - discountAmount);
@@ -476,6 +491,30 @@ export function PublicQrMenuView({
           item,
           addonNames: [],
           unitPrice: item.basePrice,
+          quantity: 1,
+          guestName: person,
+        },
+      ];
+    });
+  };
+
+  const quickAddVariantToCart = (item: MenuItem, size: ItemSize) => {
+    const person = resolveActivePerson();
+    const sizeName = isEn ? size.nameEn : size.nameAr;
+    const key = `${item.id}_${sizeName}_${person || 'shared'}`;
+    setCart((prev) => {
+      const found = prev.find((e) => e.key === key);
+      if (found) {
+        return prev.map((e) => (e.key === key ? { ...e, quantity: e.quantity + 1 } : e));
+      }
+      return [
+        ...prev,
+        {
+          key,
+          item,
+          sizeName,
+          addonNames: [],
+          unitPrice: size.price,
           quantity: 1,
           guestName: person,
         },
@@ -757,7 +796,9 @@ export function PublicQrMenuView({
         tableNumber: orderType === 'dine_in' ? tableNumber : undefined,
         deliveryAddress: orderType === 'delivery' ? deliveryAddress : undefined,
         discountAmount,
-        promoCode: appliedPromoRecord?.code,
+        promoCode:
+          appliedPromoRecord?.code ||
+          (happyHourDiscountAmount > 0 ? 'HAPPY_HOUR' : undefined),
         items: cart.map((c) => ({
           menuItem: c.item,
           quantity: c.quantity,
@@ -1043,12 +1084,26 @@ export function PublicQrMenuView({
       data-motion={menuStudio.motionStyle}
       data-tilt={menuStudio.tilt3D ? 'on' : 'off'}
       data-shine={menuStudio.shineEffect ? 'on' : 'off'}
+      data-display-mode={menuStudio.displayMode || 'animated'}
+      data-surface-style={menuStudio.surfaceStyle || 'bordered'}
+      data-image-shape={menuStudio.imageShape || 'default'}
+      data-density={menuStudio.densityMode || 'comfortable'}
       data-custom-radius="on"
-      className="min-h-screen transition-colors pb-16 soufra-menu-canvas"
+      className="min-h-screen transition-colors pb-16 soufra-menu-canvas theme-canvas"
       style={{
         ...menuTypographyVars,
         backgroundColor: resolvedPalette.bgHex,
         color: resolvedPalette.headingHex,
+        ['--color-base-100' as string]: resolvedPalette.bgHex,
+        ['--color-base-200' as string]: resolvedPalette.cardHex,
+        ['--color-base-300' as string]: resolvedPalette.borderHex,
+        ['--color-base-content' as string]: resolvedPalette.headingHex,
+        ['--color-primary' as string]: resolvedPalette.accentHex,
+        ['--color-primary-content' as string]: '#FFFFFF',
+        ['--color-secondary' as string]: resolvedPalette.accentHex,
+        ['--color-accent' as string]: resolvedPalette.accentHex,
+        ['--radius-box' as string]: `${menuStudio.cardRadiusPx}px`,
+        ['--radius-btn' as string]: `${Math.max(4, Math.round(menuStudio.cardRadiusPx * 0.65))}px`,
         ['--soufra-bg' as string]: resolvedPalette.bgHex,
         ['--soufra-card' as string]: resolvedPalette.cardHex,
         ['--soufra-heading' as string]: resolvedPalette.headingHex,
@@ -1685,29 +1740,41 @@ export function PublicQrMenuView({
             </p>
           </div>
         ) : (
-          <MenuThemeLayouts
-            themeId={activeRestaurant.activeTheme}
-            customTheme={activeThemeMeta.customTheme}
-            restaurant={activeRestaurant}
-            categories={categories}
-            items={visibleItems}
-            allItems={availableItems}
-            selectedCategory={selectedCategory}
-            onSelectCategory={setSelectedCategory}
-            searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
-            cart={cart}
-            cartCount={cartCount}
-            cartSubtotal={cartSubtotal}
-            onQuickAdd={quickAddToCart}
-            onQuickDecrement={decrementQuickCart}
-            onOpenCustomize={openCustomizeModal}
-            onOpenCart={() => setCartOpen(true)}
-            favoriteIds={guestProfile?.favoriteItemIds || []}
-            onToggleFavorite={(id) => void handleToggleFavorite(id)}
-            isEn={isEn}
-            isRtl={isRtl}
-          />
+          <div className="space-y-6">
+            <SmartDealsRibbon
+              items={availableItems}
+              happyHour={menuStudio.happyHour}
+              currency={activeRestaurant.currency}
+              isEn={isEn}
+              accentColor={accentColor}
+              onQuickAdd={quickAddToCart}
+              onOpenCustomize={openCustomizeModal}
+            />
+            <MenuThemeLayouts
+              themeId={activeRestaurant.activeTheme}
+              customTheme={activeThemeMeta.customTheme}
+              restaurant={activeRestaurant}
+              categories={categories}
+              items={visibleItems}
+              allItems={availableItems}
+              selectedCategory={selectedCategory}
+              onSelectCategory={setSelectedCategory}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              cart={cart}
+              cartCount={cartCount}
+              cartSubtotal={cartSubtotal}
+              onQuickAdd={quickAddToCart}
+              onQuickAddVariant={quickAddVariantToCart}
+              onQuickDecrement={decrementQuickCart}
+              onOpenCustomize={openCustomizeModal}
+              onOpenCart={() => setCartOpen(true)}
+              favoriteIds={guestProfile?.favoriteItemIds || []}
+              onToggleFavorite={(id) => void handleToggleFavorite(id)}
+              isEn={isEn}
+              isRtl={isRtl}
+            />
+          </div>
         )}
 
         {/* Below Grid Animated Offers */}
@@ -2319,13 +2386,25 @@ export function PublicQrMenuView({
                       </span>
                     </div>
                   )}
-                  {discountAmount > 0 && (
+                  {happyHourDiscountAmount > 0 && (
+                    <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
+                      <span>
+                        {isEn
+                          ? `Happy Hour (-${menuStudio.happyHour?.discountPercent || 0}%)`
+                          : `خصم ساعة السعادة (-${menuStudio.happyHour?.discountPercent || 0}%)`}
+                      </span>
+                      <span className="font-mono tabular-nums">
+                        -{happyHourDiscountAmount.toFixed(2)} {activeRestaurant.currency}
+                      </span>
+                    </div>
+                  )}
+                  {promoDiscountAmount > 0 && (
                     <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
                       <span>
                         {isEn ? `Discount (${appliedPromoRecord?.code})` : `الخصم (${appliedPromoRecord?.code})`}
                       </span>
                       <span className="font-mono tabular-nums">
-                        -{discountAmount.toFixed(2)} {activeRestaurant.currency}
+                        -{promoDiscountAmount.toFixed(2)} {activeRestaurant.currency}
                       </span>
                     </div>
                   )}

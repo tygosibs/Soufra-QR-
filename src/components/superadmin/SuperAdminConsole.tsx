@@ -61,14 +61,25 @@ import {
   LandingSplashPromoConfig,
   MediaAspectPreset,
   MenuItem,
+  ThemeCategory,
   ThemeId,
   ThemeMeta,
 } from '../../types/soufra';
+import { resolvePolaritySafeThemeColors } from '../../lib/contrastGuard';
 import { SmartMediaFrame } from '../SmartMediaFrame';
 import { CartEntry, MenuThemeLayouts } from '../menu/MenuThemeLayouts';
 import { ThemeMiniMockup } from '../menu/ThemeMiniMockup';
 import { SmartUserGuideTab } from '../dashboard/SmartUserGuideTab';
 import { SanforKnowledgeFeedTab } from './SanforKnowledgeFeedTab';
+
+const ADMIN_THEME_CATEGORY_LABELS: Array<{ id: 'all' | ThemeCategory; ar: string; en: string }> = [
+  { id: 'all', ar: 'الكل', en: 'All' },
+  { id: 'interactive-3d', ar: '3D وتفاعلي', en: '3D & Interactive' },
+  { id: 'drawer-navigation', ar: 'قوائم وأدراج', en: 'Drawer & Nav' },
+  { id: 'editorial-classic', ar: 'فاخر وكلاسيك', en: 'Editorial' },
+  { id: 'visual-cards', ar: 'بطاقات وصور', en: 'Visual Cards' },
+  { id: 'compact-express', ar: 'سريع ومختصر', en: 'Express' },
+];
 
 function hexLuminance(hex: string): number {
   const clean = hex.replace('#', '');
@@ -199,6 +210,18 @@ function LiveThemeInteractivePreview({ themeMeta, isEn, isRtl }: LiveThemeIntera
     });
   };
 
+  const quickAddVariant = (item: MenuItem, size: { nameAr: string; nameEn: string; price: number }) => {
+    const sizeName = isEn ? size.nameEn : size.nameAr;
+    const key = `${item.id}_${sizeName}_preview`;
+    setCart((prev) => {
+      const existing = prev.find((e) => e.key === key);
+      if (existing) {
+        return prev.map((e) => (e.key === key ? { ...e, quantity: e.quantity + 1 } : e));
+      }
+      return [...prev, { key, item, sizeName, addonNames: [], unitPrice: size.price, quantity: 1 }];
+    });
+  };
+
   const quickDecrement = (itemId: string) => {
     setCart((prev) => {
       const target = prev.find((e) => e.item.id === itemId);
@@ -210,27 +233,57 @@ function LiveThemeInteractivePreview({ themeMeta, isEn, isRtl }: LiveThemeIntera
   };
 
   const isDarkCanvas = previewDarkOverride ?? themeMeta.isDark;
+  const previewPalette = resolvePolaritySafeThemeColors(
+    isDarkCanvas,
+    themeMeta.lightColors || {
+      bgHex: !themeMeta.isDark ? themeMeta.bgPreview : '#FAF9F6',
+      cardHex: !themeMeta.isDark ? themeMeta.cardPreview : '#FFFFFF',
+      headingHex: '#0F172A',
+      textHex: '#334155',
+      accentHex: themeMeta.recommendedColor,
+      borderHex: '#E2E8F0',
+    },
+    themeMeta.darkColors || {
+      bgHex: themeMeta.isDark ? themeMeta.bgPreview : '#0B1120',
+      cardHex: themeMeta.isDark ? themeMeta.cardPreview : '#131C31',
+      headingHex: '#F8FAFC',
+      textHex: '#CBD5E1',
+      accentHex: themeMeta.recommendedColor,
+      borderHex: '#1E293B',
+    },
+  );
 
   return (
     <div
-      className="rounded-2xl border overflow-hidden relative"
+      className="rounded-2xl border overflow-hidden relative theme-canvas"
       style={{
-        backgroundColor: isDarkCanvas
-          ? themeMeta.isDark
-            ? themeMeta.bgPreview
-            : '#0B1120'
-          : themeMeta.isDark
-            ? '#F8FAFC'
-            : themeMeta.bgPreview,
-        color: isDarkCanvas ? '#F8FAFC' : '#0F172A',
-        borderColor: isDarkCanvas ? 'rgba(255,255,255,0.14)' : 'rgba(15,23,42,0.14)',
+        backgroundColor: previewPalette.bgHex,
+        color: previewPalette.headingHex,
+        borderColor: previewPalette.borderHex,
+        ['--color-base-100' as string]: previewPalette.bgHex,
+        ['--color-base-200' as string]: previewPalette.cardHex,
+        ['--color-base-300' as string]: previewPalette.borderHex,
+        ['--color-base-content' as string]: previewPalette.headingHex,
+        ['--color-primary' as string]: previewPalette.accentHex,
+        ['--color-primary-content' as string]: '#FFFFFF',
+        ['--color-secondary' as string]: previewPalette.accentHex,
+        ['--color-accent' as string]: previewPalette.accentHex,
+        ['--radius-box' as string]: '16px',
+        ['--radius-btn' as string]: '12px',
+        ['--soufra-bg' as string]: previewPalette.bgHex,
+        ['--soufra-card' as string]: previewPalette.cardHex,
+        ['--soufra-heading' as string]: previewPalette.headingHex,
+        ['--soufra-text' as string]: previewPalette.textHex,
+        ['--soufra-accent' as string]: previewPalette.accentHex,
+        ['--soufra-border' as string]: previewPalette.borderHex,
+        ['--soufra-radius' as string]: '16px',
       }}
     >
       <div className="px-4 py-2.5 border-b border-black/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 bg-black/5 dark:bg-white/5 text-xs">
         <div className="flex items-center gap-2">
           <span
             className="w-2.5 h-2.5 rounded-full"
-            style={{ backgroundColor: themeMeta.recommendedColor }}
+            style={{ backgroundColor: previewPalette.accentHex }}
           />
           <span className="font-bold">
             #{themeMeta.number} · {isEn ? themeMeta.nameEn : themeMeta.nameAr}
@@ -238,7 +291,7 @@ function LiveThemeInteractivePreview({ themeMeta, isEn, isRtl }: LiveThemeIntera
           {cartCount > 0 && (
             <span
               className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white tabular-nums"
-              style={{ backgroundColor: themeMeta.recommendedColor }}
+              style={{ backgroundColor: previewPalette.accentHex }}
             >
               {cartCount} · {cartSubtotal} EGP
             </span>
@@ -270,6 +323,7 @@ function LiveThemeInteractivePreview({ themeMeta, isEn, isRtl }: LiveThemeIntera
           cartCount={cartCount}
           cartSubtotal={cartSubtotal}
           onQuickAdd={quickAdd}
+          onQuickAddVariant={quickAddVariant}
           onQuickDecrement={quickDecrement}
           onOpenCustomize={(item) => setInspectedItem(item)}
           onOpenCart={() => {}}
@@ -463,6 +517,28 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
   const [studioSuccessMsg, setStudioSuccessMsg] = useState('');
   const [previewModalTheme, setPreviewModalTheme] = useState<ThemeMeta | null>(null);
   const [confirmDeleteThemeId, setConfirmDeleteThemeId] = useState<string | null>(null);
+  const [themeCategoryFilter, setThemeCategoryFilter] = useState<'all' | ThemeCategory>('all');
+  const [themeSearchQuery, setThemeSearchQuery] = useState('');
+
+  const filteredRegistryThemes = useMemo(() => {
+    const q = themeSearchQuery.trim().toLowerCase();
+    return allThemes.filter((t) => {
+      if (themeCategoryFilter !== 'all' && t.category !== themeCategoryFilter) return false;
+      if (q) {
+        return (
+          t.nameAr.toLowerCase().includes(q) ||
+          t.nameEn.toLowerCase().includes(q) ||
+          t.descriptionAr.toLowerCase().includes(q) ||
+          t.descriptionEn.toLowerCase().includes(q) ||
+          String(t.number).includes(q)
+        );
+      }
+      return true;
+    });
+  }, [allThemes, themeCategoryFilter, themeSearchQuery]);
+
+  const visibleThemesCount = allThemes.filter((t) => !platformConfig.disabledThemes.includes(t.id)).length;
+  const hiddenThemesCount = allThemes.length - visibleThemesCount;
 
   const [newNameAr, setNewNameAr] = useState('');
   const [newNameEn, setNewNameEn] = useState('');
@@ -1394,6 +1470,7 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                       themeId={draftThemeMeta.id}
                       isEn={isEn}
                       customTheme={draftThemeMeta.customTheme}
+                      themeMeta={draftThemeMeta}
                     />
                   </div>
                 </div>
@@ -1408,12 +1485,22 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
 
             {/* Full Global Themes Registry (All Built-in + Custom Injected) */}
             <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    {isEn
-                      ? `All Platform Menu Themes (${allThemes.length}) — Rename, Reorder, Preview & Toggle`
-                      : `سجل كل ثيمات المنصة (${allThemes.length}) — تعديل الأسماء، الترتيب، المعاينة، والإظهار`}
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white flex flex-wrap items-center gap-2">
+                    <span>
+                      {isEn
+                        ? `All Platform Menu Themes (${allThemes.length}) — Rename, Reorder, Preview & Toggle`
+                        : `سجل كل ثيمات المنصة (${allThemes.length}) — تعديل الأسماء، الترتيب، المعاينة، والإظهار`}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                      {visibleThemesCount} {isEn ? 'Visible' : 'ظاهر'}
+                    </span>
+                    {hiddenThemesCount > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold">
+                        {hiddenThemesCount} {isEn ? 'Hidden' : 'مخفي'}
+                      </span>
+                    )}
                   </h3>
                   <p className="text-[11px] text-slate-500">
                     {isEn
@@ -1421,16 +1508,71 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                       : 'أي تعديل على الاسم أو الترتيب أو الإظهار ينعكس فوراً على صفحة الهبوط ولوحة كل مطعم.'}
                   </p>
                 </div>
+
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const idsToShow = new Set(filteredRegistryThemes.map((t) => t.id));
+                      updatePlatformConfig({
+                        disabledThemes: platformConfig.disabledThemes.filter((id) => !idsToShow.has(id)),
+                      });
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-bold hover:opacity-90"
+                  >
+                    {isEn ? 'Show Filtered' : 'إظهار المفلتر'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const idsToHide = filteredRegistryThemes.map((t) => t.id);
+                      const merged = Array.from(new Set([...platformConfig.disabledThemes, ...idsToHide]));
+                      if (merged.length >= allThemes.length) return;
+                      updatePlatformConfig({ disabledThemes: merged });
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    {isEn ? 'Hide Filtered' : 'إخفاء المفلتر'}
+                  </button>
+                </div>
               </div>
 
-              <div className="space-y-2.5">
-                {allThemes.map((t, idx) => {
+              {/* Filter & Search Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2 border-b border-slate-100 dark:border-slate-800">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {ADMIN_THEME_CATEGORY_LABELS.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setThemeCategoryFilter(cat.id)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                        themeCategoryFilter === cat.id
+                          ? 'bg-amber-500 text-slate-950'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                      }`}
+                    >
+                      {isEn ? cat.en : cat.ar}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  value={themeSearchQuery}
+                  onChange={(e) => setThemeSearchQuery(e.target.value)}
+                  placeholder={isEn ? 'Search # or theme name...' : 'ابحث بالرقم أو اسم الثيم...'}
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs w-full sm:w-56"
+                />
+              </div>
+
+              <div className="space-y-2.5 max-h-[680px] overflow-y-auto pe-1">
+                {filteredRegistryThemes.map((t) => {
+                  const realIdx = allThemes.findIndex((x) => x.id === t.id);
                   const disabled = platformConfig.disabledThemes.includes(t.id);
                   return (
                     <div
                       key={t.id}
                       draggable
-                      onDragStart={() => setDragThemeIdx(idx)}
+                      onDragStart={() => setDragThemeIdx(realIdx)}
                       onDragOver={(e) => e.preventDefault()}
                       onDrop={() => {
                         if (dragThemeIdx !== null) {
@@ -1438,7 +1580,7 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                             themeOrder: moveArrayItem(
                               allThemes.map((x) => x.id),
                               dragThemeIdx,
-                              idx,
+                              realIdx,
                             ),
                           });
                           setDragThemeIdx(null);
@@ -1506,8 +1648,8 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                             updatePlatformConfig({
                               themeOrder: moveArrayItem(
                                 allThemes.map((x) => x.id),
-                                idx,
-                                idx - 1,
+                                realIdx,
+                                realIdx - 1,
                               ),
                             })
                           }
@@ -1522,8 +1664,8 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                             updatePlatformConfig({
                               themeOrder: moveArrayItem(
                                 allThemes.map((x) => x.id),
-                                idx,
-                                idx + 1,
+                                realIdx,
+                                realIdx + 1,
                               ),
                             })
                           }
@@ -3375,8 +3517,8 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                   <Palette className="w-4 h-4 text-amber-500" />
                   <span>
                     {isEn
-                      ? `All Themes (${allThemes.length}) Order, Rename & Visibility`
-                      : `ترتيب وتعديل أسماء وتفعيل الثيمات (${allThemes.length})`}
+                      ? `All Themes (${allThemes.length}) Order, Rename & Visibility (${visibleThemesCount} Visible · ${hiddenThemesCount} Hidden)`
+                      : `ترتيب وتعديل أسماء وتفعيل الثيمات (${allThemes.length}) — ${visibleThemesCount} ظاهر · ${hiddenThemesCount} مخفي`}
                   </span>
                 </h3>
                 <button
@@ -3387,15 +3529,41 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                   {isEn ? 'Open Theme Studio →' : 'فتح استوديو الضخ الكامل ←'}
                 </button>
               </div>
-              <div className="space-y-2 max-h-[380px] overflow-y-auto">
-                {allThemes.map((meta, idx) => {
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1">
+                  {ADMIN_THEME_CATEGORY_LABELS.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setThemeCategoryFilter(cat.id)}
+                      className={`px-2 py-1 rounded text-[10px] font-bold ${
+                        themeCategoryFilter === cat.id
+                          ? 'bg-amber-500 text-slate-950'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {isEn ? cat.en : cat.ar}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  value={themeSearchQuery}
+                  onChange={(e) => setThemeSearchQuery(e.target.value)}
+                  placeholder={isEn ? 'Filter themes...' : 'فلترة الثيمات...'}
+                  className="px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-[11px]"
+                />
+              </div>
+              <div className="space-y-2 max-h-[420px] overflow-y-auto">
+                {filteredRegistryThemes.map((meta) => {
                   const tId = meta.id;
+                  const realIdx = allThemes.findIndex((x) => x.id === tId);
                   const disabled = platformConfig.disabledThemes.includes(tId);
                   return (
                     <div
                       key={tId}
                       draggable
-                      onDragStart={() => setDragThemeIdx(idx)}
+                      onDragStart={() => setDragThemeIdx(realIdx)}
                       onDragOver={(e) => e.preventDefault()}
                       onDrop={() => {
                         if (dragThemeIdx !== null) {
@@ -3403,7 +3571,7 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                             themeOrder: moveArrayItem(
                               allThemes.map((x) => x.id),
                               dragThemeIdx,
-                              idx,
+                              realIdx,
                             ),
                           });
                           setDragThemeIdx(null);
@@ -3444,8 +3612,8 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                           updatePlatformConfig({
                             themeOrder: moveArrayItem(
                               allThemes.map((x) => x.id),
-                              idx,
-                              idx - 1,
+                              realIdx,
+                              realIdx - 1,
                             ),
                           })
                         }
@@ -3459,8 +3627,8 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                           updatePlatformConfig({
                             themeOrder: moveArrayItem(
                               allThemes.map((x) => x.id),
-                              idx,
-                              idx + 1,
+                              realIdx,
+                              realIdx + 1,
                             ),
                           })
                         }

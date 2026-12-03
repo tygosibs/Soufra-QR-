@@ -1,96 +1,346 @@
-import { CustomThemeRecord, ThemeId } from '../../types/soufra';
+import { getMenuPreviewImage } from '../../data/menuPreviewAssets';
+import { MENU_THEMES_BY_ID } from '../../data/themes';
+import { CustomThemeRecord, ThemeId, ThemeMeta } from '../../types/soufra';
 
 interface ThemeMiniMockupProps {
   themeId: ThemeId;
   isEn: boolean;
   customTheme?: CustomThemeRecord;
+  layoutType?: string;
+  themeMeta?: ThemeMeta;
 }
 
-export function ThemeMiniMockup({ themeId, isEn, customTheme }: ThemeMiniMockupProps) {
+export function ThemeMiniMockup({
+  themeId,
+  isEn,
+  customTheme,
+  layoutType,
+  themeMeta,
+}: ThemeMiniMockupProps) {
+  const isAr = !isEn;
+  const meta = themeMeta || MENU_THEMES_BY_ID.get(themeId);
+  const resolvedLayout = layoutType || meta?.layoutType;
+
+  const hero = getMenuPreviewImage(meta?.previewImageKey || 'hero');
+  const imgGrill = getMenuPreviewImage('grill');
+  const imgPizza = getMenuPreviewImage('pizza');
+  const imgCoffee = getMenuPreviewImage('coffee');
+  const imgDessert = getMenuPreviewImage('dessert');
+  const imgPasta = getMenuPreviewImage('pasta');
+
+  const accent = meta?.recommendedColor || '#EA580C';
+  const baseBg = meta?.bgPreview || '#0F172A';
+  const baseText = meta?.textPreview || '#F8FAFC';
+
+  const brandName = isEn ? 'Al-Aseel Grill' : 'سفرة الأصيل';
+  const d1 = isEn ? 'Charcoal Grill' : 'مشويات فحم';
+  const d2 = isEn ? 'Truffle Pizza' : 'بيتزا ترافل';
+  const d3 = isEn ? 'Truffle Pasta' : 'باستا ترافل';
+  const cur = isEn ? 'EGP' : 'ج.م';
+
   if (customTheme) {
     const cfg = customTheme.layoutConfig;
-    const radiusClass =
-      cfg.cardRadius === 'sharp'
-        ? 'rounded-md'
-        : cfg.cardRadius === 'pill'
-          ? 'rounded-2xl'
-          : 'rounded-xl';
-
     return (
       <div
-        className={`${radiusClass} overflow-hidden border p-2.5 text-[11px] space-y-2 shadow-sm`}
+        className="relative h-40 w-full overflow-hidden rounded-xl border text-[11px] shadow-sm"
         style={{
           backgroundColor: cfg.bgHex,
           color: cfg.textHex,
           borderColor: cfg.borderHex || `${cfg.accentHex}44`,
         }}
       >
+        <img
+          src={hero}
+          alt=""
+          loading="lazy"
+          className="h-full w-full object-cover opacity-80"
+        />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-black/35" />
         <div
-          className="px-2.5 py-1.5 rounded-lg flex items-center justify-between font-bold text-white text-[10px]"
+          className="absolute inset-x-2.5 top-2.5 flex items-center justify-between rounded-lg px-2.5 py-1 text-[10px] font-bold text-white shadow"
           style={{ backgroundColor: cfg.accentHex }}
         >
           <span className="truncate">{isEn ? customTheme.nameEn : customTheme.nameAr}</span>
-          <span className="font-mono opacity-90 shrink-0">#{customTheme.number}</span>
+          <span className="font-mono shrink-0">#{customTheme.number}</span>
         </div>
-
-        <div className={cfg.categoryStyle === 'side_rail' ? 'grid grid-cols-12 gap-2' : 'space-y-2'}>
-          {cfg.categoryStyle === 'side_rail' && (
-            <div className="col-span-4 space-y-1">
-              <div
-                className="px-1.5 py-1 rounded text-[9px] font-bold text-white truncate"
-                style={{ backgroundColor: cfg.accentHex }}
-              >
-                {isEn ? 'All' : 'الكل'}
-              </div>
-              <div
-                className="px-1.5 py-1 rounded text-[9px] truncate border"
-                style={{ backgroundColor: cfg.cardHex, borderColor: cfg.borderHex || `${cfg.accentHex}33` }}
-              >
-                {isEn ? 'Mains' : 'الرئيسية'}
-              </div>
-            </div>
-          )}
-
-          <div className={cfg.categoryStyle === 'side_rail' ? 'col-span-8 space-y-1.5' : 'grid grid-cols-2 gap-1.5'}>
-            <div
-              className="rounded-lg p-1.5 border flex items-center gap-2"
-              style={{ backgroundColor: cfg.cardHex, borderColor: cfg.borderHex || `${cfg.accentHex}33` }}
-            >
-              <img
-                src="/src/assets/images/dish_wagyu_steak_1795708400681.jpg"
-                alt="Custom Hero"
-                className="w-9 h-9 rounded object-cover shrink-0"
-              />
-              <div className="min-w-0">
-                <div className="font-bold text-[10px] truncate">{isEn ? 'Signature' : 'طبق مميز'}</div>
-                <div className="font-mono text-[9px] font-bold" style={{ color: cfg.accentHex }}>
-                  365 EGP
-                </div>
-              </div>
-            </div>
-
-            <div
-              className="rounded-lg p-1.5 border flex items-center gap-2"
-              style={{ backgroundColor: cfg.cardHex, borderColor: cfg.borderHex || `${cfg.accentHex}33` }}
-            >
-              <img
-                src="/src/assets/images/dish_specialty_latte_1795708401873.jpg"
-                alt="Custom Side"
-                className="w-9 h-9 rounded object-cover shrink-0"
-              />
-              <div className="min-w-0">
-                <div className="font-bold text-[10px] truncate">{isEn ? 'Drinks' : 'مشروبات'}</div>
-                <div className="font-mono text-[9px] font-bold" style={{ color: cfg.accentHex }}>
-                  115 EGP
-                </div>
-              </div>
+        <div className="absolute inset-x-3 bottom-2.5 flex items-center justify-between text-white">
+          <div className="flex items-center gap-2">
+            <img src={imgGrill} alt="" className="h-8 w-8 rounded-md object-cover border border-white/30" />
+            <div>
+              <p className="text-[10px] font-bold">{d1}</p>
+              <p className="text-[9px] opacity-85 tabular-nums">365 {cur}</p>
             </div>
           </div>
+          <span
+            className="rounded-md px-2 py-0.5 text-[9px] font-extrabold text-white"
+            style={{ backgroundColor: cfg.accentHex }}
+          >
+            + {isEn ? 'Order' : 'أضف'}
+          </span>
         </div>
       </div>
     );
   }
 
+  // Architectural photographic blueprints for all repo layoutTypes (theme-16..45)
+  if (resolvedLayout) {
+    switch (resolvedLayout) {
+      case 'brochure-3d':
+        return (
+          <div className="relative grid h-40 w-full grid-cols-3 gap-0 overflow-hidden rounded-xl border border-black/15 bg-black shadow-sm">
+            {[
+              { img: hero, title: brandName, sub: '3D Cover' },
+              { img: imgGrill, title: d1, sub: `295 ${cur}` },
+              { img: imgDessert, title: d3, sub: `115 ${cur}` },
+            ].map((wing, idx) => (
+              <div key={idx} className="relative h-full overflow-hidden">
+                <img src={wing.img} alt="" loading="lazy" className="h-full w-full object-cover" />
+                <div
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    background:
+                      idx === 0
+                        ? 'linear-gradient(90deg, transparent 70%, rgba(0,0,0,0.45) 100%)'
+                        : idx === 1
+                          ? 'linear-gradient(90deg, rgba(0,0,0,0.35) 0%, transparent 18%, transparent 82%, rgba(0,0,0,0.35) 100%)'
+                          : 'linear-gradient(90deg, rgba(0,0,0,0.45) 0%, transparent 30%)',
+                  }}
+                />
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/85 to-transparent" />
+                <div className="absolute inset-x-2 bottom-2 text-white">
+                  <p className="truncate text-[10px] font-black">{wing.title}</p>
+                  <p className="text-[9px] font-bold" style={{ color: accent }}>
+                    {wing.sub}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        );
+
+      case 'ar-spatial-3d':
+        return (
+          <div className="relative h-40 w-full overflow-hidden rounded-xl border border-black/15 shadow-sm">
+            <img src={imgPizza} alt="" loading="lazy" className="h-full w-full object-cover" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/35" />
+            <span className="pointer-events-none absolute top-2.5 start-2.5 h-3.5 w-3.5 border-t-2 border-s-2" style={{ borderColor: accent }} />
+            <span className="pointer-events-none absolute top-2.5 end-2.5 h-3.5 w-3.5 border-t-2 border-e-2" style={{ borderColor: accent }} />
+            <span className="pointer-events-none absolute bottom-8 start-2.5 h-3.5 w-3.5 border-b-2 border-s-2" style={{ borderColor: accent }} />
+            <span className="pointer-events-none absolute bottom-8 end-2.5 h-3.5 w-3.5 border-b-2 border-e-2" style={{ borderColor: accent }} />
+            <div className="absolute top-2.5 start-1/2 -translate-x-1/2 rounded-full bg-black/75 px-2.5 py-0.5 text-[9px] font-black text-white rtl:translate-x-1/2">
+              WebGL 360° · Three.js
+            </div>
+            <div className="absolute inset-x-3 bottom-2 flex items-center justify-between text-white">
+              <span className="text-xs font-black">{d2}</span>
+              <span className="rounded px-2 py-0.5 text-[9px] font-black text-white" style={{ backgroundColor: accent }}>
+                {isAr ? 'دوران + تفكيك' : 'Orbit 3D'}
+              </span>
+            </div>
+          </div>
+        );
+
+      case 'interactive-stories':
+        return (
+          <div className="relative grid h-40 w-full grid-cols-3 gap-0.5 overflow-hidden rounded-xl border border-black/15 bg-black shadow-sm">
+            {[
+              { img: imgPasta, lbl: d3 },
+              { img: imgGrill, lbl: d1 },
+              { img: imgDessert, lbl: isAr ? 'حلويات' : 'Desserts' },
+            ].map((story, idx) => (
+              <div key={idx} className="relative h-full overflow-hidden">
+                <img src={story.img} alt="" loading="lazy" className="h-full w-full object-cover" />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/35" />
+                <div className="absolute inset-x-1.5 top-2 h-0.5 overflow-hidden rounded-full bg-white/35">
+                  <div className="h-full rounded-full" style={{ width: idx === 0 ? '100%' : idx === 1 ? '65%' : '25%', backgroundColor: accent }} />
+                </div>
+                <p className="absolute inset-x-1.5 bottom-2 truncate text-center text-[10px] font-black text-white">
+                  {story.lbl}
+                </p>
+              </div>
+            ))}
+          </div>
+        );
+
+      case 'tinder-swipe-deck':
+        return (
+          <div className="relative h-40 w-full overflow-hidden rounded-xl border border-black/15 bg-zinc-900 p-2.5 shadow-sm">
+            <div className="mx-auto flex h-full w-4/5 flex-col overflow-hidden rounded-xl border shadow-xl" style={{ borderColor: accent }}>
+              <div className="relative flex-1 overflow-hidden">
+                <img src={imgGrill} alt="" loading="lazy" className="h-full w-full object-cover" />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-transparent" />
+                <div className="absolute inset-x-2.5 bottom-2 flex items-center justify-between text-white">
+                  <span className="text-[11px] font-black">{d1}</span>
+                  <span className="rounded-full px-2 py-0.5 text-[9px] font-black text-white" style={{ backgroundColor: accent }}>
+                    ♥ {isAr ? 'اسحب' : 'Swipe'}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+
+      case 'macos-dock-orbit':
+        return (
+          <div className="relative h-40 w-full overflow-hidden rounded-xl border border-black/15 shadow-sm">
+            <img src={imgCoffee} alt="" loading="lazy" className="h-full w-full object-cover" />
+            <div className="pointer-events-none absolute inset-0 bg-black/35" />
+            <div className="absolute inset-x-3 top-3 flex justify-center">
+              <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-dashed p-1" style={{ borderColor: accent }}>
+                <img src={imgGrill} alt="" className="h-full w-full rounded-full object-cover" />
+              </div>
+            </div>
+            <div className="absolute inset-x-4 bottom-2.5 flex items-center justify-center gap-1.5 rounded-xl bg-black/75 px-2.5 py-1.5 backdrop-blur-md">
+              <span className="h-4 w-4 rounded-full" style={{ backgroundColor: accent }} />
+              <span className="h-5 w-5 rounded-full bg-white/30" />
+              <span className="h-4 w-4 rounded-full bg-white/25" />
+              <span className="text-[9px] font-bold text-white ms-1">Dock Orbit</span>
+            </div>
+          </div>
+        );
+
+      case 'daisy-diff-compare':
+        return (
+          <div className="relative h-40 w-full overflow-hidden rounded-xl border border-black/15 shadow-sm">
+            <img src={imgPizza} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+            <div className="absolute inset-0 overflow-hidden" style={{ clipPath: 'inset(0 48% 0 0)' }}>
+              <img src={imgGrill} alt="" loading="lazy" className="h-full w-full object-cover" />
+            </div>
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
+            <div className="pointer-events-none absolute inset-y-0 left-[52%] w-0.5 bg-white shadow">
+              <span className="absolute top-1/2 -start-3 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-[10px] font-black text-white shadow" style={{ backgroundColor: accent }}>
+                ⇄
+              </span>
+            </div>
+            <span className="absolute bottom-2 start-2.5 text-[10px] font-black text-white">{d1}</span>
+            <span className="absolute bottom-2 end-2.5 text-[10px] font-black text-white">{d2}</span>
+          </div>
+        );
+
+      case 'needle-ar-table-view':
+        return (
+          <div className="relative h-40 w-full overflow-hidden rounded-xl border border-black/15 bg-zinc-900 shadow-sm">
+            <img src={hero} alt="" loading="lazy" className="h-full w-full object-cover opacity-60" />
+            <div className="absolute inset-0 flex items-center justify-center">
+              <div className="h-24 w-24 overflow-hidden rounded-full border-4 border-white/85 shadow-2xl">
+                <img src={imgGrill} alt="" className="h-full w-full object-cover" />
+              </div>
+            </div>
+            <span className="absolute top-2.5 start-2.5 rounded bg-black/70 px-2 py-0.5 text-[9px] font-black text-white">
+              AR 1.35x · Ø 38cm
+            </span>
+          </div>
+        );
+
+      case 'book-flip-pages':
+        return (
+          <div className="relative grid h-40 w-full grid-cols-2 gap-0.5 overflow-hidden rounded-xl border border-black/15 bg-black shadow-sm">
+            <div className="relative h-full">
+              <img src={imgPasta} alt="" loading="lazy" className="h-full w-full object-cover" />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
+              <span className="absolute bottom-2 start-2 text-[9px] font-black text-white">P.01 · {d3}</span>
+            </div>
+            <div className="relative h-full">
+              <img src={imgGrill} alt="" loading="lazy" className="h-full w-full object-cover" />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
+              <span className="absolute bottom-2 end-2 text-[9px] font-black text-white">P.02 · {d1}</span>
+            </div>
+          </div>
+        );
+
+      case 'bento-showcase':
+        return (
+          <div className="relative grid h-40 w-full grid-cols-12 gap-0.5 overflow-hidden rounded-xl border border-black/15 bg-black shadow-sm">
+            <div className="relative col-span-7 h-full overflow-hidden">
+              <img src={hero} alt="" loading="lazy" className="h-full w-full object-cover" />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
+              <p className="absolute bottom-2 start-2.5 text-[10px] font-black text-white">{d1} · 295 {cur}</p>
+            </div>
+            <div className="col-span-5 grid h-full min-h-0 grid-rows-2 gap-0.5">
+              <div className="relative h-full min-h-0 overflow-hidden">
+                <img src={imgPizza} alt="" loading="lazy" className="h-full w-full object-cover" />
+              </div>
+              <div className="relative h-full min-h-0 overflow-hidden">
+                <img src={imgDessert} alt="" loading="lazy" className="h-full w-full object-cover" />
+              </div>
+            </div>
+          </div>
+        );
+
+      case 'split-sidebar-menu':
+      case 'self-order-kiosk':
+        return (
+          <div className="relative h-40 w-full overflow-hidden rounded-xl border border-black/15 shadow-sm">
+            <img src={hero} alt="" loading="lazy" className="h-full w-full object-cover" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
+            <div
+              className="absolute inset-y-0 start-0 flex w-[36%] flex-col justify-between border-e border-white/15 p-2.5 backdrop-blur-md"
+              style={{ backgroundColor: `${baseBg}DF`, color: baseText }}
+            >
+              <p className="truncate text-[10px] font-black">{brandName}</p>
+              <div className="space-y-1 text-[9px] font-bold">
+                <div className="truncate rounded px-1.5 py-0.5 text-white" style={{ backgroundColor: accent }}>
+                  {isAr ? 'مشويات (6)' : 'Grills (6)'}
+                </div>
+                <div className="truncate px-1.5 opacity-75">{isAr ? 'بيتزا (5)' : 'Pizza (5)'}</div>
+              </div>
+              <span className="text-[8px] opacity-65">{resolvedLayout === 'self-order-kiosk' ? 'KIOSK' : 'SIDE RAIL'}</span>
+            </div>
+            <div className="absolute bottom-2.5 end-3 text-end text-white">
+              <p className="text-xs font-black">{d1}</p>
+              <p className="text-[10px] font-bold tabular-nums">295 {cur}</p>
+            </div>
+          </div>
+        );
+
+      case 'swiss-bauhaus-grid':
+      case 'shadcn-sheet-table':
+      case 'compact-receipt-pos':
+        return (
+          <div className="relative h-40 w-full overflow-hidden rounded-xl border border-black/15 shadow-sm">
+            <img src={hero} alt="" loading="lazy" className="h-full w-full object-cover" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
+            <div
+              className="absolute inset-x-2.5 bottom-2.5 flex items-center justify-between rounded-lg border px-3 py-2 backdrop-blur-md"
+              style={{ borderColor: accent, backgroundColor: `${baseBg}EA`, color: baseText }}
+            >
+              <div className="text-[10px] font-black truncate">
+                {resolvedLayout === 'swiss-bauhaus-grid' ? '01 · SWISS GRID' : resolvedLayout === 'shadcn-sheet-table' ? 'DATA TABLE ⇅' : 'EXPRESS POS'}
+              </div>
+              <span className="rounded px-2 py-0.5 text-[9px] font-black text-white shrink-0" style={{ backgroundColor: accent }}>
+                295 {cur}
+              </span>
+            </div>
+          </div>
+        );
+
+      default:
+        return (
+          <div className="relative h-40 w-full overflow-hidden rounded-xl border border-black/15 shadow-sm">
+            <img src={hero} alt="" loading="lazy" className="h-full w-full object-cover" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-black/30" />
+            <div className="absolute inset-x-3 top-2.5 flex items-center justify-between text-white">
+              <span className="rounded bg-black/65 px-2 py-0.5 text-[9px] font-black backdrop-blur-xs">
+                {meta ? (isAr ? meta.nameAr : meta.nameEn) : brandName}
+              </span>
+              <span className="h-2.5 w-2.5 rounded-full border border-white/50" style={{ backgroundColor: accent }} />
+            </div>
+            <div className="absolute inset-x-3 bottom-2.5 flex items-center justify-between text-white">
+              <div>
+                <p className="text-xs font-black">{d1}</p>
+                <p className="text-[9px] opacity-85 tabular-nums">295 {cur}</p>
+              </div>
+              <span className="rounded-lg px-2.5 py-1 text-[9px] font-black text-white shadow" style={{ backgroundColor: accent }}>
+                + {isAr ? 'أضف' : 'Add'}
+              </span>
+            </div>
+          </div>
+        );
+    }
+  }
+
+  // =========================================================================
+  // Upgraded Photographic Blueprints for Built-in Themes 1..15
+  // =========================================================================
   if (themeId === 'theme-10') {
     return (
       <div className="rounded-xl overflow-hidden border border-[#E6D9C3] bg-[#F3EBDD] text-[#0E1B3D] text-[11px] shadow-sm">
@@ -100,15 +350,9 @@ export function ThemeMiniMockup({ themeId, isEn, customTheme }: ThemeMiniMockupP
         </div>
         <div className="p-2.5 space-y-2">
           <div className="flex gap-1 text-[9px]">
-            <span className="px-2 py-0.5 rounded bg-[#E8833A] text-white font-bold">
-              {isEn ? 'Grills' : 'مشويات'}
-            </span>
-            <span className="px-2 py-0.5 rounded bg-white border border-[#E6D9C3]">
-              {isEn ? 'Pasta' : 'مكرونات'}
-            </span>
-            <span className="px-2 py-0.5 rounded bg-white border border-[#E6D9C3]">
-              {isEn ? 'Drinks' : 'عصائر'}
-            </span>
+            <span className="px-2 py-0.5 rounded bg-[#E8833A] text-white font-bold">{isEn ? 'Grills' : 'مشويات'}</span>
+            <span className="px-2 py-0.5 rounded bg-white border border-[#E6D9C3]">{isEn ? 'Pasta' : 'مكرونات'}</span>
+            <span className="px-2 py-0.5 rounded bg-white border border-[#E6D9C3]">{isEn ? 'Drinks' : 'عصائر'}</span>
           </div>
           <div className="rounded-lg bg-white border border-[#E6D9C3] p-2 flex items-center justify-between shadow-inner">
             <span className="text-[10px] font-bold">‹ {isEn ? 'Page 1/12' : 'صفحة ١ / ١٢'}</span>
@@ -124,12 +368,8 @@ export function ThemeMiniMockup({ themeId, isEn, customTheme }: ThemeMiniMockupP
   if (themeId === 'theme-12') {
     return (
       <div className="rounded-xl overflow-hidden border border-[#EAD8C5] bg-[#FBF5EE] text-[#2C1810] text-[11px] shadow-sm">
-        <div className="relative h-20">
-          <img
-            src="/src/assets/images/dish_wagyu_steak_1795708400681.jpg"
-            alt="Editorial"
-            className="w-full h-full object-cover"
-          />
+        <div className="relative h-24">
+          <img src={imgGrill} alt="Editorial" className="w-full h-full object-cover" />
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
           <div className="absolute bottom-1.5 inset-x-2.5 flex items-center justify-between text-white">
             <span className="font-extrabold">{isEn ? 'Editorial Lookbook' : 'المجلة الفاخرة'}</span>
@@ -144,139 +384,10 @@ export function ThemeMiniMockup({ themeId, isEn, customTheme }: ThemeMiniMockupP
     );
   }
 
-  if (themeId === 'theme-13') {
-    return (
-      <div className="rounded-xl overflow-hidden border border-slate-200 bg-[#F8FAFC] text-slate-900 p-2.5 text-[11px] space-y-2 shadow-sm">
-        <div className="flex gap-1.5 overflow-hidden text-[9px]">
-          <span className="px-2 py-1 rounded-lg bg-[#DC2626] text-white font-bold">
-            {isEn ? 'All' : 'الكل'}
-          </span>
-          <span className="px-2 py-1 rounded-lg bg-white border border-slate-200">
-            {isEn ? 'Burgers' : 'برجر'}
-          </span>
-          <span className="px-2 py-1 rounded-lg bg-white border border-slate-200">
-            {isEn ? 'Drinks' : 'مشروبات'}
-          </span>
-        </div>
-        <div className="p-2 rounded-lg bg-white border border-slate-200 flex items-center justify-between">
-          <div>
-            <div className="font-bold">{isEn ? 'Crispy Combo' : 'كومبو كريسبي'}</div>
-            <div className="text-[9px] text-slate-500 line-through">240</div>
-          </div>
-          <span className="px-2 py-0.5 rounded-lg bg-[#DC2626] text-white font-mono font-bold text-[10px]">
-            - 1 + · 189
-          </span>
-        </div>
-      </div>
-    );
-  }
-
-  if (themeId === 'theme-14') {
-    return (
-      <div className="rounded-xl border border-[#D4AF37]/40 bg-[#090D16] text-white p-2.5 text-[11px] space-y-2 shadow-sm">
-        <div className="flex items-center justify-between text-[9px] text-[#D4AF37] font-bold">
-          <span>3D SPOTLIGHT</span>
-          <span>20% OFF</span>
-        </div>
-        <div className="rounded-xl border border-white/15 bg-[#121826] p-2 flex items-center gap-2 shadow-lg transform -rotate-1">
-          <img
-            src="/src/assets/images/dish_smash_burger_1795708400580.jpg"
-            alt="3D Dish"
-            className="w-10 h-10 rounded-lg object-cover"
-          />
-          <div className="flex-1 min-w-0">
-            <div className="font-bold truncate">{isEn ? 'Truffle Gold Burger' : 'برجر ترافل ذهبي'}</div>
-            <div className="flex items-center gap-1.5 text-[9px] font-mono">
-              <span className="line-through opacity-50">350</span>
-              <span className="text-[#D4AF37] font-bold">280 EGP</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (themeId === 'theme-15') {
-    return (
-      <div className="rounded-xl border border-[#E2E8F0] bg-[#FAF7F2] text-[#1E293B] p-2.5 text-[11px] space-y-1.5 shadow-sm">
-        <div className="flex items-center justify-between border-b border-slate-200 pb-1 font-bold text-[10px]">
-          <span>{isEn ? 'Compact Price Board' : 'قائمة الأسعار المدمجة'}</span>
-          <span className="text-[#0F766E]">EGP</span>
-        </div>
-        {[
-          { ar: 'لاتيه إسبريسو مزدوج', en: 'Double Espresso Latte', p: '95' },
-          { ar: 'كرواسون زبدة فرنسي', en: 'French Butter Croissant', p: '110' },
-          { ar: 'كيك فستق بالكريمة', en: 'Pistachio Cream Cake', p: '165' },
-        ].map((row, idx) => (
-          <div key={idx} className="flex items-center justify-between border-b border-dashed border-slate-300/70 pb-1 text-[10px]">
-            <span className="truncate font-semibold">{isEn ? row.en : row.ar}</span>
-            <span className="font-mono font-bold text-[#0F766E] tabular-nums">{row.p}</span>
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  if (themeId === 'theme-11') {
-    return (
-      <div className="rounded-xl overflow-hidden border border-black/15 bg-[#EFEAE2] text-[#111B21] text-[11px] shadow-sm">
-        <div className="bg-[#075E54] text-white px-3 py-2 flex items-center justify-between font-semibold">
-          <span>{isEn ? 'WhatsApp Chat' : 'شات واتساب'}</span>
-          <span className="text-[10px] text-emerald-200">online</span>
-        </div>
-        <div className="p-3 space-y-2">
-          <div className="bg-white rounded-lg p-2 max-w-[85%] shadow-sm">
-            {isEn ? 'Welcome! Tap a dish:' : 'أهلاً بك! اختر الطبق:'}
-          </div>
-          <div className="bg-[#D9FDD3] rounded-lg p-2 max-w-[75%] ms-auto shadow-sm">
-            {isEn ? '1x Wagyu Ribeye added' : 'تمت إضافة 1x ريب آي واغيو'}
-          </div>
-          <div className="bg-white rounded-lg p-2 flex items-center gap-2 shadow-sm">
-            <img
-              src="/src/assets/images/dish_smash_burger_1795708400580.jpg"
-              alt="Burger"
-              className="w-10 h-10 rounded object-cover"
-            />
-            <div className="flex-1">
-              <div className="font-bold">{isEn ? 'Smash Burger' : 'سماش برجر'}</div>
-              <div className="text-[#075E54] font-mono">285 EGP</div>
-            </div>
-            <span className="px-2 py-0.5 rounded-full bg-[#25D366] text-[#075E54] font-bold">
-              +
-            </span>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (themeId === 'theme-2') {
-    return (
-      <div className="rounded-xl overflow-hidden border border-black/15 bg-white text-slate-900 text-[11px] shadow-sm">
-        <div className="bg-[#A61C1C] text-white px-3 pt-3 pb-7 rounded-b-[45%] text-center font-bold">
-          {isEn ? 'Plate Wheel' : 'العجلة الدوّارة'}
-        </div>
-        <div className="-mt-5 flex flex-col items-center pb-3 px-3 space-y-2">
-          <img
-            src="/src/assets/images/dish_neapolitan_pizza_1795708400841.jpg"
-            alt="Plate"
-            className="w-20 h-20 rounded-full object-cover border-4 border-white shadow-md"
-          />
-          <div className="font-bold">{isEn ? 'Wood-Fired Margherita' : 'بيتزا مارغريتا'}</div>
-          <div className="text-[#A61C1C] font-mono font-bold">245 EGP</div>
-        </div>
-      </div>
-    );
-  }
-
   if (themeId === 'theme-6') {
     return (
-      <div className="relative h-52 rounded-xl overflow-hidden border border-white/15 bg-zinc-950 text-white text-[11px] shadow-sm">
-        <img
-          src="/src/assets/images/dish_neapolitan_pizza_1795708400841.jpg"
-          alt="Reels"
-          className="absolute inset-0 w-full h-full object-cover"
-        />
+      <div className="relative h-40 rounded-xl overflow-hidden border border-white/15 bg-zinc-950 text-white text-[11px] shadow-sm">
+        <img src={imgPizza} alt="Reels" className="absolute inset-0 w-full h-full object-cover" />
         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-black/50" />
         <div className="relative z-10 p-3 flex gap-1">
           <div className="h-1 flex-1 rounded bg-white" />
@@ -288,179 +399,59 @@ export function ThemeMiniMockup({ themeId, isEn, customTheme }: ThemeMiniMockupP
             <div className="font-bold">{isEn ? 'Reels Story Dish' : 'الريلز السينمائي'}</div>
             <div className="text-rose-400 font-mono">245 EGP</div>
           </div>
-          <span className="px-2.5 py-1 rounded-lg bg-rose-600 font-bold">
-            {isEn ? 'Order' : 'اطلب'}
-          </span>
+          <span className="px-2.5 py-1 rounded-lg bg-rose-600 font-bold">{isEn ? 'Order' : 'اطلب'}</span>
         </div>
       </div>
     );
   }
 
-  if (themeId === 'theme-7') {
+  if (themeId === 'theme-11') {
     return (
-      <div className="rounded-xl border border-[#E6DDD0] bg-[#FAF7F2] text-[#432C22] p-3 text-[11px] space-y-2 shadow-sm">
-        <div className="text-center font-bold border-b border-[#E6DDD0] pb-1.5">
-          {isEn ? 'Warm Cafe' : 'الكافيه الهادئ'}
+      <div className="rounded-xl overflow-hidden border border-black/15 bg-[#EFEAE2] text-[#111B21] text-[11px] shadow-sm">
+        <div className="bg-[#075E54] text-white px-3 py-2 flex items-center justify-between font-semibold">
+          <span>{isEn ? 'WhatsApp Chat' : 'شات واتساب'}</span>
+          <span className="text-[10px] text-emerald-200">online</span>
         </div>
-        {[
-          { ar: 'آيس لاتيه زعفران', en: 'Iced Saffron Latte', price: '115' },
-          { ar: 'كرواسون زبدة', en: 'Butter Croissant', price: '85' },
-        ].map((row, idx) => (
-          <div
-            key={idx}
-            className="flex items-center justify-between py-1 border-b border-[#E6DDD0] last:border-0"
-          >
-            <span className="font-semibold">{isEn ? row.en : row.ar}</span>
-            <span className="font-mono font-bold">{row.price}</span>
+        <div className="p-2.5 space-y-1.5">
+          <div className="bg-white rounded-lg p-1.5 max-w-[85%] shadow-sm text-[10px]">
+            {isEn ? 'Welcome! Tap a dish:' : 'أهلاً بك! اختر الطبق:'}
           </div>
-        ))}
-      </div>
-    );
-  }
-
-  if (themeId === 'theme-8') {
-    return (
-      <div className="rounded-xl border border-slate-200 bg-[#F4F6F8] text-slate-900 p-2.5 text-[11px] grid grid-cols-3 gap-2 shadow-sm">
-        <div className="col-span-2 rounded-lg bg-white p-2 border border-slate-200">
-          <img
-            src="/src/assets/images/dish_wagyu_steak_1795708400681.jpg"
-            alt="Bento Hero"
-            className="w-full h-20 object-cover rounded"
-          />
-          <div className="mt-1 font-bold">{isEn ? 'Featured Bento' : 'طبق البنتو الرئيسي'}</div>
-        </div>
-        <div className="rounded-lg bg-white p-2 border border-slate-200 flex flex-col justify-between">
-          <img
-            src="/src/assets/images/dish_specialty_latte_1795708401873.jpg"
-            alt="Side"
-            className="w-full h-14 object-cover rounded"
-          />
-          <div className="font-bold text-teal-700 font-mono">115</div>
-        </div>
-      </div>
-    );
-  }
-
-  if (themeId === 'theme-9') {
-    return (
-      <div className="rounded-xl overflow-hidden border border-slate-200 bg-white text-slate-900 text-[11px] grid grid-cols-12 shadow-sm">
-        <div className="col-span-4 bg-slate-100 p-2 space-y-1.5 border-e border-slate-200">
-          <div className="p-1.5 rounded bg-red-600 text-white font-bold text-center">
-            {isEn ? 'Burgers' : 'برجر'}
-          </div>
-          <div className="p-1.5 rounded bg-white border border-slate-200 text-center">
-            {isEn ? 'Drinks' : 'مشروبات'}
-          </div>
-        </div>
-        <div className="col-span-8 p-2 space-y-2">
-          <div className="p-1.5 rounded border border-slate-200 flex items-center justify-between">
-            <span className="font-bold">{isEn ? 'Double Smash' : 'دبل سماش'}</span>
-            <span className="px-2 py-0.5 rounded bg-red-600 text-white font-bold">- 1 +</span>
-          </div>
-          <div className="p-1.5 rounded bg-slate-900 text-white text-center font-bold">
-            {isEn ? 'Express Checkout' : 'دفع سريع'}
+          <div className="bg-white rounded-lg p-1.5 flex items-center gap-2 shadow-sm">
+            <img src={imgDessert} alt="Burger" className="w-9 h-9 rounded object-cover" />
+            <div className="flex-1 min-w-0">
+              <div className="font-bold truncate">{d1}</div>
+              <div className="text-[#075E54] font-mono text-[10px]">285 EGP</div>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-[#25D366] text-[#075E54] font-bold">+</span>
           </div>
         </div>
       </div>
     );
   }
 
-  if (themeId === 'theme-3') {
-    return (
-      <div className="rounded-xl border border-slate-200 bg-[#F5F5F5] text-slate-900 p-2.5 text-[11px] space-y-2 shadow-sm">
-        <div className="flex gap-2 justify-center">
-          <div className="w-8 h-8 rounded-full bg-slate-900" />
-          <div className="w-8 h-8 rounded-full bg-white border border-slate-300" />
-          <div className="w-8 h-8 rounded-full bg-white border border-slate-300" />
-        </div>
-        <div className="p-2 rounded-lg bg-white border border-slate-200 flex items-center justify-between">
-          <span className="font-bold">{isEn ? 'Truffle Tagliatelle' : 'تالياتيلي ترافل'}</span>
-          <span className="font-mono">365</span>
-        </div>
-        <div className="mx-auto w-3/4 rounded-full bg-slate-900 text-white py-1 px-3 text-center text-[10px] font-semibold">
-          {isEn ? 'Floating Dock' : 'الشريط العائم'}
-        </div>
-      </div>
-    );
-  }
-
-  if (themeId === 'theme-5') {
-    return (
-      <div className="rounded-xl border border-[#D4AF37]/45 bg-[#12151C] text-[#F5F2EB] p-3 text-[11px] space-y-2.5 shadow-sm">
-        <div className="text-center border-b border-[#D4AF37]/25 pb-1.5">
-          <div className="text-[9px] tracking-widest text-[#D4AF37] uppercase">
-            {isEn ? 'Fine Dining' : 'فاين دايننج'}
-          </div>
-          <div className="font-bold">{isEn ? 'Royal Gold' : 'الفخامة الذهبية'}</div>
-        </div>
-        <div className="p-2 rounded-lg bg-[#181C25] border border-[#D4AF37]/30 flex items-center gap-2.5">
-          <img
-            src="/src/assets/images/dish_wagyu_steak_1795708400681.jpg"
-            alt="Wagyu"
-            className="w-12 h-12 rounded object-cover border border-[#D4AF37]/40"
-          />
-          <div className="flex-1 min-w-0">
-            <div className="font-bold truncate">{isEn ? 'Charcoal Wagyu Ribeye' : 'ريب آي واغيو'}</div>
-            <div className="text-[#D4AF37] font-mono text-[10px]">890 EGP · 640 kcal</div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (themeId === 'theme-4') {
-    return (
-      <div className="rounded-xl border border-zinc-800 bg-[#0F0F0F] text-white p-2.5 text-[11px] space-y-2 shadow-sm">
-        <div className="relative h-20 rounded-lg overflow-hidden border border-amber-500/35">
-          <img
-            src="/src/assets/images/dish_smash_burger_1795708400580.jpg"
-            alt="Grill Spotlight"
-            className="w-full h-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black via-black/30 to-transparent" />
-          <div className="absolute bottom-1.5 inset-x-2 flex items-center justify-between">
-            <span className="font-bold">{isEn ? 'Dark Grill Pick' : 'الجريل الداكن'}</span>
-            <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-zinc-950 font-bold text-[10px]">
-              + 285
-            </span>
-          </div>
-        </div>
-        <div className="flex gap-1.5 text-[10px]">
-          <span className="px-2 py-0.5 rounded-full bg-amber-500 text-zinc-950 font-bold">
-            {isEn ? 'Burgers' : 'برجر'}
-          </span>
-          <span className="px-2 py-0.5 rounded-full bg-zinc-900 text-zinc-300 border border-zinc-800">
-            {isEn ? 'Fries' : 'بطاطس'}
-          </span>
-        </div>
-      </div>
-    );
-  }
-
-  // Theme 1: Classic Royal
   return (
-    <div className="rounded-xl overflow-hidden border border-slate-200 bg-white text-slate-900 text-[11px] shadow-sm">
-      <div className="bg-[#14285A] text-white px-3 py-2 flex items-center justify-between font-bold">
-        <span>{isEn ? 'Classic Royal' : 'الكلاسيكي الملكي'}</span>
-        <span className="text-[10px] text-sky-200">{isEn ? 'Sections' : 'الأقسام'}</span>
+    <div className="relative h-40 w-full overflow-hidden rounded-xl border shadow-sm" style={{ borderColor: `${accent}55`, backgroundColor: baseBg }}>
+      <img src={hero} alt="" loading="lazy" className="h-full w-full object-cover" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-black/30" />
+      <div className="absolute inset-x-3 top-2.5 flex items-center justify-between text-white">
+        <span className="rounded px-2 py-0.5 text-[9px] font-black text-white shadow" style={{ backgroundColor: accent }}>
+          {meta ? (isEn ? meta.nameEn : meta.nameAr) : brandName}
+        </span>
+        <span className="rounded bg-black/60 px-1.5 py-0.5 font-mono text-[9px] text-white/90">
+          #{meta?.number ?? 1}
+        </span>
       </div>
-      <div className="p-2.5 space-y-2">
-        <div className="text-[10px] font-bold text-[#14285A] border-b border-[#14285A]/30 pb-0.5">
-          {isEn ? 'Main Plates' : 'الأطباق الرئيسية'}
-        </div>
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <img
-              src="/src/assets/images/dish_truffle_pasta_1795708399771.jpg"
-              alt="Pasta"
-              className="w-9 h-9 rounded object-cover"
-            />
-            <span className="font-semibold">{isEn ? 'Truffle Tagliatelle' : 'تالياتيلي ترافل'}</span>
+      <div className="absolute inset-x-3 bottom-2.5 flex items-center justify-between text-white">
+        <div className="flex items-center gap-2">
+          <img src={imgPasta} alt="" className="h-8 w-8 rounded-md object-cover border border-white/30" />
+          <div>
+            <p className="text-[11px] font-black">{d3}</p>
+            <p className="text-[9px] opacity-85 tabular-nums">365 {cur}</p>
           </div>
-          <span className="px-2 py-0.5 rounded bg-[#14285A] text-white font-bold text-[10px]">
-            365
-          </span>
         </div>
+        <span className="rounded-lg px-2 py-0.5 text-[9px] font-black text-white" style={{ backgroundColor: accent }}>
+          + {isEn ? 'Order' : 'أضف'}
+        </span>
       </div>
     </div>
   );
