@@ -41,6 +41,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
+import { DEFAULT_SOUFRA_BACKDROP } from '../data/landingBackdrops';
 import { DEFAULT_LANDING_STUDIO } from '../data/landingSkins';
 import { buildBilingualFontCssVars } from '../data/typographyCatalog';
 import { resolvePolaritySafeThemeColors } from '../lib/contrastGuard';
@@ -791,7 +792,7 @@ export function LandingHub({
       bulletsEn: [
         'Multi-guest table ordering tracked by individual guest name',
         'One-tap Waiter Call, Napkins, Cleaning & Check Request',
-        'Instant modifier pricing across 10+ distinct layout themes',
+        `Instant modifier pricing across ${displayThemes.length}+ distinct layout themes`,
       ],
       previewHeader: 'WhatsApp / Modern Table #12',
       metricAr: 'متوسط وقت الطلب: ٤٥ ثانية',
@@ -1165,33 +1166,27 @@ export function LandingHub({
           id="hero"
           className="relative overflow-hidden bg-[#F3EBDD] dark:bg-[#090D16] py-8 sm:py-12"
         >
-          {/* Layer 1: Translucent Custom Hero Background OR Atmospheric Sanfor Watermark */}
+          {/* Layer 1: Translucent Hospitality Backdrop (Admin Custom or Default Editorial Backdrop) */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 z-0 overflow-hidden select-none"
           >
-            {platformConfig.heroBackgroundImageUrl &&
-            platformConfig.heroBackgroundImageUrl.trim() ? (
-              <img
-                src={platformConfig.heroBackgroundImageUrl}
-                alt=""
-                referrerPolicy="no-referrer"
-                style={{
-                  opacity:
-                    Math.min(100, Math.max(0, platformConfig.heroBackgroundOpacity ?? 18)) / 100,
-                }}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <>
-                <img
-                  src={sanforMascotImg}
-                  alt=""
-                  className="absolute -bottom-6 end-4 w-[380px] sm:w-[460px] opacity-[0.07] dark:opacity-[0.08] object-contain blur-[1px]"
-                />
-                <div className="absolute inset-0 bg-gradient-to-b from-[#F3EBDD]/70 via-transparent to-[#F3EBDD] dark:from-[#090D16]/70 dark:to-[#090D16]" />
-              </>
-            )}
+            <img
+              src={
+                platformConfig.heroBackgroundImageUrl &&
+                platformConfig.heroBackgroundImageUrl.trim()
+                  ? platformConfig.heroBackgroundImageUrl
+                  : DEFAULT_SOUFRA_BACKDROP
+              }
+              alt=""
+              referrerPolicy="no-referrer"
+              style={{
+                opacity:
+                  Math.min(100, Math.max(0, platformConfig.heroBackgroundOpacity ?? 18)) / 100,
+              }}
+              className="w-full h-full object-cover"
+            />
+            <div className="absolute inset-0 bg-gradient-to-b from-[#F3EBDD]/60 via-transparent to-[#F3EBDD]/90 dark:from-[#090D16]/75 dark:via-transparent dark:to-[#090D16]/90" />
           </div>
 
           <div className="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-6 space-y-8">
@@ -1278,8 +1273,8 @@ export function LandingHub({
                       <CheckCircle2 className="w-4 h-4 text-[#2F8F5B] shrink-0 mt-0.5" />
                       <span>
                         {isEn
-                          ? '10+ distinct interactive QR themes with Light/Dark freedom per restaurant'
-                          : 'أكثر من ١٠ تصميمات منيو تفاعلية مختلفة مع حرية ألوان مطعمك بالكامل'}
+                          ? `${displayThemes.length}+ distinct interactive QR themes with Light/Dark freedom per restaurant`
+                          : `أكثر من ${displayThemes.length} سمة وتصميم منيو تفاعلي مع حرية ألوان مطعمك بالكامل`}
                       </span>
                     </div>
                     <div className="flex items-start gap-2">
@@ -1964,65 +1959,104 @@ export function LandingHub({
                 </span>
               </div>
 
-              {/* All Active Themes Visible in Multi-Column Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 max-h-[540px] overflow-y-auto pe-1">
+              {/* Horizontal 2-Row Compact Thumbnail Strip with Side-by-Side Scroll */}
+              <div className="flex items-center justify-between gap-2 pb-1">
+                <span className="text-xs font-bold text-[#14285A] dark:text-[#FDBA74]">
+                  {isEn
+                    ? 'Tap Preview to inspect below, or Apply to launch full interactive menu:'
+                    : 'اضغط "معاينة" لعرض الشكل بالأسفل، أو "تشغيل" لفتح المنيو الكامل مباشرة بهذا الثيم:'}
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const el = document.getElementById('soufra-themes-2row-strip');
+                      if (el) el.scrollBy({ left: isRtl ? 340 : -340, behavior: 'smooth' });
+                    }}
+                    aria-label={isEn ? 'Scroll themes back' : 'السابق'}
+                    className="p-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-800 text-[#0E1B3D] dark:text-slate-100 hover:border-[#E8833A]"
+                  >
+                    {isRtl ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const el = document.getElementById('soufra-themes-2row-strip');
+                      if (el) el.scrollBy({ left: isRtl ? -340 : 340, behavior: 'smooth' });
+                    }}
+                    aria-label={isEn ? 'Scroll themes forward' : 'التالي'}
+                    className="p-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-800 text-[#0E1B3D] dark:text-slate-100 hover:border-[#E8833A]"
+                  >
+                    {isRtl ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div
+                id="soufra-themes-2row-strip"
+                className="grid grid-rows-2 grid-flow-col auto-cols-[205px] sm:auto-cols-[225px] gap-3 overflow-x-auto pb-3 pe-1"
+              >
                 {filteredLandingThemes.map((t) => {
                   const selected = activeGalleryTheme?.id === t.id;
-                  const swatches = [t.bgPreview, t.cardPreview, t.recommendedColor];
                   return (
-                    <button
+                    <div
                       key={t.id}
-                      type="button"
-                      onClick={() => setSelectedThemeId(t.id)}
-                      className={`text-start p-4 rounded-2xl border transition-all flex flex-col justify-between gap-3 soufra-tilt-card ${
+                      className={`p-2.5 rounded-2xl border transition-all flex flex-col justify-between gap-2 soufra-tilt-card ${
                         selected
-                          ? 'border-[#14285A] bg-[#14285A] text-[#FBF7EF] dark:border-[#E8833A] dark:bg-slate-800 shadow-lg soufra-accent-cta'
+                          ? 'border-[#E8833A] ring-2 ring-[#E8833A]/35 bg-[#14285A] text-[#FBF7EF] dark:bg-slate-800 shadow-lg'
                           : 'border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900 text-[#0E1B3D] dark:text-slate-100 hover:border-[#E8833A] soufra-surface-card'
                       }`}
                     >
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-xs font-extrabold text-[#E8833A] tabular-nums">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedThemeId(t.id)}
+                        className="text-start space-y-1.5 focus-visible:outline-none"
+                      >
+                        <ThemeMiniMockup
+                          themeId={t.id}
+                          isEn={isEn}
+                          customTheme={t.customTheme}
+                          themeMeta={t}
+                          compact
+                        />
+
+                        <div className="flex items-center justify-between gap-1.5 pt-0.5">
+                          <span className="text-xs font-extrabold truncate">
+                            {isEn ? t.nameEn : t.nameAr}
+                          </span>
+                          <span className="font-mono text-[10px] font-extrabold text-[#E8833A] tabular-nums shrink-0">
                             #{t.number}
                           </span>
-                          <span className="inline-flex items-center gap-1 shrink-0">
-                            {swatches.map((hex, i) => (
-                              <span
-                                key={`${t.id}-sw-${i}`}
-                                className="w-3 h-3 rounded-full border border-white/30"
-                                style={{ backgroundColor: hex }}
-                              />
-                            ))}
-                          </span>
                         </div>
+                      </button>
 
-                        <div className="text-sm font-extrabold truncate">
-                          {isEn ? t.nameEn : t.nameAr}
-                        </div>
-                        <p
-                          className={`text-xs line-clamp-2 ${
-                            selected ? 'text-[#F3EBDD]/85' : 'text-slate-600 dark:text-slate-400'
+                      <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-current/10">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedThemeId(t.id)}
+                          className={`px-2 py-1.5 rounded-lg text-[10px] font-bold transition-colors ${
+                            selected
+                              ? 'bg-white/20 text-white'
+                              : 'bg-[#F3EBDD] dark:bg-slate-800 text-[#0E1B3D] dark:text-slate-200 hover:bg-[#E6D9C3]'
                           }`}
                         >
-                          {isEn ? t.descriptionEn : t.descriptionAr}
-                        </p>
-                      </div>
-
-                      <div className="pt-2 border-t border-current/10 flex items-center justify-between text-[11px] font-bold">
-                        <span>
-                          {t.isDark
+                          {selected
                             ? isEn
-                              ? 'Dark Edition'
-                              : 'تصميم داكن'
+                              ? 'Selected ✓'
+                              : 'محدد ✓'
                             : isEn
-                              ? 'Light Edition'
-                              : 'تصميم فاتح'}
-                        </span>
-                        <span className={selected ? 'text-[#FDBA74]' : 'text-[#14285A] dark:text-[#E8833A]'}>
-                          {selected ? (isEn ? 'Previewing ✓' : 'معاينة نشطة ✓') : isEn ? 'Inspect' : 'معاينة'}
-                        </span>
+                              ? 'Preview'
+                              : 'معاينة'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onPreviewTheme(t.id)}
+                          className="px-2 py-1.5 rounded-lg bg-[#E8833A] text-slate-950 text-[10px] font-extrabold hover:opacity-95 transition-opacity"
+                        >
+                          {isEn ? 'Apply Now' : 'تشغيل'}
+                        </button>
                       </div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
@@ -2945,22 +2979,24 @@ export function LandingHub({
                   </button>
                 </div>
 
-                {/* Tier 2 — Highlighted Navy */}
+                {/* Tier 2 — Highlighted Navy (Free Limited-Time Offer) */}
                 <div className="p-6 rounded-3xl bg-[#14285A] text-[#FBF7EF] border-2 border-[#E8833A] shadow-2xl flex flex-col justify-between space-y-6 soufra-tilt-card">
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-extrabold text-[#FDBA74]">
-                        {isEn ? 'Pro Hospitality OS' : 'باقة التشغيل الكاملة'}
+                        {isEn ? 'Full Hospitality OS' : 'باقة التشغيل الكاملة'}
                       </span>
                       <span className="px-2.5 py-1 rounded-lg bg-[#E8833A] text-slate-950 text-[10px] font-extrabold">
-                        {isEn ? 'Most Popular' : 'الأكثر اختياراً'}
+                        {isEn ? 'Free Limited Time' : 'مجانية لفترة محدودة'}
                       </span>
                     </div>
-                    <div className="text-3xl font-extrabold font-mono tabular-nums">
-                      490{' '}
-                      <span className="text-sm font-normal text-[#F3EBDD]/80">
-                        EGP / {isEn ? 'mo' : 'شهرياً'}
-                      </span>
+                    <div className="text-2xl sm:text-3xl font-extrabold text-white">
+                      {isEn ? 'Free Access' : 'مجاناً لفترة محدودة'}
+                      <div className="text-xs font-semibold text-[#FDBA74] mt-1">
+                        {isEn
+                          ? 'Full access to all 45+ themes & staff screens'
+                          : 'تشغيل كامل لكل الشاشات والـ 45+ سمة بدون قيود'}
+                      </div>
                     </div>
                     <ul className="space-y-2 text-xs text-[#F3EBDD] pt-2">
                       <li className="flex items-center gap-2">
@@ -2994,7 +3030,7 @@ export function LandingHub({
                     onClick={() => onOpenAuth('register_restaurant')}
                     className="w-full py-3 rounded-xl bg-[#E8833A] text-slate-950 font-extrabold text-xs hover:opacity-95 transition-opacity"
                   >
-                    {isEn ? 'Launch Pro Workspace' : 'تفعيل الباقة الاحترافية'}
+                    {isEn ? 'Start Free Workspace' : 'ابدأ التجربة المجانية الآن'}
                   </button>
                 </div>
 

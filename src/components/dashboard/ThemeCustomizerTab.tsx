@@ -1229,6 +1229,41 @@ export function ThemeCustomizerTab({ onPreviewLive }: ThemeCustomizerTabProps) {
                       />
                     </label>
                   </div>
+                  <div className="flex items-center gap-2 pt-1">
+                    <input
+                      type="text"
+                      dir="ltr"
+                      placeholder={
+                        isEn
+                          ? 'Or paste external page image URL & press Enter (https://...)'
+                          : 'أو الصق رابط صورة خارجي للصفحة واضغط Enter (https://...)'
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key !== 'Enter') return;
+                        e.preventDefault();
+                        const val = e.currentTarget.value.trim();
+                        if (!val) return;
+                        const idx = gadaanaConfig.pages.length;
+                        updateGadaanaPatch({
+                          pages: [
+                            ...gadaanaConfig.pages,
+                            {
+                              id: `gpage_${Date.now()}`,
+                              nameAr: `صفحة ${idx + 1}`,
+                              nameEn: `Page ${idx + 1}`,
+                              imageUrl: val,
+                              sortOrder: idx + 1,
+                            },
+                          ],
+                        });
+                        e.currentTarget.value = '';
+                        setPdfProgressMsg(
+                          isEn ? 'Added page image URL!' : 'تمت إضافة رابط الصفحة بنجاح ✓',
+                        );
+                      }}
+                      className="w-full px-3 py-2 text-[11px] rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 font-mono text-slate-900 dark:text-white"
+                    />
+                  </div>
                   {pdfProgressMsg && (
                     <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
                       {pdfProgressMsg}
@@ -1370,6 +1405,19 @@ export function ThemeCustomizerTab({ onPreviewLive }: ThemeCustomizerTabProps) {
                             }}
                             placeholder={`Page ${idx + 1} (EN)`}
                             className="w-full px-2 py-1 text-[11px] rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900"
+                          />
+                          <input
+                            type="text"
+                            dir="ltr"
+                            value={pg.imageUrl}
+                            onChange={(e) => {
+                              const next = gadaanaConfig.pages.map((item, i) =>
+                                i === idx ? { ...item, imageUrl: e.target.value } : item,
+                              );
+                              updateGadaanaPatch({ pages: next });
+                            }}
+                            placeholder="https://..."
+                            className="w-full px-2 py-0.5 text-[10px] font-mono rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300"
                           />
                         </div>
                         <div className="flex flex-col gap-1 shrink-0">

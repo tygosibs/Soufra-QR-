@@ -97,6 +97,8 @@ import {
 } from '../types/soufra';
 import { DEFAULT_LANDING_STUDIO } from '../data/landingSkins';
 import { DEFAULT_MENU_TYPOGRAPHY, DEFAULT_SOUFRA_TYPOGRAPHY, normalizeTypographyConfig } from '../data/typographyCatalog';
+import { createDefaultTygosCms, INITIAL_TIGO_KNOWLEDGE } from '../data/tygosUnits';
+import type { SalatyUiStyle, TigoKnowledgeEntry, TygosCmsConfig, TygosUnitId } from '../types/tygos';
 
 const LEGACY_PLACEHOLDER_LOGO = '/assets/aistudio/soufra_QR_logo_3920b39d.png';
 const BRAND_LOGO_URL = '/assets/aistudio/soufra_QR_logo_218efa08.png';
@@ -357,6 +359,8 @@ interface DualColorEntry {
   menuTypography?: TypographyConfig;
   menuStudio?: MenuStudioConfig;
   gadaanaMenu?: GadaanaMenuConfig;
+  subscribedUnits?: TygosUnitId[];
+  salatyUiStyle?: SalatyUiStyle;
 }
 
 function readDualColorsMap(): Record<string, DualColorEntry> {
@@ -381,6 +385,8 @@ function writeDualColorsForRest(restId: string, entry: DualColorEntry) {
       menuTypography: entry.menuTypography ?? all[restId]?.menuTypography,
       menuStudio: entry.menuStudio ?? all[restId]?.menuStudio,
       gadaanaMenu: entry.gadaanaMenu ?? all[restId]?.gadaanaMenu,
+      subscribedUnits: entry.subscribedUnits ?? all[restId]?.subscribedUnits,
+      salatyUiStyle: entry.salatyUiStyle ?? all[restId]?.salatyUiStyle,
     };
     localStorage.setItem(DUAL_COLORS_STORAGE_KEY, JSON.stringify(all));
   } catch {
@@ -419,6 +425,13 @@ function extractMenuStyleFromWp(wp: unknown): DualColorEntry {
     gadaanaMenu:
       meta.gadaanaMenu && typeof meta.gadaanaMenu === 'object'
         ? (meta.gadaanaMenu as GadaanaMenuConfig)
+        : undefined,
+    subscribedUnits: Array.isArray(meta.subscribedUnits)
+      ? (meta.subscribedUnits as TygosUnitId[])
+      : undefined,
+    salatyUiStyle:
+      typeof meta.salatyUiStyle === 'string'
+        ? (meta.salatyUiStyle as SalatyUiStyle)
         : undefined,
   };
 }
@@ -491,6 +504,8 @@ interface CreateRestaurantInput {
   nameAr: string;
   nameEn: string;
   slug: string;
+  ownerName?: string;
+  ownerPhone?: string;
   ownerEmail: string;
   ownerBirthDate?: string;
   whatsappNumber: string;
@@ -503,10 +518,13 @@ interface CreateRestaurantInput {
   initialDishNameAr?: string;
   initialDishNameEn?: string;
   initialDishPrice?: number;
+  subscribedUnits?: TygosUnitId[];
+  salatyUiStyle?: SalatyUiStyle;
 }
 
 interface RegisterRestaurantOwnerInput {
   ownerName: string;
+  ownerPhone: string;
   ownerBirthDate?: string;
   email: string;
   password: string;
@@ -522,6 +540,8 @@ interface RegisterRestaurantOwnerInput {
   initialShifts?: WorkShiftConfig[];
   useExistingSession?: boolean;
   authMode?: 'signup' | 'signin';
+  subscribedUnits?: TygosUnitId[];
+  salatyUiStyle?: SalatyUiStyle;
 }
 
 interface AppContextValue {
@@ -1123,8 +1143,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const loadRestaurantsFromSupabase = useCallback(async (userId?: string | null, force = false, userEmail?: string | null): Promise<{ hasOwnedRestaurant: boolean; isSuper: boolean }> => {
     const effectiveEmail = userEmail || authEmailRef.current;
     const superAdminViewer = isSuperAdminEmail(effectiveEmail);
+    const staffRestId = !userId && activeStaffUserIdRef.current ? activeRestaurantIdRef.current : null;
     const currentRestaurants = restaurantsRef.current;
-    if (!supabase) {
+    if (!supabase || (!userId && !superAdminViewer && !staffRestId)) {
       const localOwned = currentRestaurants.some(
         (r) =>
           (userId && r.ownerId === userId) ||
@@ -1158,8 +1179,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         .select('*')
         .order('created_at', { ascending: false });
 
+      const scopedQuery =
+        userId && !superAdminViewer
+          ? query.eq('owner_id', userId)
+          : !userId && staffRestId
+            ? query.eq('id', staffRestId)
+            : query;
+
       const { data: restRows, error: restErr } = await withTimeout(
-        userId && !superAdminViewer ? query.eq('owner_id', userId) : query,
+        scopedQuery,
         10000,
         'Supabase query timed out',
       );
@@ -1222,6 +1250,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return {
           id: r.id,
           ownerId: r.owner_id,
+          ownerName: r.owner_name || '',
+          ownerPhone: r.owner_phone || r.whatsapp_number || '',
           ownerEmail: r.owner_email || '',
           ownerBirthDate: r.owner_birth_date || undefined,
           birthdayNotifyDaysBefore: Number(r.birthday_notify_days_before ?? 2),
@@ -1254,6 +1284,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           menuTypography: extractMenuStyleFromWp(r.whatsapp_config).menuTypography,
           menuStudio: extractMenuStyleFromWp(r.whatsapp_config).menuStudio,
           gadaanaMenu: extractMenuStyleFromWp(r.whatsapp_config).gadaanaMenu,
+          subscribedUnits:
+            Array.isArray(r.subscribed_units)
+              ? (r.subscribed_units as TygosUnitId[])
+              : extractMenuStyleFromWp(r.whatsapp_config).subscribedUnits || [
+                  'soufra',
+                  'salaty',
+                  'taklefy',
+                  'hesabaty',
+                  'fareeqy',
+                  'amelai',
+                  'kayan',
+                  'alqayed',
+                ],
+          salatyUiStyle:
+            extractMenuStyleFromWp(r.whatsapp_config).salatyUiStyle || 'navy_cream',
           whatsappConfig: {
             provider: 'wa_link',
             sharePhone: r.whatsapp_config?.sharePhone || r.whatsapp_number || '',
@@ -1311,7 +1356,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const old = prevMap.get(m.id);
           return old?.activeBranchId ? { ...m, activeBranchId: old.activeBranchId } : m;
         });
-        const includeDemos = !isZeroed && (!userId || superAdminViewer);
+        const includeDemos = !isZeroed && superAdminViewer;
         return [
           ...mergedDb,
           ...(includeDemos ? INITIAL_RESTAURANTS.filter((r) => !dbSlugs.has(r.slug.toLowerCase())) : []),
@@ -1324,8 +1369,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (prev && mappedRestaurants.some((r) => r.id === prev)) return prev;
           return owned?.id || mappedRestaurants[0]?.id || '';
         });
-      } else if (mappedRestaurants.length > 0) {
-        setActiveRestaurantId((prev) => prev || mappedRestaurants[0].id);
+      } else if (staffRestId && mappedRestaurants.length > 0) {
+        setActiveRestaurantId(staffRestId);
       }
 
       const [stRes, hallRes, tblRes, catRes, itemRes, stfRes, offRes, promoRes, custRes, shiftRes, expRes, ordRes, oiRes, scRes] = await Promise.all([
@@ -3086,8 +3131,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               memberSnapshot?: StaffMember;
             };
             if (saved?.staffId && saved?.restaurantId && saved?.memberSnapshot) {
-              restoredStaff = true;
               const snap = saved.memberSnapshot;
+              activeRestaurantIdRef.current = saved.restaurantId;
+              activeStaffUserIdRef.current = saved.staffId;
               setAllStaff((prev) =>
                 prev.some((s) => s.id === snap.id) ? prev : [...prev, snap],
               );
@@ -3114,9 +3160,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         } catch {
           // ignore storage error
-        }
-        if (!restoredStaff) {
-          void loadRestaurantsFromSupabase(null, false, null);
         }
       }
     };
@@ -3271,6 +3314,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               }
               return prev.sanforKnowledge || [];
             })(),
+            tygosCms:
+              data.landing_config?.tygosCms && typeof data.landing_config.tygosCms === 'object'
+                ? ({
+                    ...createDefaultTygosCms(),
+                    ...(prev.tygosCms || {}),
+                    ...(data.landing_config.tygosCms as Partial<TygosCmsConfig>),
+                  } as TygosCmsConfig)
+                : prev.tygosCms || createDefaultTygosCms(),
+            tigoKnowledge: Array.isArray(data.landing_config?.tigoKnowledge)
+              ? (data.landing_config.tigoKnowledge as TigoKnowledgeEntry[])
+              : prev.tigoKnowledge || INITIAL_TIGO_KNOWLEDGE,
+            disabledTygosUnits: Array.isArray(data.landing_config?.disabledTygosUnits)
+              ? (data.landing_config.disabledTygosUnits as TygosUnitId[])
+              : prev.disabledTygosUnits || [],
             ownerBirthdayNotifyDaysBefore: Number(
               data.owner_birthday_notify_days_before ?? prev.ownerBirthdayNotifyDaysBefore ?? 2,
             ),
@@ -3459,6 +3516,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           disabledThemes: next.disabledThemes || [],
           themeOverrides: next.themeOverrides || {},
           sanforKnowledge: next.sanforKnowledge || [],
+          tygosCms: next.tygosCms || createDefaultTygosCms(),
+          tigoKnowledge: next.tigoKnowledge || [],
+          disabledTygosUnits: next.disabledTygosUnits || [],
         };
         const basePayload = {
           id: 'global',
@@ -3868,13 +3928,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // ignore
     }
     if (supabase) await supabase.auth.signOut();
+    activeStaffUserIdRef.current = null;
     setActiveStaffUserId(null);
     setAuthUserId(null);
     setAuthEmail('');
     setIsAuthenticated(false);
     setAuthError('');
     setRoleMode('owner');
-  }, []);
+    setPublicMenuRestId(null);
+    setRestaurants(demoZeroed ? [] : INITIAL_RESTAURANTS);
+    setActiveRestaurantId(demoZeroed ? '' : INITIAL_RESTAURANTS[0].id);
+    setAllStations(demoZeroed ? [] : INITIAL_STATIONS);
+    setAllHalls(demoZeroed ? [] : INITIAL_HALLS);
+    setAllTables(demoZeroed ? [] : INITIAL_TABLES);
+    setAllStaff(demoZeroed ? [] : INITIAL_STAFF);
+    setAllCategories(demoZeroed ? [] : INITIAL_CATEGORIES);
+    setAllMenuItems(demoZeroed ? [] : INITIAL_MENU_ITEMS);
+    setAllOrders(demoZeroed ? [] : INITIAL_ORDERS);
+    setAllWhatsappMessages(demoZeroed ? [] : INITIAL_WHATSAPP_MESSAGES);
+    setAllPrintJobs(demoZeroed ? [] : INITIAL_PRINT_JOBS);
+    setAllServiceCalls(demoZeroed ? [] : INITIAL_SERVICE_CALLS);
+    setAllCustomers(demoZeroed ? [] : INITIAL_CUSTOMERS);
+    setAllMenuOffers(demoZeroed ? [] : INITIAL_MENU_OFFERS);
+    setAllRestaurantPromos(demoZeroed ? [] : INITIAL_RESTAURANT_PROMOS);
+    setAllShifts(demoZeroed ? [] : INITIAL_SHIFTS);
+    setAllDrawerExpenses(demoZeroed ? [] : INITIAL_DRAWER_EXPENSES);
+  }, [demoZeroed]);
 
   const toggleZeroDemoData = useCallback((zeroOut: boolean) => {
     setDemoZeroed(zeroOut);
@@ -3933,7 +4012,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const scopedRestaurants = useMemo(() => {
-    if (isAuthenticated && !isSuperAdmin && !activeStaffUser) {
+    if (!isAuthenticated) {
+      const templatePool =
+        restaurants.some((r) => DEMO_RESTAURANT_IDS.has(r.id))
+          ? restaurants.filter(
+              (r) =>
+                DEMO_RESTAURANT_IDS.has(r.id) ||
+                (Boolean(publicMenuRestId) && r.id === publicMenuRestId),
+            )
+          : [
+              ...INITIAL_RESTAURANTS,
+              ...(publicMenuRestId
+                ? restaurants.filter((r) => r.id === publicMenuRestId && !DEMO_RESTAURANT_IDS.has(r.id))
+                : []),
+            ];
+      return templatePool;
+    }
+    if (activeStaffUser) {
+      return restaurants.filter(
+        (r) =>
+          r.id === activeStaffUser.restaurantId ||
+          (Boolean(publicMenuRestId) && r.id === publicMenuRestId),
+      );
+    }
+    if (!isSuperAdmin) {
       return restaurants.filter(
         (r) =>
           (publicMenuRestId && r.id === publicMenuRestId) ||
@@ -4215,7 +4317,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         patch.darkThemeColors !== undefined ||
         patch.menuTypography !== undefined ||
         patch.menuStudio !== undefined ||
-        patch.gadaanaMenu !== undefined
+        patch.gadaanaMenu !== undefined ||
+        patch.subscribedUnits !== undefined ||
+        patch.salatyUiStyle !== undefined
       ) {
         const existingRest = restaurantsRef.current.find((x) => x.id === id);
         const mergedWp = patch.whatsappConfig ?? existingRest?.whatsappConfig;
@@ -4224,6 +4328,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const mergedTypo = patch.menuTypography ?? existingRest?.menuTypography;
         const mergedStudio = patch.menuStudio ?? existingRest?.menuStudio;
         const mergedGadaana = patch.gadaanaMenu ?? existingRest?.gadaanaMenu;
+        const mergedUnits = patch.subscribedUnits ?? existingRest?.subscribedUnits;
+        const mergedSalaty = patch.salatyUiStyle ?? existingRest?.salatyUiStyle;
+        writeDualColorsForRest(id, {
+          subscribedUnits: mergedUnits,
+          salatyUiStyle: mergedSalaty,
+        });
         basePatch.whatsapp_config = {
           ...(mergedWp || {
             provider: 'wa_link',
@@ -4237,15 +4347,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ...(mergedTypo ? { menuTypography: mergedTypo } : {}),
             ...(mergedStudio ? { menuStudio: mergedStudio } : {}),
             ...(mergedGadaana ? { gadaanaMenu: mergedGadaana } : {}),
+            ...(mergedUnits ? { subscribedUnits: mergedUnits } : {}),
+            ...(mergedSalaty ? { salatyUiStyle: mergedSalaty } : {}),
           },
         };
       }
 
       const extPatch: Record<string, any> = { ...basePatch };
+      if (patch.ownerName !== undefined) extPatch.owner_name = patch.ownerName;
+      if (patch.ownerPhone !== undefined) extPatch.owner_phone = patch.ownerPhone;
       if (patch.ownerBirthDate !== undefined) extPatch.owner_birth_date = patch.ownerBirthDate;
       if (patch.birthdayNotifyDaysBefore !== undefined) extPatch.birthday_notify_days_before = patch.birthdayNotifyDaysBefore;
       if (patch.dailyHallAssignments !== undefined) extPatch.daily_hall_assignments = patch.dailyHallAssignments;
       if (patch.tableOverdueMinutes !== undefined) extPatch.table_overdue_minutes = patch.tableOverdueMinutes;
+      if (patch.subscribedUnits !== undefined) extPatch.subscribed_units = patch.subscribedUnits;
 
       if (Object.keys(extPatch).length > 0) {
         supabase
@@ -4300,12 +4415,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         currency: created.currency,
         is_open: true,
         is_suspended: false,
-        whatsapp_config: created.whatsappConfig,
+        whatsapp_config: {
+          ...created.whatsappConfig,
+          __menuStyle: {
+            subscribedUnits: created.subscribedUnits || ['soufra'],
+            salatyUiStyle: created.salatyUiStyle || 'navy_cream',
+          },
+        },
       };
 
       let { error: restErr } = await withTimeout(
         supabase.from('restaurants').insert({
           ...baseRestRow,
+          owner_name: created.ownerName || '',
+          owner_phone: created.ownerPhone || created.whatsappNumber || '',
           facility_type: created.facilityType,
           facility_prefix: created.facilityPrefix,
           facility_serial: created.facilitySerial,
@@ -4561,12 +4684,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const themeIsDark =
         builtinMeta ? builtinMeta.isDark : customMeta ? customMeta.layoutConfig.isDark : undefined;
       const mainBranchId = generateUuid();
+      const resolvedOwnerName =
+        input.ownerName?.trim() || input.ownerEmail.split('@')[0] || 'Owner';
+      const resolvedOwnerPhone = (input.ownerPhone || input.whatsappNumber || '').trim();
+      const resolvedFacilityPhone = (input.whatsappNumber || resolvedOwnerPhone).trim();
+
       const mainBranch: RestaurantBranch = {
         id: mainBranchId,
         restaurantId: restId,
         nameAr: input.mainBranchNameAr?.trim() || 'الفرع الرئيسي',
         nameEn: input.mainBranchNameEn?.trim() || 'Main Branch',
-        phone: input.whatsappNumber,
+        phone: resolvedFacilityPhone,
         address: input.mainBranchAddress?.trim() || '',
         menuSlug: cleanSlug,
         isMain: true,
@@ -4577,6 +4705,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const created: Restaurant = {
         id: restId,
         ownerId: ownerUid,
+        ownerName: resolvedOwnerName,
+        ownerPhone: resolvedOwnerPhone,
         ownerEmail: input.ownerEmail,
         ownerBirthDate: input.ownerBirthDate || undefined,
         birthdayNotifyDaysBefore: 2,
@@ -4592,7 +4722,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         nameEn: input.nameEn,
         taglineAr: 'تجربة طعام رقمية متكاملة',
         taglineEn: 'Signature Digital Dining Experience',
-        whatsappNumber: input.whatsappNumber,
+        whatsappNumber: resolvedFacilityPhone,
         logoUrl: BRAND_LOGO_URL,
         activeTheme: input.activeTheme,
         primaryColor: themeRecommendedColor,
@@ -4603,9 +4733,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         currency: 'EGP',
         isOpen: true,
         isSuspended: false,
+        subscribedUnits:
+          input.subscribedUnits && input.subscribedUnits.length > 0
+            ? input.subscribedUnits
+            : ['soufra'],
+        salatyUiStyle: input.salatyUiStyle || 'navy_cream',
         whatsappConfig: {
           provider: 'wa_link',
-          sharePhone: input.whatsappNumber,
+          sharePhone: resolvedFacilityPhone,
           includeOrderLink: true,
           includeItemDetails: true,
         },
@@ -4684,10 +4819,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const ownerStaffToSave: StaffMember = {
         id: generateUuid(),
         restaurantId: restId,
-        name: input.ownerEmail.split('@')[0] || 'Owner',
+        name: input.ownerName?.trim() || input.ownerEmail.split('@')[0] || 'Owner',
         username: input.ownerEmail.split('@')[0] || 'owner',
         email: input.ownerEmail,
-        phone: input.whatsappNumber,
+        phone: (input.ownerPhone || input.whatsappNumber || '').trim(),
         role: 'owner',
         jobTitleAr: 'مالك المطعم (صلاحيات كاملة)',
         jobTitleEn: 'Restaurant Owner (Full Access)',
@@ -4975,15 +5110,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             nameAr: input.nameAr,
             nameEn: input.nameEn || input.nameAr,
             slug: input.slug,
+            ownerName: input.ownerName?.trim(),
+            ownerPhone: input.ownerPhone?.trim(),
             ownerEmail: resolvedEmail,
             ownerBirthDate: input.ownerBirthDate,
-            whatsappNumber: input.whatsappNumber,
+            whatsappNumber: (input.whatsappNumber || input.ownerPhone || '').trim(),
             activeTheme: input.activeTheme,
             facilityType: input.facilityType || 'restaurant',
             mainBranchNameAr: input.mainBranchNameAr,
             mainBranchNameEn: input.mainBranchNameEn,
             mainBranchAddress: input.mainBranchAddress,
             initialShifts: input.initialShifts,
+            subscribedUnits: input.subscribedUnits,
+            salatyUiStyle: input.salatyUiStyle,
             initialDishNameAr: 'طبق افتتاحي مميز',
             initialDishNameEn: 'House Signature Dish',
             initialDishPrice: 220,
@@ -5004,6 +5143,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           );
           if (!dbRes.ok) {
             return { ok: false, error: dbRes.error || 'Could not save restaurant to database.' };
+          }
+          if (input.ownerName?.trim() || input.ownerPhone?.trim()) {
+            void supabase
+              .from('profiles')
+              .update({
+                ...(input.ownerName?.trim() ? { display_name: input.ownerName.trim() } : {}),
+                ...(input.ownerPhone?.trim() ? { phone: input.ownerPhone.trim() } : {}),
+              })
+              .eq('id', resolvedUid);
           }
         }
 
@@ -5363,6 +5511,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               menuTypography: extractMenuStyleFromWp(r.whatsapp_config).menuTypography,
               menuStudio: extractMenuStyleFromWp(r.whatsapp_config).menuStudio,
               gadaanaMenu: extractMenuStyleFromWp(r.whatsapp_config).gadaanaMenu,
+              subscribedUnits:
+                Array.isArray(r.subscribed_units) && r.subscribed_units.length > 0
+                  ? (r.subscribed_units as TygosUnitId[])
+                  : extractMenuStyleFromWp(r.whatsapp_config).subscribedUnits || ['soufra', 'salaty', 'taklefy', 'hesabaty', 'fareeqy', 'amelai', 'kayan', 'alqayed'],
+              salatyUiStyle: extractMenuStyleFromWp(r.whatsapp_config).salatyUiStyle || 'navy_cream',
               whatsappConfig: {
                 provider: 'wa_link',
                 sharePhone: r.whatsapp_config?.sharePhone || r.whatsapp_number || '',
@@ -6209,6 +6362,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           menuTypography: extractMenuStyleFromWp(r.whatsapp_config).menuTypography,
           menuStudio: extractMenuStyleFromWp(r.whatsapp_config).menuStudio,
           gadaanaMenu: extractMenuStyleFromWp(r.whatsapp_config).gadaanaMenu,
+          subscribedUnits:
+            Array.isArray(r.subscribed_units) && r.subscribed_units.length > 0
+              ? (r.subscribed_units as TygosUnitId[])
+              : extractMenuStyleFromWp(r.whatsapp_config).subscribedUnits || ['soufra', 'salaty', 'taklefy', 'hesabaty', 'fareeqy', 'amelai', 'kayan', 'alqayed'],
+          salatyUiStyle: extractMenuStyleFromWp(r.whatsapp_config).salatyUiStyle || 'navy_cream',
           whatsappConfig: {
             provider: 'wa_link',
             sharePhone: r.whatsapp_config?.sharePhone || r.whatsapp_number || '',

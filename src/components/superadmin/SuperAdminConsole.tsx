@@ -13,6 +13,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Code2,
+  Database,
   Edit3,
   ExternalLink,
   Eye,
@@ -46,7 +47,7 @@ import {
 import { useApp } from '../../contexts/AppContext';
 import { INITIAL_CATEGORIES, INITIAL_MENU_ITEMS, INITIAL_RESTAURANTS } from '../../data/seedStore';
 import { CUSTOM_THEME_STARTERS } from '../../data/themes';
-import { compressImageFileToDataUrl } from '../../lib/imageCompression';
+import { uploadImageToSupabaseStorage } from '../../lib/supabaseStorage';
 import { SUPER_ADMIN_EMAIL } from '../../lib/supabaseClient';
 import { buildWhatsAppShareUrl } from '../../lib/thermalPrinter';
 import { LandingStudioTab } from './LandingStudioTab';
@@ -71,6 +72,10 @@ import { CartEntry, MenuThemeLayouts } from '../menu/MenuThemeLayouts';
 import { ThemeMiniMockup } from '../menu/ThemeMiniMockup';
 import { SmartUserGuideTab } from '../dashboard/SmartUserGuideTab';
 import { SanforKnowledgeFeedTab } from './SanforKnowledgeFeedTab';
+import { SqlAndLinksHubTab } from './SqlAndLinksHubTab';
+import { TygosCmsTab } from './TygosCmsTab';
+import { TYGOS_UNITS_CATALOG } from '../../data/tygosUnits';
+import type { TygosUnitId } from '../../types/tygos';
 
 const ADMIN_THEME_CATEGORY_LABELS: Array<{ id: 'all' | ThemeCategory; ar: string; en: string }> = [
   { id: 'all', ar: 'الكل', en: 'All' },
@@ -423,12 +428,14 @@ interface SuperAdminConsoleProps {
 
 type SuperAdminTab =
   | 'restaurants'
+  | 'tygos_cms'
   | 'landing_studio'
   | 'sanfor_brain'
   | 'theme_studio'
   | 'cms_branding'
   | 'cms_navigation'
   | 'governance'
+  | 'sql_and_links'
   | 'smart_guide';
 
 function moveArrayItem<T>(arr: T[], from: number, to: number): T[] {
@@ -740,6 +747,13 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
       badge: restaurants.length,
     },
     {
+      id: 'tygos_cms',
+      ar: 'إدارة منظومة TYGOS والوحدات',
+      en: 'TYGOS Hub, 8 Units & Tigo',
+      Icon: LayoutTemplate,
+      badge: 8,
+    },
+    {
       id: 'landing_studio',
       ar: 'استوديو واجهات الهبوط والـ 3D',
       en: 'Landing UI, 3D & Fonts Studio',
@@ -770,6 +784,13 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
       ar: 'الرقابة والأكواد الترويجية',
       en: 'Audit & Platform Promos',
       Icon: Lock,
+    },
+    {
+      id: 'sql_and_links',
+      ar: 'دفعات SQL وروابط Cloudflare',
+      en: 'Supabase SQL & Cloudflare URLs',
+      Icon: Database,
+      badge: 11,
     },
     {
       id: 'sanfor_brain',
@@ -1768,15 +1789,15 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                     </h2>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
                       {isEn
-                        ? 'Automatically compressed and synced across the top navbar and landing hero.'
-                        : 'يتم ضغط الصورة تلقائياً ومزامنتها في الهيدر العلوي وصفحة الهبوط لجميع الزوار.'}
+                        ? 'Synced automatically across the top navbar and landing hero.'
+                        : 'تتم مزامنة الشعار تلقائياً في الهيدر العلوي وصفحة الهبوط لجميع الزوار.'}
                     </p>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <label className="px-3.5 py-2 text-xs font-semibold rounded-xl bg-amber-500 text-slate-950 hover:opacity-90 cursor-pointer inline-flex items-center gap-1.5">
                     <Upload className="w-3.5 h-3.5" />
-                    <span>{isEn ? 'Upload Compressed Logo' : 'رفع شعار مضغوط'}</span>
+                    <span>{isEn ? 'Upload Logo' : 'رفع شعار المنظومة'}</span>
                     <input
                       type="file"
                       accept="image/*"
@@ -1786,15 +1807,21 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                         e.target.value = '';
                         if (!file) return;
                         try {
-                          const compressed = await compressImageFileToDataUrl(file, {
+                          const uploaded = await uploadImageToSupabaseStorage(file, {
+                            folder: 'platform',
+                            restaurantId: 'global',
                             maxDimension: 512,
                             quality: 0.84,
                           });
-                          updatePlatformConfig({ platformLogoUrl: compressed.dataUrl });
+                          updatePlatformConfig({ platformLogoUrl: uploaded.url });
                           setPlatformLogoNotice(
-                            isEn
-                              ? `Updated platform logo (${compressed.width}×${compressed.height}, ~${compressed.approxKb} KB)`
-                              : `تم تحديث لوجو المنظومة وضغطه (${compressed.width}×${compressed.height}، ~${compressed.approxKb} ك.ب)`,
+                            uploaded.usedCloudStorage
+                              ? isEn
+                                ? 'Logo saved to Supabase Storage.'
+                                : 'تم رفع وحفظ الشعار في Supabase Storage.'
+                              : isEn
+                                ? 'Updated platform logo successfully.'
+                                : 'تم تحديث شعار المنظومة بنجاح.',
                           );
                         } catch {
                           setPlatformLogoNotice(
@@ -1998,11 +2025,13 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                                   const file = e.target.files?.[0];
                                   e.target.value = '';
                                   if (!file) return;
-                                  const compressed = await compressImageFileToDataUrl(file, {
+                                  const uploaded = await uploadImageToSupabaseStorage(file, {
+                                    folder: 'platform',
+                                    restaurantId: 'global',
                                     maxDimension: 900,
                                     quality: 0.84,
                                   });
-                                  patchHeroMedia({ imageUrl: compressed.dataUrl });
+                                  patchHeroMedia({ imageUrl: uploaded.url });
                                 }}
                               />
                             </label>
@@ -2107,11 +2136,13 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                                 const file = e.target.files?.[0];
                                 e.target.value = '';
                                 if (!file) return;
-                                const compressed = await compressImageFileToDataUrl(file, {
+                                const uploaded = await uploadImageToSupabaseStorage(file, {
+                                  folder: 'backdrops',
+                                  restaurantId: 'global',
                                   maxDimension: 1200,
                                   quality: 0.78,
                                 });
-                                updatePlatformConfig({ heroBackgroundImageUrl: compressed.dataUrl });
+                                updatePlatformConfig({ heroBackgroundImageUrl: uploaded.url });
                               }}
                             />
                           </label>
@@ -2402,11 +2433,13 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                                 const file = e.target.files?.[0];
                                 e.target.value = '';
                                 if (!file) return;
-                                const compressed = await compressImageFileToDataUrl(file, {
+                                const uploaded = await uploadImageToSupabaseStorage(file, {
+                                  folder: 'offers',
+                                  restaurantId: 'global',
                                   maxDimension: 1000,
                                   quality: 0.8,
                                 });
-                                patchSplash({ backgroundImageUrl: compressed.dataUrl });
+                                patchSplash({ backgroundImageUrl: uploaded.url });
                               }}
                             />
                           </label>
@@ -2990,12 +3023,14 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                             const file = e.target.files?.[0];
                             e.target.value = '';
                             if (!file) return;
-                            const compressed = await compressImageFileToDataUrl(file, {
+                            const uploaded = await uploadImageToSupabaseStorage(file, {
+                              folder: 'backdrops',
+                              restaurantId: 'global',
                               maxDimension: 1200,
                               quality: 0.78,
                             });
                             const next = platformConfig.landingSections.map((item, i) =>
-                              i === idx ? { ...item, backgroundImageUrl: compressed.dataUrl } : item,
+                              i === idx ? { ...item, backgroundImageUrl: uploaded.url } : item,
                             );
                             updatePlatformConfig({ landingSections: next });
                           }}
@@ -3363,7 +3398,9 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                               const file = e.target.files?.[0];
                               e.target.value = '';
                               if (!file) return;
-                              const compressed = await compressImageFileToDataUrl(file, {
+                              const uploaded = await uploadImageToSupabaseStorage(file, {
+                                folder: 'backdrops',
+                                restaurantId: 'global',
                                 maxDimension: 1200,
                                 quality: 0.78,
                               });
@@ -3372,7 +3409,7 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                                   platformConfig.landingCustomSections || []
                                 ).map((s) =>
                                   s.id === csec.id
-                                    ? { ...s, backgroundImageUrl: compressed.dataUrl }
+                                    ? { ...s, backgroundImageUrl: uploaded.url }
                                     : s,
                                 ),
                               });
@@ -3948,8 +3985,39 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                               <div>{rest.ownerEmail}</div>
                               <div className="text-slate-400">?portal={rest.facilityCode || rest.slug}</div>
                             </td>
-                            <td className="px-4 py-3 text-slate-600 dark:text-slate-300 font-mono">
-                              {rest.activeTheme} · {rest.whatsappNumber}
+                            <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
+                              <div className="font-mono text-[11px]">
+                                {rest.activeTheme} · {rest.whatsappNumber}
+                              </div>
+                              <div className="mt-1.5 flex flex-wrap gap-1">
+                                {TYGOS_UNITS_CATALOG.map((u) => {
+                                  const activeUnits = rest.subscribedUnits || ['soufra'];
+                                  const checked = activeUnits.includes(u.id);
+                                  return (
+                                    <button
+                                      key={u.id}
+                                      type="button"
+                                      onClick={() => {
+                                        const cur = new Set<TygosUnitId>(activeUnits);
+                                        if (cur.has(u.id)) {
+                                          if (cur.size <= 1) return;
+                                          cur.delete(u.id);
+                                        } else {
+                                          cur.add(u.id);
+                                        }
+                                        updateRestaurant(rest.id, { subscribedUnits: Array.from(cur) });
+                                      }}
+                                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold border transition-colors ${
+                                        checked
+                                          ? 'bg-amber-500/20 border-amber-500/50 text-amber-800 dark:text-amber-300'
+                                          : 'border-slate-200 dark:border-slate-700 text-slate-400'
+                                      }`}
+                                    >
+                                      {isEn ? u.id : u.nameAr.split('|')[0].trim()}
+                                    </button>
+                                  );
+                                })}
+                              </div>
                             </td>
                             <td className="px-4 py-3">
                               <span
@@ -4082,9 +4150,63 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                 ))}
               </div>
             </div>
+
+            {/* SuperAdmin-only OAuth & Cloud Domain Diagnostics */}
+            <div className="p-5 rounded-xl border border-amber-500/30 bg-amber-500/5 dark:bg-slate-900 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-amber-500" />
+                    <span>
+                      {isEn
+                        ? 'Super Admin OAuth & Domain Diagnostics'
+                        : 'تشخيص وروابط ربط Google OAuth والدومين (للسوبر أدمن فقط)'}
+                    </span>
+                  </h3>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    {isEn
+                      ? 'Hidden from public login. Use these exact origins inside Google Cloud Console & Supabase Auth.'
+                      : 'هذه البيانات مخفية تماماً عن الزوار في شاشة تسجيل الدخول وتظهر هنا للإدارة العليا فقط.'}
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs" dir="ltr">
+                {[
+                  {
+                    label: 'Authorized JavaScript Origin',
+                    val: typeof window !== 'undefined' ? window.location.origin : '',
+                  },
+                  {
+                    label: 'Supabase OAuth Callback URI',
+                    val: 'https://nqittyufcmylatplnhki.supabase.co/auth/v1/callback',
+                  },
+                ].map((item) => (
+                  <div
+                    key={item.label}
+                    className="p-2.5 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-semibold text-slate-400">{item.label}</div>
+                      <div className="font-mono text-[11px] text-slate-800 dark:text-slate-200 truncate">
+                        {item.val}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigator.clipboard?.writeText(item.val)}
+                      className="px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 text-[10px] font-bold hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+                    >
+                      Copy
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         )}
 
+        {activeTab === 'tygos_cms' && <TygosCmsTab />}
+        {activeTab === 'sql_and_links' && <SqlAndLinksHubTab />}
         {activeTab === 'sanfor_brain' && <SanforKnowledgeFeedTab />}
 
         {activeTab === 'smart_guide' && (

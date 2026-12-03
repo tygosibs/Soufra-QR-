@@ -1,4 +1,7 @@
-import { compressImageFileToDataUrl } from './imageCompression';
+import {
+  uploadDataUrlToSupabaseStorage,
+  uploadImageToSupabaseStorage,
+} from './supabaseStorage';
 
 export interface RenderedPdfPage {
   pageNumber: number;
@@ -8,11 +11,42 @@ export interface RenderedPdfPage {
   approxKb: number;
 }
 
+function measureDataUrlKb(dataUrl: string): number {
+  const commaIdx = dataUrl.indexOf(',');
+  const base64Len = commaIdx >= 0 ? dataUrl.length - commaIdx - 1 : dataUrl.length;
+  return Math.max(1, Math.round((base64Len * 3) / 4 / 1024));
+}
+
+function encodeCrispCanvasToTargetKb(
+  sourceCanvas: HTMLCanvasElement,
+  targetMaxKb = 98,
+): { dataUrl: string; approxKb: number } {
+  const qualities = [0.84, 0.76, 0.68, 0.60, 0.52];
+  let bestUrl = '';
+  let bestKb = Number.POSITIVE_INFINITY;
+
+  for (const q of qualities) {
+    let url = sourceCanvas.toDataURL('image/webp', q);
+    if (!url.startsWith('data:image/webp')) {
+      url = sourceCanvas.toDataURL('image/jpeg', q);
+    }
+    const kb = measureDataUrlKb(url);
+    if (kb < bestKb) {
+      bestKb = kb;
+      bestUrl = url;
+    }
+    if (kb <= targetMaxKb) {
+      return { dataUrl: url, approxKb: kb };
+    }
+  }
+
+  return { dataUrl: bestUrl, approxKb: bestKb };
+}
+
 /**
  * Converts a multi-page PDF menu uploaded by the restaurant owner into
- * lightweight compressed JPEG booklet pages in the browser.
- * Customers then flip through instant crisp pages inside "منيو الجدعنة"
- * without ever being prompted to download a heavy raw PDF file.
+ * lightweight compressed WebP/JPEG booklet pages (<= 100 KB) and uploads them
+ * to Supabase Storage.
  */
 export async function convertPdfFileToBookletPages(
   file: File,
@@ -20,12 +54,12 @@ export async function convertPdfFileToBookletPages(
     maxPages?: number;
     maxWidth?: number;
     quality?: number;
+    restaurantId?: string;
     onProgress?: (current: number, total: number) => void;
   },
 ): Promise<RenderedPdfPage[]> {
   const maxPages = options?.maxPages ?? 30;
-  const maxWidth = options?.maxWidth ?? 1240;
-  const quality = options?.quality ?? 0.82;
+  const maxWidth = options?.maxWidth ?? 1200;
 
   const pdfjs = await import('pdfjs-dist');
   pdfjs.GlobalWorkerOptions.workerSrc = new URL(
@@ -64,14 +98,17 @@ export async function convertPdfFileToBookletPages(
       canvas,
     }).promise;
 
-    const dataUrl = canvas.toDataURL('image/jpeg', quality);
-    const approxKb = Math.max(1, Math.round((dataUrl.length * 0.75) / 1024));
+    const encoded = encodeCrispCanvasToTargetKb(canvas, 98);
+    const uploaded = await uploadDataUrlToSupabaseStorage(encoded.dataUrl, {
+      folder: 'booklets',
+      restaurantId: options?.restaurantId || 'global',
+    });
     pages.push({
       pageNumber: p,
       defaultNameAr: `صفحة ${p}`,
       defaultNameEn: `Page ${p}`,
-      imageUrl: dataUrl,
-      approxKb,
+      imageUrl: uploaded.url,
+      approxKb: encoded.approxKb,
     });
   }
 
@@ -84,8 +121,11 @@ export async function convertPdfFileToBookletPages(
 export async function convertImageToBookletPage(
   file: File,
   index: number,
+  restaurantId?: string,
 ): Promise<RenderedPdfPage> {
-  const compressed = await compressImageFileToDataUrl(file, {
+  const uploaded = await uploadImageToSupabaseStorage(file, {
+    folder: 'booklets',
+    restaurantId: restaurantId || 'global',
     maxDimension: 1280,
     quality: 0.84,
   });
@@ -94,7 +134,7 @@ export async function convertImageToBookletPage(
     pageNumber: index + 1,
     defaultNameAr: baseName || `صفحة ${index + 1}`,
     defaultNameEn: baseName || `Page ${index + 1}`,
-    imageUrl: compressed.dataUrl,
-    approxKb: compressed.approxKb,
+    imageUrl: uploaded.url,
+    approxKb: uploaded.approxKb,
   };
 }

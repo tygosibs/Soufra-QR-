@@ -20,6 +20,8 @@ import {
   WorkShiftRecord,
 } from '../types/soufra';
 import { DEFAULT_LANDING_STUDIO } from './landingSkins';
+import { DEFAULT_SOUFRA_BACKDROP } from './landingBackdrops';
+import { createDefaultTygosCms, INITIAL_TIGO_KNOWLEDGE } from './tygosUnits';
 
 export const FULL_PERMISSIONS: EffectivePermissions = {
   canViewOrders: true,
@@ -217,6 +219,8 @@ export const INITIAL_RESTAURANTS: Restaurant[] = [
     currency: 'EGP',
     isOpen: true,
     isSuspended: false,
+    subscribedUnits: ['soufra', 'salaty', 'taklefy', 'hesabaty', 'fareeqy', 'amelai', 'kayan', 'alqayed'],
+    salatyUiStyle: 'navy_cream',
     whatsappConfig: {
       provider: 'wa_link',
       sharePhone: '201098765432',
@@ -263,6 +267,8 @@ export const INITIAL_RESTAURANTS: Restaurant[] = [
     currency: 'EGP',
     isOpen: true,
     isSuspended: false,
+    subscribedUnits: ['soufra', 'salaty', 'taklefy'],
+    salatyUiStyle: 'navy_cream',
     whatsappConfig: {
       provider: 'wa_link',
       sharePhone: '201122334455',
@@ -1300,11 +1306,11 @@ export const INITIAL_PLATFORM_CONFIG: PlatformLayoutConfig = {
   heroTitleAr: 'منظومة تشغيل كاملة لمطعمك وكافيهك: منيو QR ذكي، كاشير، كابتن، وشاشات مطبخ في مكان واحد',
   heroTitleEn: 'Complete Restaurant & Cafe OS: Interactive QR Menus, Cashier POS, Captain Floor & Kitchen KDS',
   heroSubtitleAr:
-    'حوّل طاولاتك إلى تجربة طلب تفاعلية بـ ١٠+ ثيمات مختلفة كلياً، فصل حسابات الضيوف على نفس الطاولة، ربط واتساب مجاني برقم الهاتف، وطباعة حرارية منفصلة لكل قسم.',
+    'حوّل طاولاتك إلى تجربة طلب تفاعلية بأكثر من ٤٥ سمة مختلفة كلياً، فصل حسابات الضيوف على نفس الطاولة، ربط واتساب مجاني برقم الهاتف، وطباعة حرارية منفصلة لكل قسم — مجانية لفترة محدودة.',
   heroSubtitleEn:
-    'Launch interactive QR menus with 10+ distinct layouts, multi-guest split table checks, commission-free WhatsApp phone ordering, and instant station-split thermal printing.',
-  ctaPrimaryAr: 'سجّل مطعمك الآن مجاناً',
-  ctaPrimaryEn: 'Register Your Restaurant Free',
+    'Launch interactive QR menus with 45+ distinct layouts, multi-guest split table checks, commission-free WhatsApp phone ordering, and instant station-split thermal printing — free for a limited time.',
+  ctaPrimaryAr: 'جرّب المنظومة مجاناً الآن',
+  ctaPrimaryEn: 'Try It Free Now',
   heroMedia: {
     mode: 'default_sanfor',
     imageUrl: '',
@@ -1313,16 +1319,16 @@ export const INITIAL_PLATFORM_CONFIG: PlatformLayoutConfig = {
     captionAr: '',
     captionEn: '',
   },
-  heroBackgroundImageUrl: '',
+  heroBackgroundImageUrl: DEFAULT_SOUFRA_BACKDROP,
   heroBackgroundOpacity: 18,
   landingSplashOffer: {
     enabled: false,
     badgeAr: 'هدية ترحيبية حصرية',
     badgeEn: 'Exclusive Welcome Gift',
-    titleAr: 'افتح منيو مطعمك الاحترافي الآن واحصل على خصم التفعيل',
-    titleEn: 'Launch Your Interactive QR Menu & Unlock Setup Bonus',
-    subtitleAr: 'تجربة كاملة تشمل شاشات الكاشير والكابتن والهوست والمطبخ مع ١٠+ ثيمات جاهزة بدون عمولات على الطلبات.',
-    subtitleEn: 'Includes Cashier, Captain, Host, Kitchen KDS, and 10+ themes with 0% commission per order.',
+    titleAr: 'افتح منيو مطعمك الاحترافي الآن مجاناً لفترة محدودة',
+    titleEn: 'Launch Your Interactive QR Menu Free for a Limited Time',
+    subtitleAr: 'تجربة كاملة تشمل شاشات الكاشير والكابتن والهوست والمطبخ مع ٤٥+ سمة جاهزة بدون عمولات على الطلبات.',
+    subtitleEn: 'Includes Cashier, Captain, Host, Kitchen KDS, and 45+ themes with 0% commission per order.',
     promoCode: 'SOUFRA2026',
     ctaAr: 'استلام الهدية الآن',
     ctaEn: 'Claim Welcome Gift',
@@ -1385,6 +1391,13 @@ export const INITIAL_PLATFORM_CONFIG: PlatformLayoutConfig = {
     { id: 'tables_qr', labelAr: 'الطاولات وأكواد QR', labelEn: 'Tables & QR', visible: true },
     { id: 'staff', labelAr: 'الموظفون والصلاحيات', labelEn: 'Staff & RBAC', visible: true },
     { id: 'themes', labelAr: 'استوديو الثيمات', labelEn: 'Theme Studio', visible: true },
+    { id: 'taklefy_cost', labelAr: 'تكاليفي · المخزون والتكلفة', labelEn: 'Taklefy · Stock & Cost', visible: true },
+    { id: 'hesabaty_finance', labelAr: 'حساباتي · المالية والضرائب', labelEn: 'Hesabaty · Finance & VAT', visible: true },
+    { id: 'fareeqy_hr', labelAr: 'فريقي · الرواتب والورديات', labelEn: 'Fareeqy · HR & Payroll', visible: true },
+    { id: 'amelai_crm', labelAr: 'عملائي · الولاء والـ CRM', labelEn: 'Amelai · CRM & Loyalty', visible: true },
+    { id: 'kayan_erp', labelAr: 'كيان · ربط الفروع ERP', labelEn: 'Kayan · Enterprise Sync', visible: true },
+    { id: 'alqayed_bi', labelAr: 'القائد · لوحة الملاك BI', labelEn: 'Al Qayed · Executive BI', visible: true },
+    { id: 'team_chat', labelAr: 'محادثات الفريق', labelEn: 'Team Chat', visible: true },
   ],
   landingSections: [
     { id: 'hero', labelAr: '01 · البداية ومحاكاة المسح والكاشير', labelEn: '01 · Overview & Live Simulation', visible: true },
@@ -1448,9 +1461,9 @@ export const INITIAL_PLATFORM_CONFIG: PlatformLayoutConfig = {
       questionEn: 'How do I register my restaurant and what is the pricing?',
       keywords: ['اسعار', 'سعر', 'باقه', 'باقات', 'اشتراك', 'تجربه', 'مجانا', 'تسجيل', 'بدايه', 'price', 'pricing', 'plan', 'trial', 'register', 'start'],
       answerAr:
-        'تقدر تسجّل مطعمك أو كافيهك مجاناً في دقايق من زرار "سجّل مطعمك الآن" فوق! بتاخد منيو QR بـ ١٠ ثيمات تفاعلية، كاشير، كابتن، هوست، شاشات مطبخ KDS، وربط واتساب مباشر بدون عمولات على الطلبات.',
+        'تقدر تسجّل مطعمك أو كافيهك مجاناً لفترة محدودة في دقايق! بتاخد منيو QR بـ ٤٥+ سمة وتصميم تفاعلي، كاشير، كابتن، هوست، شاشات مطبخ KDS، وربط واتساب مباشر بدون عمولات على الطلبات.',
       answerEn:
-        'You can register your restaurant or cafe for free in minutes via "Register Your Restaurant Now"! You get 10+ interactive QR menu themes, Cashier POS, Captain, Host, Kitchen KDS, and commission-free WhatsApp ordering.',
+        'You can register your restaurant or cafe free for a limited time in minutes! You get 45+ interactive QR menu themes, Cashier POS, Captain, Host, Kitchen KDS, and commission-free WhatsApp ordering.',
       quickRepliesAr: ['احكيلي عن شاشة الكاشير', 'إيه مميزات شاشات المطبخ؟', 'إزاي أختار ثيم المنيو؟'],
       quickRepliesEn: ['Tell me about Cashier POS', 'How does Kitchen KDS work?', 'Show Menu Themes'],
       scope: 'landing',
@@ -1503,4 +1516,7 @@ export const INITIAL_PLATFORM_CONFIG: PlatformLayoutConfig = {
       createdAt: '2026-01-01T00:00:00.000Z',
     },
   ],
+  tygosCms: createDefaultTygosCms(),
+  tigoKnowledge: INITIAL_TIGO_KNOWLEDGE,
+  disabledTygosUnits: [],
 };

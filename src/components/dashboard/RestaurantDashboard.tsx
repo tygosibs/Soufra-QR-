@@ -4,6 +4,8 @@ import {
   ArrowRight,
   BarChart3,
   BookOpen,
+  Calculator,
+  CheckCircle2,
   ChefHat,
   ChevronLeft,
   ChevronRight,
@@ -13,7 +15,11 @@ import {
   DoorOpen,
   ExternalLink,
   Gift,
+  HeartHandshake,
   Home,
+  Landmark,
+  Layers,
+  LayoutGrid,
   LogIn,
   LogOut,
   MapPin,
@@ -22,14 +28,23 @@ import {
   Palette,
   Printer,
   QrCode,
+  Search,
   Settings,
+  ShieldCheck,
+  Sliders,
+  Sparkles,
   Store,
+  TrendingUp,
+  UserCheck,
   Users,
   UtensilsCrossed,
   X,
 } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
+import { useTygos } from '../../contexts/TygosContext';
+import { TYGOS_UNITS_CATALOG } from '../../data/tygosUnits';
 import { DashboardTabConfig } from '../../types/soufra';
+import type { TygosUnitId } from '../../types/tygos';
 
 const AnalyticsOverviewTab = lazy(() =>
   import('./AnalyticsOverviewTab').then((m) => ({ default: m.AnalyticsOverviewTab })),
@@ -76,6 +91,27 @@ const EstablishmentSettingsTab = lazy(() =>
 const SmartUserGuideTab = lazy(() =>
   import('./SmartUserGuideTab').then((m) => ({ default: m.SmartUserGuideTab })),
 );
+const TaklefyWorkspace = lazy(() =>
+  import('../tygos/TaklefyWorkspace').then((m) => ({ default: m.TaklefyWorkspace })),
+);
+const HesabatyWorkspace = lazy(() =>
+  import('../tygos/HesabatyWorkspace').then((m) => ({ default: m.HesabatyWorkspace })),
+);
+const FareeqyWorkspace = lazy(() =>
+  import('../tygos/FareeqyWorkspace').then((m) => ({ default: m.FareeqyWorkspace })),
+);
+const AmelaiWorkspace = lazy(() =>
+  import('../tygos/AmelaiWorkspace').then((m) => ({ default: m.AmelaiWorkspace })),
+);
+const KayanWorkspace = lazy(() =>
+  import('../tygos/KayanWorkspace').then((m) => ({ default: m.KayanWorkspace })),
+);
+const AlQayedWorkspace = lazy(() =>
+  import('../tygos/AlQayedWorkspace').then((m) => ({ default: m.AlQayedWorkspace })),
+);
+const TeamChatWorkspace = lazy(() =>
+  import('../tygos/TeamChatWorkspace').then((m) => ({ default: m.TeamChatWorkspace })),
+);
 
 export type DashboardTab = DashboardTabConfig['id'] | 'settings' | 'smart_guide';
 
@@ -90,6 +126,12 @@ interface RestaurantDashboardProps {
   onOpenMenuPreview?: () => void;
   onOpenKds?: () => void;
   onBackToSuperAdmin?: () => void;
+  demoWorkspaceActive?: boolean;
+  onExitDemoWorkspace?: () => void;
+  onBackToHub?: () => void;
+  onOpenGlobalSearch?: () => void;
+  onOpenCostSimulator?: () => void;
+  onOpenAuditLog?: () => void;
 }
 
 const TAB_ICONS: Record<DashboardTabConfig['id'], typeof BarChart3> = {
@@ -106,10 +148,20 @@ const TAB_ICONS: Record<DashboardTabConfig['id'], typeof BarChart3> = {
   tables_qr: QrCode,
   staff: Users,
   themes: Palette,
+  taklefy_cost: Calculator,
+  hesabaty_finance: Landmark,
+  fareeqy_hr: UserCheck,
+  amelai_crm: HeartHandshake,
+  kayan_erp: Layers,
+  alqayed_bi: TrendingUp,
+  team_chat: MessageSquare,
 };
 
-const DAILY_OPS_IDS = new Set<DashboardTabConfig['id']>(['analytics', 'cashier_pos', 'captain_floor', 'host_floor']);
-const MANAGEMENT_IDS = new Set<DashboardTabConfig['id']>(['accountant_audit', 'customers', 'staff', 'whatsapp']);
+const SALATY_IDS = new Set<DashboardTabConfig['id']>(['cashier_pos', 'captain_floor', 'host_floor', 'printer', 'stations']);
+const SOUFRA_IDS = new Set<DashboardTabConfig['id']>(['analytics', 'menu', 'themes', 'tables_qr', 'whatsapp']);
+const FINANCE_COST_IDS = new Set<DashboardTabConfig['id']>(['taklefy_cost', 'hesabaty_finance', 'accountant_audit']);
+const PEOPLE_CRM_IDS = new Set<DashboardTabConfig['id']>(['fareeqy_hr', 'staff', 'amelai_crm', 'customers', 'team_chat']);
+const ENTERPRISE_BI_IDS = new Set<DashboardTabConfig['id']>(['kayan_erp', 'alqayed_bi']);
 
 const DASH_TAB_STORAGE_KEY = 'soufra_dash_tab_v1';
 
@@ -124,6 +176,12 @@ export function RestaurantDashboard({
   onOpenMenuPreview,
   onOpenKds,
   onBackToSuperAdmin,
+  demoWorkspaceActive = false,
+  onExitDemoWorkspace,
+  onBackToHub,
+  onOpenGlobalSearch,
+  onOpenCostSimulator,
+  onOpenAuditLog,
 }: RestaurantDashboardProps) {
   const {
     lang,
@@ -141,24 +199,52 @@ export function RestaurantDashboard({
     activeRestaurant,
     setActiveBranchId,
   } = useApp();
+  const { subscribedUnits, hasUnitAccess, toggleRestaurantUnit } = useTygos();
   const isEn = lang === 'en';
   const BackIcon = isRtl ? ArrowRight : ArrowLeft;
   const CrumbChevron = isRtl ? ChevronLeft : ChevronRight;
+  const isDemoSession = demoWorkspaceActive && !isAuthenticated;
 
   const [tabHistory, setTabHistory] = useState<DashboardTab[]>([]);
+  const [unitModalOpen, setUnitModalOpen] = useState(false);
+  const [cardsLauncherOpen, setCardsLauncherOpen] = useState(false);
   const restoredSessionRef = useRef(false);
 
-  // Enforce strict RBAC & screen isolation when an employee is logged in
+  // Enforce strict unit subscription + RBAC screen isolation
   const visibleTabs = useMemo(
     () =>
       platformConfig.dashboardTabs.filter((tab) => {
         if (!tab.visible) return false;
+        if (isDemoSession) return true;
+
+        // Check TYGOS unit subscription eligibility
+        const unitAllowed = (() => {
+          if (tab.id === 'analytics' || tab.id === 'staff' || tab.id === 'team_chat') return true;
+          if (tab.id === 'menu' || tab.id === 'themes' || tab.id === 'tables_qr' || tab.id === 'whatsapp' || tab.id === 'printer' || tab.id === 'stations') {
+            return hasUnitAccess('soufra') || hasUnitAccess('salaty');
+          }
+          if (tab.id === 'cashier_pos' || tab.id === 'captain_floor' || tab.id === 'host_floor') {
+            return hasUnitAccess('salaty');
+          }
+          if (tab.id === 'taklefy_cost') return hasUnitAccess('taklefy');
+          if (tab.id === 'hesabaty_finance' || tab.id === 'accountant_audit') {
+            return hasUnitAccess('hesabaty') || (hasUnitAccess('soufra') && tab.id === 'accountant_audit');
+          }
+          if (tab.id === 'fareeqy_hr') return hasUnitAccess('fareeqy');
+          if (tab.id === 'amelai_crm') return hasUnitAccess('amelai');
+          if (tab.id === 'customers') return hasUnitAccess('amelai') || hasUnitAccess('soufra');
+          if (tab.id === 'kayan_erp') return hasUnitAccess('kayan');
+          if (tab.id === 'alqayed_bi') return hasUnitAccess('alqayed');
+          return true;
+        })();
+
+        if (!unitAllowed) return false;
         if (!activeStaffUser || activeStaffUser.role === 'owner' || isSuperAdmin) return true;
         const p = activeStaffUser.permissions;
         const screens = activeStaffUser.allowedScreens || [];
         const role = activeStaffUser.role;
         const isManagerRole =
-          role === 'general_manager' || role === 'manager' || role === 'branch_manager';
+          role === 'manager' || role === 'branch_manager';
 
         if (tab.id === 'analytics') {
           return p.canViewShiftReports || screens.includes('shift_reports');
@@ -187,7 +273,7 @@ export function RestaurantDashboard({
           }
           return role === 'host' || role === 'hall_manager' || isManagerRole || screens.includes('host');
         }
-        if (tab.id === 'accountant_audit') {
+        if (tab.id === 'accountant_audit' || tab.id === 'hesabaty_finance') {
           return (
             role === 'accountant' ||
             isManagerRole ||
@@ -196,7 +282,15 @@ export function RestaurantDashboard({
             p.canEditDrawerFloat
           );
         }
-        if (tab.id === 'customers') return p.canManageCustomers;
+        if (tab.id === 'taklefy_cost') {
+          return isManagerRole || role === 'accountant' || role === 'kitchen' || role === 'bar' || role === 'pastry';
+        }
+        if (tab.id === 'fareeqy_hr') {
+          return isManagerRole || p.canManageStaff || role === 'accountant';
+        }
+        if (tab.id === 'amelai_crm' || tab.id === 'customers') return p.canManageCustomers;
+        if (tab.id === 'kayan_erp' || tab.id === 'alqayed_bi') return isManagerRole;
+        if (tab.id === 'team_chat') return true;
         if (tab.id === 'whatsapp') return p.canConfigureOperations;
         if (tab.id === 'printer') return p.canSettleChecks || p.canManageStations;
         if (tab.id === 'stations') return p.canManageStations;
@@ -208,10 +302,10 @@ export function RestaurantDashboard({
         if (tab.id === 'themes') return p.canEditMenu || p.canConfigureOperations;
         return false;
       }),
-    [platformConfig.dashboardTabs, activeStaffUser, isSuperAdmin],
+    [platformConfig.dashboardTabs, isDemoSession, activeStaffUser, isSuperAdmin, hasUnitAccess],
   );
 
-  const canAccessSettings = !activeStaffUser || activeStaffUser.role === 'owner' || isSuperAdmin;
+  const canAccessSettings = isDemoSession || !activeStaffUser || activeStaffUser.role === 'owner' || isSuperAdmin;
 
   // Restore last visited valid tab once from sessionStorage
   useEffect(() => {
@@ -247,6 +341,7 @@ export function RestaurantDashboard({
 
   const navigateTab = useCallback(
     (tab: DashboardTab, pushHistory = true) => {
+      setCardsLauncherOpen(false);
       if (tab !== activeTab) {
         if (pushHistory) {
           setTabHistory((prev) => [...prev.slice(-14), activeTab]);
@@ -290,15 +385,26 @@ export function RestaurantDashboard({
     branches.find((b) => b.id === activeRestaurant.activeBranchId) || branches[0];
 
   const ownerNeedsSetup =
+    !isDemoSession &&
     isAuthenticated &&
     !activeStaffUser &&
     !isSuperAdmin &&
     (activeRestaurant.id === 'empty_placeholder' ||
       (Boolean(authUserId) && !restaurants.some((r) => r.ownerId === authUserId)));
 
-  const dailyOpsTabs = visibleTabs.filter((t) => DAILY_OPS_IDS.has(t.id));
-  const managementTabs = visibleTabs.filter((t) => MANAGEMENT_IDS.has(t.id));
-  const identityTabs = visibleTabs.filter((t) => !DAILY_OPS_IDS.has(t.id) && !MANAGEMENT_IDS.has(t.id));
+  const soufraTabs = visibleTabs.filter((t) => SOUFRA_IDS.has(t.id));
+  const salatyTabs = visibleTabs.filter((t) => SALATY_IDS.has(t.id));
+  const financeCostTabs = visibleTabs.filter((t) => FINANCE_COST_IDS.has(t.id));
+  const peopleCrmTabs = visibleTabs.filter((t) => PEOPLE_CRM_IDS.has(t.id));
+  const enterpriseBiTabs = visibleTabs.filter((t) => ENTERPRISE_BI_IDS.has(t.id));
+  const otherTabs = visibleTabs.filter(
+    (t) =>
+      !SOUFRA_IDS.has(t.id) &&
+      !SALATY_IDS.has(t.id) &&
+      !FINANCE_COST_IDS.has(t.id) &&
+      !PEOPLE_CRM_IDS.has(t.id) &&
+      !ENTERPRISE_BI_IDS.has(t.id),
+  );
 
   const renderSidebarGroup = (titleAr: string, titleEn: string, groupTabs: DashboardTabConfig[]) => {
     if (groupTabs.length === 0) return null;
@@ -433,12 +539,15 @@ export function RestaurantDashboard({
           )}
         </div>
 
-        {/* Grouped Navigation Links */}
+        {/* Grouped Navigation Links by TYGOS Module */}
         {!ownerNeedsSetup && (
           <nav className="space-y-2">
-            {renderSidebarGroup('التشغيل اليومي', 'Daily Operations', dailyOpsTabs)}
-            {renderSidebarGroup('الإدارة والكادر', 'Management & Staff', managementTabs)}
-            {renderSidebarGroup('الهوية والإعدادات', 'Identity & Setup', identityTabs)}
+            {renderSidebarGroup('سفرة والمنيو', 'Soufra QR Menu', soufraTabs)}
+            {renderSidebarGroup('صالتي والكاشير', 'Salaty POS & Floor', salatyTabs)}
+            {renderSidebarGroup('تكاليفي وحساباتي', 'Cost & Finance', financeCostTabs)}
+            {renderSidebarGroup('فريقي وعملائي', 'Team HR & CRM', peopleCrmTabs)}
+            {renderSidebarGroup('كيان والقائد', 'Kayan & Al Qayed BI', enterpriseBiTabs)}
+            {renderSidebarGroup('شاشات تانية', 'Other', otherTabs)}
 
             {canAccessSettings && (
               <button
@@ -452,53 +561,142 @@ export function RestaurantDashboard({
               >
                 <Settings className="w-4 h-4 shrink-0" />
                 <span className="whitespace-normal break-words leading-snug">
-                  {isEn ? 'Settings, Branches & Shifts' : 'إعدادات المنشأة والفروع والورديات'}
+                  {isEn ? 'Settings, Branches & Shifts' : 'إعدادات المطعم والفروع والورديات'}
                 </span>
               </button>
             )}
 
-            {/* Quick Workspace Jumps: Kitchen KDS & Live QR Menu */}
-            {(onOpenKds || onOpenMenuPreview) && (
-              <div className="pt-2 mt-2 border-t border-white/15 space-y-1">
-                {onOpenKds && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (isMobileDrawer) onSetSidebarOpen(false);
-                      onOpenKds();
-                    }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-xl text-[#FBF7EF]/90 hover:bg-white/10 text-start transition-colors"
-                  >
-                    <ChefHat className="w-4 h-4 shrink-0 text-[#FDBA74]" />
-                    <span className="whitespace-normal break-words">
-                      {isEn ? 'Kitchen Screens (KDS)' : 'شاشات المطبخ الحية'}
-                    </span>
-                  </button>
-                )}
-
-                {onOpenMenuPreview && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (isMobileDrawer) onSetSidebarOpen(false);
-                      onOpenMenuPreview();
-                    }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-xl text-[#FBF7EF]/90 hover:bg-white/10 text-start transition-colors"
-                  >
-                    <ExternalLink className="w-4 h-4 shrink-0 text-[#FDBA74]" />
-                    <span className="whitespace-normal break-words">
-                      {isEn ? 'Preview Live QR Menu' : 'معاينة المنيو الإلكتروني'}
-                    </span>
-                  </button>
-                )}
+            {/* Quick Tools */}
+            <div className="pt-2 mt-2 border-t border-white/15 space-y-1">
+              <div className="px-3 pt-1 pb-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#FDBA74]/90">
+                {isEn ? 'Quick Tools' : 'أدوات سريعة'}
               </div>
-            )}
+
+              {onOpenGlobalSearch && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isMobileDrawer) onSetSidebarOpen(false);
+                    onOpenGlobalSearch();
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-semibold rounded-xl text-[#FBF7EF]/90 hover:bg-white/10 text-start transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Search className="w-4 h-4 shrink-0 text-[#FDBA74]" />
+                    <span>{isEn ? 'Global Search' : 'البحث الشامل'}</span>
+                  </span>
+                  <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-[#FDBA74]">
+                    ⌘K
+                  </kbd>
+                </button>
+              )}
+
+              {onOpenCostSimulator && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isMobileDrawer) onSetSidebarOpen(false);
+                    onOpenCostSimulator();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-xl text-[#FBF7EF]/90 hover:bg-white/10 text-start transition-colors"
+                >
+                  <Sliders className="w-4 h-4 shrink-0 text-[#FDBA74]" />
+                  <span className="whitespace-normal break-words">
+                    {isEn ? 'Price & Margin Simulator' : 'محاكي الأسعار والأرباح'}
+                  </span>
+                </button>
+              )}
+
+              {onOpenAuditLog && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isMobileDrawer) onSetSidebarOpen(false);
+                    onOpenAuditLog();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-xl text-[#FBF7EF]/90 hover:bg-white/10 text-start transition-colors"
+                >
+                  <ShieldCheck className="w-4 h-4 shrink-0 text-[#FDBA74]" />
+                  <span className="whitespace-normal break-words">
+                    {isEn ? 'Audit & Security Log' : 'سجل الرقابة والأمان'}
+                  </span>
+                </button>
+              )}
+
+              {onOpenKds && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isMobileDrawer) onSetSidebarOpen(false);
+                    onOpenKds();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-xl text-[#FBF7EF]/90 hover:bg-white/10 text-start transition-colors"
+                >
+                  <ChefHat className="w-4 h-4 shrink-0 text-[#FDBA74]" />
+                  <span className="whitespace-normal break-words">
+                    {isEn ? 'Kitchen Screens (KDS)' : 'شاشات المطبخ الحية'}
+                  </span>
+                </button>
+              )}
+
+              {onOpenMenuPreview && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isMobileDrawer) onSetSidebarOpen(false);
+                    onOpenMenuPreview();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-xl text-[#FBF7EF]/90 hover:bg-white/10 text-start transition-colors"
+                >
+                  <ExternalLink className="w-4 h-4 shrink-0 text-[#FDBA74]" />
+                  <span className="whitespace-normal break-words">
+                    {isEn ? 'Preview Live QR Menu' : 'معاينة المنيو الإلكتروني'}
+                  </span>
+                </button>
+              )}
+
+              {(onBackToHub || onExitDemoWorkspace) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isMobileDrawer) onSetSidebarOpen(false);
+                    if (isDemoSession && onExitDemoWorkspace) {
+                      onExitDemoWorkspace();
+                    } else if (onBackToHub) {
+                      onBackToHub();
+                    }
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-xl text-[#FDBA74] hover:bg-white/10 text-start transition-colors"
+                >
+                  <Home className="w-4 h-4 shrink-0" />
+                  <span className="whitespace-normal break-words">
+                    {isEn ? 'Back to TYGOS Platform' : 'العودة لمنصة TYGOS'}
+                  </span>
+                </button>
+              )}
+            </div>
           </nav>
         )}
       </div>
 
-      {/* Pinned Smart User Guide Button + Account Footer */}
+      {/* Pinned Smart User Guide + Manage TYGOS Units + Account Footer */}
       <div className="space-y-2.5 pt-2 border-t border-white/15">
+        {!ownerNeedsSetup && canAccessSettings && (
+          <button
+            type="button"
+            onClick={() => setUnitModalOpen(true)}
+            className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-extrabold bg-[#0E1B3D] text-[#FBF7EF] border border-[#E8833A]/40 hover:bg-[#10224E] transition-colors text-start"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Sparkles className="w-4 h-4 shrink-0 text-[#E8833A]" />
+              <span>{isEn ? 'TYGOS Units' : 'تفعيل وحدات TYGOS'}</span>
+            </span>
+            <span className="text-[11px] font-mono text-[#FDBA74] tabular-nums">
+              {subscribedUnits.length}/8
+            </span>
+          </button>
+        )}
+
         {!ownerNeedsSetup && (
           <button
             type="button"
@@ -595,27 +793,65 @@ export function RestaurantDashboard({
 
       {/* Main Content Area */}
       <main className="flex-1 min-w-0 space-y-5">
+        {isDemoSession && (
+          <div className="p-3.5 rounded-2xl border border-[#E8833A]/50 bg-[#E8833A]/10 flex flex-wrap items-center justify-between gap-3 text-xs no-print">
+            <div className="space-y-0.5">
+              <div className="font-extrabold text-[#0E2356] dark:text-[#FDBA74]">
+                {isEn
+                  ? 'Live Interactive Demo Sandbox — Saffron Bistro'
+                  : 'وضع التجربة المباشرة — جرّب الكاشير والمنيو والمطبخ والمحاسبة براحتك'}
+              </div>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                {isEn
+                  ? 'Test POS, KDS, BOM costing, VAT journals, HR, CRM, and team chat freely without affecting live accounts.'
+                  : 'كل تجربة هنا فورية ومش بتأثر على أي حساب حقيقي لحد ما تسجّل مطعمك.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => (onRegisterEstablishment ? onRegisterEstablishment() : onOpenAuth())}
+                className="px-3.5 py-2 rounded-xl bg-[#0E2356] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 font-extrabold hover:opacity-90 whitespace-nowrap"
+              >
+                {isEn ? 'Register My Real Venue Now' : 'سجّل مطعمك دلوقتي'}
+              </button>
+              {(onExitDemoWorkspace || onBackToHub) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onExitDemoWorkspace) onExitDemoWorkspace();
+                    else if (onBackToHub) onBackToHub();
+                  }}
+                  className="px-3.5 py-2 rounded-xl border border-[#0E2356]/30 dark:border-slate-700 bg-white dark:bg-slate-900 text-[#0E2356] dark:text-slate-200 font-bold hover:bg-[#F3EBDD] whitespace-nowrap"
+                >
+                  {isEn ? 'Back to TYGOS Hub' : 'الرجوع للرئيسية'}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {isSuperAdmin && onBackToSuperAdmin && activeRestaurant.id !== 'empty_placeholder' && (
           <div className="p-3.5 rounded-2xl border border-[#E8833A]/40 bg-[#E8833A]/10 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="font-bold text-[#0E1B3D] dark:text-amber-200">
               {isEn
-                ? `Super Admin Remote Management: [${activeRestaurant.facilityCode || activeRestaurant.slug}] ${activeRestaurant.nameEn}`
-                : `وضع إدارة السوبر أدمن عن بُعد: [${activeRestaurant.facilityCode || activeRestaurant.slug}] ${activeRestaurant.nameAr}`}
+                ? `Super Admin Control: [${activeRestaurant.facilityCode || activeRestaurant.slug}] ${activeRestaurant.nameEn}`
+                : `بتتحكم دلوقتي في مطعم: [${activeRestaurant.facilityCode || activeRestaurant.slug}] ${activeRestaurant.nameAr}`}
             </div>
             <button
               type="button"
               onClick={onBackToSuperAdmin}
               className="px-3.5 py-1.5 rounded-lg bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 font-bold hover:opacity-90 whitespace-nowrap"
             >
-              {isEn ? '← Return to Super Admin Console' : '← العودة للوحة السوبر أدمن'}
+              {isEn ? '← Back to Super Admin' : '← ارجع للوحة السوبر أدمن'}
             </button>
           </div>
         )}
 
-        {/* Navigation History Stack (Back / Home) + Breadcrumb Bar */}
+        {/* Navigation History Stack (Back / Home / Cards Hub) + Breadcrumb Bar */}
         {!ownerNeedsSetup && (
           <div className="px-4 py-2.5 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF] dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3 no-print">
-            <div className="flex items-center gap-2 text-xs min-w-0">
+            <div className="flex flex-wrap items-center gap-2 text-xs min-w-0">
               <button
                 type="button"
                 onClick={handleGoBack}
@@ -635,9 +871,22 @@ export function RestaurantDashboard({
                 <span>{isEn ? 'Home' : 'الرئيسية'}</span>
               </button>
 
+              <button
+                type="button"
+                onClick={() => setCardsLauncherOpen((v) => !v)}
+                className={`px-3 py-1.5 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors ${
+                  cardsLauncherOpen
+                    ? 'border-[#E8833A] bg-[#E8833A] text-slate-950'
+                    : 'border-[#14285A]/25 dark:border-slate-700 bg-white dark:bg-slate-800 text-[#14285A] dark:text-[#FDBA74] hover:border-[#E8833A]'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>{isEn ? 'All Screens (Cards)' : 'كل الشاشات (بطاقات)'}</span>
+              </button>
+
               <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 truncate ps-1">
                 <span className="hidden sm:inline font-semibold">
-                  {isEn ? 'Workspace' : 'لوحة الإدارة'}
+                  {isEn ? 'Workspace' : 'المساحة'}
                 </span>
                 <CrumbChevron className="w-3.5 h-3.5 hidden sm:inline shrink-0" />
                 <span className="font-extrabold text-[#0E1B3D] dark:text-white truncate">
@@ -652,9 +901,158 @@ export function RestaurantDashboard({
               className="px-3 py-1.5 rounded-xl bg-[#14285A]/10 dark:bg-[#E8833A]/15 text-[#14285A] dark:text-[#FDBA74] text-xs font-extrabold inline-flex items-center gap-1.5 hover:opacity-85 shrink-0"
             >
               <BookOpen className="w-3.5 h-3.5" />
-              <span>{isEn ? 'Guide' : 'دليل الاستخدام'}</span>
+              <span>{isEn ? 'Guide' : 'شرح سريع'}</span>
             </button>
           </div>
+        )}
+
+        {/* Cards-with-Buttons Quick Hub */}
+        {cardsLauncherOpen && !ownerNeedsSetup && (
+          <section className="rounded-2xl border-2 border-[#E8833A]/50 bg-[#FBF7EF] dark:bg-slate-900 p-4 sm:p-5 space-y-4 shadow-md no-print">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E6D9C3] dark:border-slate-800">
+              <div>
+                <h2 className="text-sm sm:text-base font-extrabold text-[#0E1B3D] dark:text-white">
+                  {isEn ? 'All Screens Organized in Cards' : 'كل شاشات مطعمك متجمعة في بطاقات سهلة'}
+                </h2>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                  {isEn
+                    ? 'Click any button inside a card to jump directly into that screen.'
+                    : 'دوس على أي زرار جوه البطاقة عشان تفتح الشاشة على طول من غير ما تدور في القوائم.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCardsLauncherOpen(false)}
+                className="p-1.5 rounded-xl border border-[#E6D9C3] dark:border-slate-700 hover:bg-white dark:hover:bg-slate-800"
+                aria-label={isEn ? 'Close Cards' : 'إغلاق البطاقات'}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+              {[
+                {
+                  key: 'salaty',
+                  titleAr: 'صالتي والكاشير',
+                  titleEn: 'Salaty POS & Floor',
+                  descAr: 'الكاشير، الكابتن، الهوست، المطبخ والطباعة',
+                  descEn: 'Cashier, Captain, Host, KDS & Thermal Print',
+                  tabs: salatyTabs,
+                  extraAction: onOpenKds
+                    ? {
+                        labelAr: 'افتح شاشات المطبخ KDS',
+                        labelEn: 'Open Kitchen KDS',
+                        onClick: () => {
+                          setCardsLauncherOpen(false);
+                          onOpenKds();
+                        },
+                      }
+                    : null,
+                },
+                {
+                  key: 'soufra',
+                  titleAr: 'سفرة والمنيو الإلكتروني',
+                  titleEn: 'Soufra QR & Menu',
+                  descAr: 'الأصناف، الأشكال، أكواد الطاولات والواتساب',
+                  descEn: 'Items, Themes Studio, Table QR & WhatsApp',
+                  tabs: soufraTabs,
+                  extraAction: onOpenMenuPreview
+                    ? {
+                        labelAr: 'معاينة المنيو للزبون',
+                        labelEn: 'Preview Guest Menu',
+                        onClick: () => {
+                          setCardsLauncherOpen(false);
+                          onOpenMenuPreview();
+                        },
+                      }
+                    : null,
+                },
+                {
+                  key: 'finance',
+                  titleAr: 'تكاليفي وحساباتي',
+                  titleEn: 'Costs & Accounting',
+                  descAr: 'تكلفة الطبق، المخزن، الخزائن والضرايب',
+                  descEn: 'Recipes, Inventory, Vaults & Tax Audit',
+                  tabs: financeCostTabs,
+                  extraAction: null,
+                },
+                {
+                  key: 'people',
+                  titleAr: 'فريقي وعملائي',
+                  titleEn: 'Team HR & Customers',
+                  descAr: 'الموظفين، الرواتب، الولاء وشات الشغل',
+                  descEn: 'Staff, Payroll, Loyalty CRM & Team Chat',
+                  tabs: peopleCrmTabs,
+                  extraAction: null,
+                },
+                {
+                  key: 'bi',
+                  titleAr: 'كيان والقائد والإعدادات',
+                  titleEn: 'Branches, BI & Settings',
+                  descAr: 'أرباح الفروع، القائد BI، وإعدادات المنشأة',
+                  descEn: 'Multi-Branch, BI Analytics & Venue Settings',
+                  tabs: enterpriseBiTabs.concat(otherTabs),
+                  extraAction: canAccessSettings
+                    ? {
+                        labelAr: 'إعدادات المطعم والفروع',
+                        labelEn: 'Venue & Branch Settings',
+                        onClick: () => navigateTab('settings'),
+                      }
+                    : null,
+                },
+              ]
+                .filter((card) => card.tabs.length > 0 || card.extraAction)
+                .map((card) => (
+                  <div
+                    key={card.key}
+                    className="rounded-2xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-800/80 p-4 flex flex-col justify-between gap-3"
+                  >
+                    <div>
+                      <div className="text-sm font-extrabold text-[#0E1B3D] dark:text-white">
+                        {isEn ? card.titleEn : card.titleAr}
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        {isEn ? card.descEn : card.descAr}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      {card.tabs.map((tab) => {
+                        const Icon = TAB_ICONS[tab.id];
+                        const isActive = activeTab === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => navigateTab(tab.id)}
+                            className={`px-3 py-2 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors ${
+                              isActive
+                                ? 'bg-[#E8833A] border-[#E8833A] text-slate-950'
+                                : 'bg-[#FBF7EF] dark:bg-slate-900 border-[#E6D9C3] dark:border-slate-700 text-[#0E1B3D] dark:text-slate-200 hover:border-[#E8833A]'
+                            }`}
+                          >
+                            <Icon className="w-3.5 h-3.5 text-[#E8833A] shrink-0" />
+                            <span>{isEn ? tab.labelEn : tab.labelAr}</span>
+                          </button>
+                        );
+                      })}
+
+                      {card.extraAction && (
+                        <button
+                          type="button"
+                          onClick={card.extraAction.onClick}
+                          className="px-3 py-2 rounded-xl bg-[#14285A] text-white dark:bg-[#E8833A] dark:text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 hover:opacity-90"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                          <span>{isEn ? card.extraAction.labelEn : card.extraAction.labelAr}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+            </div>
+          </section>
         )}
 
         {/* Onboarding Gate if Authenticated Owner hasn't created their establishment yet */}
@@ -691,7 +1089,18 @@ export function RestaurantDashboard({
           </div>
         ) : (
           <Suspense fallback={tabSuspenseFallback}>
-            {activeTab === 'analytics' && <AnalyticsOverviewTab />}
+            {activeTab === 'analytics' && (
+              <AnalyticsOverviewTab
+                onNavigateTab={(tabId) => navigateTab(tabId as DashboardTab)}
+                onOpenCostSimulator={onOpenCostSimulator}
+                onOpenAuditLog={onOpenAuditLog}
+                onOpenKds={onOpenKds}
+                onOpenMenuPreview={onOpenMenuPreview}
+                onOpenTigoWithPrompt={(prompt) => {
+                  window.dispatchEvent(new CustomEvent('tygos:open-tigo', { detail: { prompt } }));
+                }}
+              />
+            )}
             {activeTab === 'cashier_pos' && <CashierPosScreen />}
             {activeTab === 'captain_floor' && <CaptainFloorScreen />}
             {activeTab === 'host_floor' && <HostFloorScreen />}
@@ -704,6 +1113,22 @@ export function RestaurantDashboard({
             {activeTab === 'tables_qr' && <TablesQrTab onOpenTableMenu={onOpenTableMenu} />}
             {activeTab === 'staff' && <StaffRbacTab />}
             {activeTab === 'themes' && <ThemeCustomizerTab onPreviewLive={onOpenMenuPreview} />}
+            {activeTab === 'taklefy_cost' && <TaklefyWorkspace />}
+            {activeTab === 'hesabaty_finance' && <HesabatyWorkspace />}
+            {activeTab === 'fareeqy_hr' && <FareeqyWorkspace />}
+            {activeTab === 'amelai_crm' && <AmelaiWorkspace />}
+            {activeTab === 'team_chat' && <TeamChatWorkspace />}
+            {activeTab === 'kayan_erp' && (
+              <KayanWorkspace onNavigateTab={(tabId) => navigateTab(tabId as DashboardTab)} />
+            )}
+            {activeTab === 'alqayed_bi' && (
+              <AlQayedWorkspace
+                onNavigateTab={(tabId) => navigateTab(tabId as DashboardTab)}
+                onOpenTigoWithPrompt={(prompt) => {
+                  window.dispatchEvent(new CustomEvent('tygos:open-tigo', { detail: { prompt } }));
+                }}
+              />
+            )}
             {activeTab === 'settings' && <EstablishmentSettingsTab />}
             {activeTab === 'smart_guide' && (
               <SmartUserGuideTab
@@ -716,6 +1141,90 @@ export function RestaurantDashboard({
           </Suspense>
         )}
       </main>
+
+      {/* Instant Single-Account TYGOS Module Activation Modal */}
+      {unitModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4 no-print"
+          onClick={() => setUnitModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-3xl rounded-2xl border border-[#E6D9C3] dark:border-slate-700 bg-[#FBF7EF] dark:bg-slate-900 shadow-2xl overflow-hidden flex flex-col max-h-[88vh]"
+          >
+            <div className="px-5 py-4 bg-[#14285A] text-white flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm sm:text-base font-extrabold">
+                  {isEn ? 'Activate & Manage TYGOS Units on This Account' : 'إدارة وتفعيل وحدات TYGOS على حساب منشأتك الموحد'}
+                </h3>
+                <p className="text-[11px] text-[#FDBA74] mt-0.5">
+                  {isEn
+                    ? 'Add any unit instantly without re-entering menus, orders, or staff.'
+                    : 'أضف أي وحدة فوراً على نفس البيانات دون فقدان أو إعادة إدخال أي أصناف أو فواتير.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setUnitModalOpen(false)}
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {TYGOS_UNITS_CATALOG.filter(
+                (u) => !(platformConfig.disabledTygosUnits || []).includes(u.id),
+              ).map((u) => {
+                const active = hasUnitAccess(u.id);
+                const selectedDirectly = subscribedUnits.includes(u.id);
+                return (
+                  <div
+                    key={u.id}
+                    className={`p-4 rounded-xl border flex flex-col justify-between gap-3 ${
+                      active
+                        ? 'border-emerald-400 dark:border-emerald-700 bg-white dark:bg-slate-800'
+                        : 'border-[#E6D9C3] dark:border-slate-700 bg-white/60 dark:bg-slate-900/50'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-[#0E1B3D] dark:text-white">
+                          {isEn ? u.nameEn : u.nameAr}
+                        </span>
+                        <span className="text-[11px] font-mono font-bold text-[#E8833A]">
+                          {isEn ? u.monthlyLabelEn : u.monthlyLabelAr}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1">
+                        {isEn ? u.subtitleEn : u.subtitleAr}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-700">
+                      <span className={`text-[11px] font-bold inline-flex items-center gap-1 ${active ? 'text-emerald-600' : 'text-slate-500'}`}>
+                        {active && <CheckCircle2 className="w-3.5 h-3.5" />}
+                        {active ? (isEn ? 'Unlocked' : 'مفعّلة') : (isEn ? 'Inactive' : 'غير مفعّلة')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => toggleRestaurantUnit(u.id as TygosUnitId)}
+                        className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition-colors ${
+                          selectedDirectly
+                            ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                            : 'bg-[#0E1B3D] text-white dark:bg-[#E8833A] dark:text-slate-950'
+                        }`}
+                      >
+                        {selectedDirectly
+                          ? isEn ? 'Deactivate' : 'إلغاء التفعيل'
+                          : isEn ? 'Activate Unit' : 'تفعيل فوري'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

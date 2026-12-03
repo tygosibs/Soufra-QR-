@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
-import { compressImageFileToDataUrl } from '../../lib/imageCompression';
+import { uploadImageToSupabaseStorage } from '../../lib/supabaseStorage';
 import { buildBirthdayOfferWhatsAppText, buildWhatsAppShareUrl } from '../../lib/thermalPrinter';
 import { MediaAspectPreset, MenuOffer, OrderType, RestaurantBranch, RestaurantPromoCode } from '../../types/soufra';
 import { SmartMediaFrame } from '../SmartMediaFrame';
@@ -748,11 +748,13 @@ export function CustomersOffersTab() {
                         const file = e.target.files?.[0];
                         e.target.value = '';
                         if (!file) return;
-                        const compressed = await compressImageFileToDataUrl(file, {
+                        const uploaded = await uploadImageToSupabaseStorage(file, {
+                          folder: 'offers',
+                          restaurantId: activeRestaurant.id,
                           maxDimension: 1000,
                           quality: 0.8,
                         });
-                        setOfferBgImageUrl(compressed.dataUrl);
+                        setOfferBgImageUrl(uploaded.url);
                       }}
                     />
                   </label>

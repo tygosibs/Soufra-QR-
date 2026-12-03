@@ -83,6 +83,7 @@ export function KitchenDepartmentsView() {
   const [activeStation, setActiveStation] = useState<string>(
     canSeeAllStations ? 'all' : visibleStations[0]?.stationKey || 'all',
   );
+  const [viewMode, setViewMode] = useState<'cards' | 'kanban'>('cards');
   const [ticketModal, setTicketModal] = useState<FormattedTicket | null>(null);
   const [toast, setToast] = useState<string>('');
 
@@ -149,6 +150,13 @@ export function KitchenDepartmentsView() {
     setTimeout(() => setToast(''), 3000);
   };
 
+  const kanbanColumns: Array<{ state: ItemPrepState; ar: string; en: string }> = [
+    { state: 'pending', ar: 'جديد', en: 'New / Pending' },
+    { state: 'preparing', ar: 'جاري التحضير', en: 'Preparing' },
+    { state: 'ready', ar: 'جاهز للتقديم', en: 'Ready' },
+    { state: 'served', ar: 'تم التسليم', en: 'Served' },
+  ];
+
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
       {/* Header & Station Tabs */}
@@ -164,34 +172,61 @@ export function KitchenDepartmentsView() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-          {canSeeAllStations && (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 p-1 bg-[#FAF6EE] dark:bg-slate-900 rounded-xl border border-[#E4D8C5] dark:border-slate-800">
             <button
               type="button"
-              onClick={() => setActiveStation('all')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
-                activeStation === 'all'
-                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400'
+              onClick={() => setViewMode('cards')}
+              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors ${
+                viewMode === 'cards'
+                  ? 'bg-[#0E2356] text-white dark:bg-[#F97316] dark:text-slate-950'
+                  : 'text-slate-600 dark:text-slate-300'
               }`}
             >
-              {isEn ? 'All Stations' : 'كل الأقسام'}
+              {isEn ? 'Order Cards' : 'كروت الطلبات'}
             </button>
-          )}
-          {visibleStations.map((st) => (
             <button
-              key={st.id}
               type="button"
-              onClick={() => setActiveStation(st.stationKey)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
-                activeStation === st.stationKey
-                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400'
+              onClick={() => setViewMode('kanban')}
+              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors ${
+                viewMode === 'kanban'
+                  ? 'bg-[#0E2356] text-white dark:bg-[#F97316] dark:text-slate-950'
+                  : 'text-slate-600 dark:text-slate-300'
               }`}
             >
-              {isEn ? st.nameEn : st.nameAr}
+              {isEn ? '4-Column Kanban' : 'كانبان 4 أعمدة'}
             </button>
-          ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
+            {canSeeAllStations && (
+              <button
+                type="button"
+                onClick={() => setActiveStation('all')}
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                  activeStation === 'all'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                {isEn ? 'All Stations' : 'كل الأقسام'}
+              </button>
+            )}
+            {visibleStations.map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => setActiveStation(st.stationKey)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                  activeStation === st.stationKey
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                {isEn ? st.nameEn : st.nameAr}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -238,7 +273,80 @@ export function KitchenDepartmentsView() {
         </div>
       )}
 
-      {/* Order Cards Grid */}
+      {/* 4-Column Kanban Board */}
+      {viewMode === 'kanban' ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+          {kanbanColumns.map((col) => {
+            const itemsInCol = filteredOrders.flatMap((o) =>
+              o.visibleItems
+                .filter((it) => it.prepState === col.state)
+                .map((it) => ({ order: o, item: it })),
+            );
+            return (
+              <div
+                key={col.state}
+                className="rounded-2xl border border-[#E4D8C5] dark:border-slate-800 bg-[#FAF6EE] dark:bg-slate-900 p-3.5 space-y-3"
+              >
+                <div className="flex items-center justify-between pb-2 border-b border-[#E4D8C5] dark:border-slate-800">
+                  <span className="text-xs font-extrabold text-[#0E2356] dark:text-white">
+                    {isEn ? col.en : col.ar}
+                  </span>
+                  <span className="font-mono text-xs font-bold text-[#F97316] tabular-nums">
+                    {itemsInCol.length}
+                  </span>
+                </div>
+                <div className="space-y-2.5 max-h-[540px] overflow-y-auto">
+                  {itemsInCol.length === 0 ? (
+                    <div className="py-6 text-center text-[11px] text-slate-400">
+                      {isEn ? 'Empty stage' : 'لا توجد أصناف'}
+                    </div>
+                  ) : (
+                    itemsInCol.map(({ order, item }) => (
+                      <div
+                        key={item.id}
+                        className="p-3 rounded-xl border border-[#E4D8C5] dark:border-slate-800 bg-white dark:bg-slate-950 space-y-2 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-slate-500">
+                          <span className="font-bold text-[#0E2356] dark:text-white">
+                            #{order.orderNumber} · {order.tableNumber || order.orderType}
+                          </span>
+                          <span>{isEn ? item.stationNameEn : item.stationNameAr}</span>
+                        </div>
+                        <div className="font-bold text-[#0E2356] dark:text-white">
+                          <span className="text-[#F97316] font-mono me-1">{item.quantity}x</span>
+                          {isEn ? item.nameEn : item.nameAr}
+                        </div>
+                        {item.notes && (
+                          <div className="text-[11px] text-amber-600 dark:text-amber-400">
+                            * {item.notes}
+                          </div>
+                        )}
+                        {item.prepState !== 'served' && canUpdatePrep && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              advanceOrderItemPrepState(
+                                order.id,
+                                item.id,
+                                nextStateFor(item.prepState),
+                                activeStaffUser?.name || (isEn ? 'Station Chef' : 'شيف القسم'),
+                              )
+                            }
+                            className="w-full py-1.5 rounded-lg bg-[#0E2356] text-white dark:bg-[#F97316] dark:text-slate-950 text-[11px] font-extrabold hover:opacity-90"
+                          >
+                            {isEn ? `Move → ${stateLabel(nextStateFor(item.prepState))}` : `تحريك ← ${stateLabel(nextStateFor(item.prepState))}`}
+                          </button>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+      /* Order Cards Grid */
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
         {filteredOrders.map((order) => (
           <div
@@ -368,6 +476,7 @@ export function KitchenDepartmentsView() {
           </div>
         ))}
       </div>
+      )}
 
       <ThermalTicketModal
         ticket={ticketModal}

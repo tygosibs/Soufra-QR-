@@ -1,0 +1,2770 @@
+import { TYGOS_UNITS_CATALOG } from './tygosUnits';
+import type { Restaurant } from '../types/soufra';
+
+export const CLOUDFLARE_BASE_URL = 'https://qr.soufra.workers.dev';
+
+export interface SqlBatchSpec {
+  id: string;
+  order: number;
+  titleAr: string;
+  titleEn: string;
+  summaryAr: string;
+  summaryEn: string;
+  highlightsAr: string[];
+  sql: string;
+}
+
+export function getSqlLineCount(sql: string): number {
+  return sql.trim().split('\n').length;
+}
+
+export interface CloudflareRouteItem {
+  id: string;
+  category: 'hub' | 'units' | 'menus' | 'portals';
+  labelAr: string;
+  labelEn: string;
+  path: string;
+  fullUrl: string;
+  badge?: string;
+}
+
+export function normalizeCloudflareBase(rawBase: string): string {
+  const trimmed = rawBase.trim().replace(/\/+$/, '');
+  if (!trimmed) return CLOUDFLARE_BASE_URL;
+  return trimmed.startsWith('http://') || trimmed.startsWith('https://')
+    ? trimmed
+    : `https://${trimmed}`;
+}
+
+export function buildCloudflareRoutesDirectory(
+  baseUrlInput: string,
+  restaurants: Restaurant[],
+): CloudflareRouteItem[] {
+  const base = normalizeCloudflareBase(baseUrlInput);
+  const items: CloudflareRouteItem[] = [
+    {
+      id: 'hub-main',
+      category: 'hub',
+      labelAr: 'الصفحة الرئيسية لمنظومة TYGOS الأم',
+      labelEn: 'TYGOS Parent Ecosystem Hub',
+      path: '/',
+      fullUrl: `${base}/`,
+      badge: 'CORE',
+    },
+    {
+      id: 'hub-soufra',
+      category: 'hub',
+      labelAr: 'واجهة سفرة QR التفاعلية والسمات',
+      labelEn: 'Soufra QR Showcase & Theme Library',
+      path: '/?view=soufra',
+      fullUrl: `${base}/?view=soufra`,
+      badge: 'SOUFRA',
+    },
+  ];
+
+  for (const unit of TYGOS_UNITS_CATALOG) {
+    items.push({
+      id: `unit-${unit.id}`,
+      category: 'units',
+      labelAr: `صفحة باقة ${unit.nameAr}`,
+      labelEn: `${unit.nameEn} Landing Page`,
+      path: `/u/${unit.slug}`,
+      fullUrl: `${base}/u/${unit.slug}`,
+      badge: unit.code,
+    });
+  }
+
+  for (const rest of restaurants) {
+    const slug = (rest.slug || '').trim();
+    if (slug) {
+      items.push({
+        id: `menu-rest-${rest.id}`,
+        category: 'menus',
+        labelAr: `منيو: ${rest.nameAr}`,
+        labelEn: `Menu: ${rest.nameEn || rest.nameAr}`,
+        path: `/m/${encodeURIComponent(slug)}`,
+        fullUrl: `${base}/m/${encodeURIComponent(slug)}`,
+        badge: rest.facilityCode || 'MENU',
+      });
+    }
+    if (Array.isArray(rest.branches)) {
+      for (const branch of rest.branches) {
+        if (branch.menuSlug?.trim()) {
+          const bSlug = branch.menuSlug.trim();
+          items.push({
+            id: `menu-branch-${rest.id}-${branch.id}`,
+            category: 'menus',
+            labelAr: `منيو فرع: ${rest.nameAr} — ${branch.nameAr}`,
+            labelEn: `Branch Menu: ${rest.nameEn || rest.nameAr} — ${branch.nameEn || branch.nameAr}`,
+            path: `/m/${encodeURIComponent(bSlug)}`,
+            fullUrl: `${base}/m/${encodeURIComponent(bSlug)}`,
+            badge: 'BRANCH',
+          });
+        }
+      }
+    }
+  }
+
+  items.push(
+    {
+      id: 'portal-admin-signin',
+      category: 'portals',
+      labelAr: 'دخول الملاك والإدارة والمنشآت',
+      labelEn: 'Owners & Management Sign-In',
+      path: '/?admin=1',
+      fullUrl: `${base}/?admin=1`,
+      badge: 'AUTH',
+    },
+    {
+      id: 'portal-admin-signup',
+      category: 'portals',
+      labelAr: 'تسجيل مطعم / منشأة جديدة (مجاناً)',
+      labelEn: 'New Restaurant Registration (Free Trial)',
+      path: '/?admin=1&auth_mode=signup',
+      fullUrl: `${base}/?admin=1&auth_mode=signup`,
+      badge: 'SIGNUP',
+    },
+  );
+
+  for (const rest of restaurants) {
+    const portalKey = (rest.facilityCode || rest.slug || '').trim();
+    if (!portalKey) continue;
+    items.push({
+      id: `portal-staff-${rest.id}`,
+      category: 'portals',
+      labelAr: `بوابة الموظفين: ${rest.nameAr} (${portalKey})`,
+      labelEn: `Staff Portal: ${rest.nameEn || rest.nameAr} (${portalKey})`,
+      path: `/?portal=${encodeURIComponent(portalKey)}`,
+      fullUrl: `${base}/?portal=${encodeURIComponent(portalKey)}`,
+      badge: portalKey,
+    });
+  }
+
+  return items;
+}
+
+export const SUPABASE_SQL_BATCHES: SqlBatchSpec[] = [
+  {
+    id: 'batch-01-core-platform',
+    order: 1,
+    titleAr: 'الدفعة ١: التهيئة والدوال الأساسية وإعدادات المنصة',
+    titleEn: 'Batch 1: Extensions, Core Helpers & Platform CMS',
+    summaryAr:
+      'تفعيل pgcrypto، دوال السوبر أدمن وتحديث الطابع الزمني ومزامنة حسابات المستخدمين مع جداول profiles و platform_settings و platform_promo_codes.',
+    summaryEn:
+      'Enables pgcrypto, super-admin & timestamp helpers, user profile trigger, and platform CMS tables.',
+    highlightsAr: ['pgcrypto', 'is_super_admin()', 'profiles', 'platform_settings', 'platform_promo_codes'],
+    sql: `-- ============================================================================
+-- TYGOS & SOUFRA QR — BATCH 1/11: EXTENSIONS, CORE HELPERS & PLATFORM CMS
+-- Idempotent & safe for repeated execution (<= 400 lines)
+-- ============================================================================
+
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+CREATE OR REPLACE FUNCTION public.is_super_admin()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT lower(coalesce(auth.jwt() ->> 'email', '')) = 'tygosibs@gmail.com';
+$$;
+
+CREATE OR REPLACE FUNCTION public.handle_updated_at()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  NEW.updated_at = now();
+  RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  INSERT INTO public.profiles (id, email, display_name, avatar_url)
+  VALUES (
+    NEW.id,
+    coalesce(NEW.email, ''),
+    coalesce(NEW.raw_user_meta_data ->> 'full_name', NEW.raw_user_meta_data ->> 'name', split_part(coalesce(NEW.email, ''), '@', 1)),
+    coalesce(NEW.raw_user_meta_data ->> 'avatar_url', NEW.raw_user_meta_data ->> 'picture', '')
+  )
+  ON CONFLICT (id) DO UPDATE
+  SET email = EXCLUDED.email,
+      display_name = CASE WHEN public.profiles.display_name = '' THEN EXCLUDED.display_name ELSE public.profiles.display_name END,
+      avatar_url = CASE WHEN public.profiles.avatar_url = '' THEN EXCLUDED.avatar_url ELSE public.profiles.avatar_url END;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+
+CREATE TABLE IF NOT EXISTS public.profiles (
+  id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  email text UNIQUE NOT NULL,
+  display_name text NOT NULL DEFAULT '',
+  phone text DEFAULT '',
+  avatar_url text DEFAULT '',
+  preferred_lang text NOT NULL DEFAULT 'ar' CHECK (preferred_lang IN ('ar', 'en')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.platform_settings (
+  id text PRIMARY KEY DEFAULT 'global',
+  platform_name text NOT NULL DEFAULT 'Soufra QR',
+  platform_name_ar text NOT NULL DEFAULT 'سفرة QR',
+  support_whatsapp text NOT NULL DEFAULT '',
+  hero_title_ar text NOT NULL DEFAULT 'حوّل مسح كود الطاولة إلى طلب فوري، توزيع دقيق على المطبخ، وإيصال واتساب',
+  hero_title_en text NOT NULL DEFAULT 'Turn Every Table Scan Into Instant Orders, Kitchen Precision & WhatsApp Receipts',
+  hero_subtitle_ar text NOT NULL DEFAULT 'أطلق منيو مطعمك الرقمي مع 45+ تصميماً وتفاعلاً، طلب عبر واتساب، شاشات مطبخ مخصصة، وطباعة حرارية فورية.',
+  hero_subtitle_en text NOT NULL DEFAULT 'Launch your digital menu in minutes with 45+ menu themes, WhatsApp ordering, custom kitchen screens, and thermal printing.',
+  nav_items jsonb NOT NULL DEFAULT '[]'::jsonb,
+  dashboard_tabs jsonb NOT NULL DEFAULT '[]'::jsonb,
+  landing_sections jsonb NOT NULL DEFAULT '[]'::jsonb,
+  theme_order jsonb NOT NULL DEFAULT '[]'::jsonb,
+  landing_config jsonb NOT NULL DEFAULT '{}'::jsonb,
+  owner_birthday_notify_days_before integer NOT NULL DEFAULT 2,
+  platform_logo_url text DEFAULT '',
+  updated_by uuid REFERENCES auth.users(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.platform_settings ADD COLUMN IF NOT EXISTS hero_subtitle_ar text NOT NULL DEFAULT '';
+ALTER TABLE public.platform_settings ADD COLUMN IF NOT EXISTS hero_subtitle_en text NOT NULL DEFAULT '';
+ALTER TABLE public.platform_settings ADD COLUMN IF NOT EXISTS nav_items jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.platform_settings ADD COLUMN IF NOT EXISTS dashboard_tabs jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.platform_settings ADD COLUMN IF NOT EXISTS landing_sections jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.platform_settings ADD COLUMN IF NOT EXISTS theme_order jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.platform_settings ADD COLUMN IF NOT EXISTS landing_config jsonb NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE public.platform_settings ADD COLUMN IF NOT EXISTS owner_birthday_notify_days_before integer NOT NULL DEFAULT 2;
+ALTER TABLE public.platform_settings ADD COLUMN IF NOT EXISTS platform_logo_url text DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS public.platform_promo_codes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  code text UNIQUE NOT NULL,
+  discount_type text NOT NULL CHECK (discount_type IN ('percent', 'fixed', 'free_month')),
+  discount_value numeric(10, 2) NOT NULL DEFAULT 0,
+  description_ar text DEFAULT '',
+  description_en text DEFAULT '',
+  is_active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);`,
+  },
+  {
+    id: 'batch-02-restaurants-branches-themes',
+    order: 2,
+    titleAr: 'الدفعة ٢: المنشآت والفروع والثيمات وأقسام التحضير',
+    titleEn: 'Batch 2: Restaurants, Branches, Themes & Prep Stations',
+    summaryAr:
+      'جدول restaurants (مع أعمدة subscribed_units و salaty_ui_style لترابط الوحدات)، الترقيم التلقائي RE/CO/RC، الفروع، الثيمات المخصصة وأقسام التحضير.',
+    summaryEn:
+      'Creates restaurants (including subscribed_units & salaty_ui_style), facility code sequence/trigger, branches, custom themes & prep stations.',
+    highlightsAr: ['restaurants', 'subscribed_units', 'salaty_ui_style', 'restaurant_branches', 'custom_themes', 'prep_stations'],
+    sql: `-- ============================================================================
+-- TYGOS & SOUFRA QR — BATCH 2/11: RESTAURANTS, BRANCHES, THEMES & STATIONS
+-- ============================================================================
+
+CREATE SEQUENCE IF NOT EXISTS public.facility_serial_seq START 1003;
+
+CREATE TABLE IF NOT EXISTS public.restaurants (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  owner_name text NOT NULL DEFAULT '',
+  owner_phone text NOT NULL DEFAULT '',
+  owner_email text NOT NULL DEFAULT '',
+  slug text UNIQUE NOT NULL,
+  facility_type text NOT NULL DEFAULT 'restaurant' CHECK (facility_type IN ('restaurant', 'cafe', 'restaurant_cafe')),
+  facility_prefix text NOT NULL DEFAULT 'RE' CHECK (facility_prefix IN ('RE', 'CO', 'RC')),
+  facility_serial integer UNIQUE,
+  facility_code text UNIQUE,
+  branches jsonb NOT NULL DEFAULT '[]'::jsonb,
+  subscribed_units jsonb NOT NULL DEFAULT '["soufra","salaty","taklefy","hesabaty","fareeqy","amelai","kayan","alqayed"]'::jsonb,
+  salaty_ui_style text NOT NULL DEFAULT 'navy_cream',
+  name text NOT NULL,
+  name_en text DEFAULT '',
+  tagline text DEFAULT '',
+  tagline_en text DEFAULT '',
+  whatsapp_number text NOT NULL DEFAULT '',
+  logo_url text DEFAULT '/assets/aistudio/soufra_QR_logo_3920b39d.png',
+  active_theme text NOT NULL DEFAULT 'theme-5',
+  primary_color text NOT NULL DEFAULT '#D4AF37',
+  color_mode text NOT NULL DEFAULT 'auto' CHECK (color_mode IN ('auto', 'light', 'dark')),
+  theme_colors jsonb NOT NULL DEFAULT '{}'::jsonb,
+  menu_columns smallint NOT NULL DEFAULT 2 CHECK (menu_columns IN (1, 2, 3)),
+  tax_rate numeric(5, 2) NOT NULL DEFAULT 14.00,
+  service_charge numeric(5, 2) NOT NULL DEFAULT 12.00,
+  delivery_fee numeric(10, 2) NOT NULL DEFAULT 0.00,
+  table_overdue_minutes integer NOT NULL DEFAULT 120,
+  currency text NOT NULL DEFAULT 'EGP',
+  is_open boolean NOT NULL DEFAULT true,
+  is_suspended boolean NOT NULL DEFAULT false,
+  loyalty_config jsonb NOT NULL DEFAULT '{"enabled": true, "firstOrderDiscountPercent": 10, "punchCardTarget": 5, "birthdayDiscountPercent": 20}'::jsonb,
+  operations_config jsonb NOT NULL DEFAULT '{"defaultCashierFloat": 1000, "tableOverdueMinutes": 45}'::jsonb,
+  treasury_state jsonb NOT NULL DEFAULT '{"managerCustodyBalance": 0, "ownerVaultCashBalance": 0, "ownerVaultVisaTotal": 0}'::jsonb,
+  whatsapp_config jsonb NOT NULL DEFAULT '{"provider": "wa_link", "sharePhone": "", "includeOrderLink": true, "includeItemDetails": true}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS owner_name text NOT NULL DEFAULT '';
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS owner_phone text NOT NULL DEFAULT '';
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS owner_email text NOT NULL DEFAULT '';
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS name_en text DEFAULT '';
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS tagline_en text DEFAULT '';
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS facility_type text NOT NULL DEFAULT 'restaurant';
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS facility_prefix text NOT NULL DEFAULT 'RE';
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS facility_serial integer;
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS facility_code text;
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS branches jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS subscribed_units jsonb NOT NULL DEFAULT '["soufra","salaty","taklefy","hesabaty","fareeqy","amelai","kayan","alqayed"]'::jsonb;
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS salaty_ui_style text NOT NULL DEFAULT 'navy_cream';
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS theme_colors jsonb NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS menu_columns smallint NOT NULL DEFAULT 2;
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS is_open boolean NOT NULL DEFAULT true;
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS is_suspended boolean NOT NULL DEFAULT false;
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS loyalty_config jsonb NOT NULL DEFAULT '{"enabled": true, "firstOrderDiscountPercent": 10, "punchCardTarget": 5, "birthdayDiscountPercent": 20}'::jsonb;
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS operations_config jsonb NOT NULL DEFAULT '{"defaultCashierFloat": 1000, "tableOverdueMinutes": 45}'::jsonb;
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS treasury_state jsonb NOT NULL DEFAULT '{"managerCustodyBalance": 0, "ownerVaultCashBalance": 0, "ownerVaultVisaTotal": 0}'::jsonb;
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS whatsapp_config jsonb NOT NULL DEFAULT '{"provider": "wa_link", "sharePhone": "", "includeOrderLink": true, "includeItemDetails": true}'::jsonb;
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS owner_birth_date text DEFAULT '';
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS birthday_notify_days_before smallint NOT NULL DEFAULT 2;
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS daily_hall_assignments jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS table_overdue_minutes integer NOT NULL DEFAULT 120;
+
+CREATE OR REPLACE FUNCTION public.assign_restaurant_facility_code()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_prefix text;
+  v_serial integer;
+BEGIN
+  v_prefix := CASE NEW.facility_type
+    WHEN 'cafe' THEN 'CO'
+    WHEN 'restaurant_cafe' THEN 'RC'
+    ELSE 'RE'
+  END;
+
+  IF NEW.facility_prefix IS NULL OR NEW.facility_prefix NOT IN ('RE', 'CO', 'RC') THEN
+    NEW.facility_prefix := v_prefix;
+  END IF;
+
+  IF NEW.facility_serial IS NULL THEN
+    SELECT greatest(coalesce(max(facility_serial), 1000) + 1, nextval('public.facility_serial_seq')::integer)
+    INTO v_serial
+    FROM public.restaurants;
+    NEW.facility_serial := v_serial;
+  END IF;
+
+  IF NEW.facility_code IS NULL OR NEW.facility_code = '' THEN
+    NEW.facility_code := NEW.facility_prefix || '-' || NEW.facility_serial::text;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_assign_facility_code ON public.restaurants;
+CREATE TRIGGER trg_assign_facility_code
+  BEFORE INSERT ON public.restaurants
+  FOR EACH ROW EXECUTE FUNCTION public.assign_restaurant_facility_code();
+
+DO $$
+DECLARE
+  rec record;
+  v_seq integer;
+BEGIN
+  FOR rec IN SELECT id, facility_type FROM public.restaurants WHERE facility_serial IS NULL ORDER BY created_at ASC LOOP
+    SELECT greatest(coalesce(max(facility_serial), 1000) + 1, nextval('public.facility_serial_seq')::integer)
+    INTO v_seq
+    FROM public.restaurants;
+
+    UPDATE public.restaurants
+    SET facility_prefix = CASE rec.facility_type WHEN 'cafe' THEN 'CO' WHEN 'restaurant_cafe' THEN 'RC' ELSE 'RE' END,
+        facility_serial = v_seq,
+        facility_code = (CASE rec.facility_type WHEN 'cafe' THEN 'CO' WHEN 'restaurant_cafe' THEN 'RC' ELSE 'RE' END) || '-' || v_seq::text
+    WHERE id = rec.id;
+  END LOOP;
+END;
+$$;
+
+CREATE TABLE IF NOT EXISTS public.restaurant_branches (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  name_ar text NOT NULL,
+  name_en text DEFAULT '',
+  phone text DEFAULT '',
+  address text DEFAULT '',
+  menu_slug text DEFAULT '',
+  is_main boolean NOT NULL DEFAULT false,
+  is_active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.restaurant_branches ADD COLUMN IF NOT EXISTS menu_slug text DEFAULT '';
+
+CREATE INDEX IF NOT EXISTS idx_restaurants_owner ON public.restaurants(owner_id);
+CREATE INDEX IF NOT EXISTS idx_restaurants_slug ON public.restaurants(slug);
+CREATE INDEX IF NOT EXISTS idx_restaurants_facility_code ON public.restaurants(facility_code);
+CREATE INDEX IF NOT EXISTS idx_restaurant_branches_rest ON public.restaurant_branches(restaurant_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_restaurant_branches_menu_slug ON public.restaurant_branches (lower(menu_slug)) WHERE menu_slug IS NOT NULL AND menu_slug <> '';
+
+CREATE TABLE IF NOT EXISTS public.custom_themes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  is_global boolean NOT NULL DEFAULT true,
+  theme_number integer,
+  name text NOT NULL,
+  name_en text DEFAULT '',
+  description text DEFAULT '',
+  description_en text DEFAULT '',
+  layout_config jsonb NOT NULL DEFAULT '{}'::jsonb,
+  html_code text NOT NULL DEFAULT '',
+  css_code text NOT NULL DEFAULT '',
+  js_code text NOT NULL DEFAULT '',
+  is_active boolean NOT NULL DEFAULT true,
+  created_by uuid REFERENCES auth.users(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.custom_themes ADD COLUMN IF NOT EXISTS theme_number integer;
+ALTER TABLE public.custom_themes ADD COLUMN IF NOT EXISTS layout_config jsonb NOT NULL DEFAULT '{}'::jsonb;
+
+CREATE TABLE IF NOT EXISTS public.prep_stations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  station_key text NOT NULL,
+  name text NOT NULL,
+  name_en text DEFAULT '',
+  color text NOT NULL DEFAULT '#1E293B',
+  icon text NOT NULL DEFAULT 'chef-hat',
+  screen_type text NOT NULL DEFAULT 'prep' CHECK (screen_type IN ('prep', 'captain', 'cashier')),
+  is_active boolean NOT NULL DEFAULT true,
+  is_default_fallback boolean NOT NULL DEFAULT false,
+  show_prices boolean NOT NULL DEFAULT false,
+  allowed_order_types text[] NOT NULL DEFAULT ARRAY['dine_in', 'delivery', 'pickup'],
+  sound_alert_enabled boolean NOT NULL DEFAULT true,
+  overdue_alert_minutes integer NOT NULL DEFAULT 15,
+  thermal_print_mode text NOT NULL DEFAULT 'auto' CHECK (thermal_print_mode IN ('manual', 'auto', 'off')),
+  printer_profile jsonb NOT NULL DEFAULT '{"transport": "browser", "paperWidth": 80}'::jsonb,
+  sort_order integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (restaurant_id, station_key)
+);
+
+ALTER TABLE public.prep_stations ADD COLUMN IF NOT EXISTS screen_type text NOT NULL DEFAULT 'prep';
+ALTER TABLE public.prep_stations DROP CONSTRAINT IF EXISTS prep_stations_screen_type_check;
+ALTER TABLE public.prep_stations ADD CONSTRAINT prep_stations_screen_type_check CHECK (screen_type IN ('prep', 'captain', 'cashier'));
+ALTER TABLE public.prep_stations ADD COLUMN IF NOT EXISTS is_default_fallback boolean NOT NULL DEFAULT false;
+ALTER TABLE public.prep_stations ADD COLUMN IF NOT EXISTS show_prices boolean NOT NULL DEFAULT false;
+ALTER TABLE public.prep_stations ADD COLUMN IF NOT EXISTS allowed_order_types text[] NOT NULL DEFAULT ARRAY['dine_in', 'delivery', 'pickup'];
+ALTER TABLE public.prep_stations ADD COLUMN IF NOT EXISTS sound_alert_enabled boolean NOT NULL DEFAULT true;
+ALTER TABLE public.prep_stations ADD COLUMN IF NOT EXISTS overdue_alert_minutes integer NOT NULL DEFAULT 15;
+ALTER TABLE public.prep_stations ADD COLUMN IF NOT EXISTS thermal_print_mode text NOT NULL DEFAULT 'auto';
+ALTER TABLE public.prep_stations ADD COLUMN IF NOT EXISTS printer_profile jsonb NOT NULL DEFAULT '{"transport": "browser", "paperWidth": 80}'::jsonb;
+
+CREATE INDEX IF NOT EXISTS idx_prep_stations_rest ON public.prep_stations(restaurant_id);`,
+  },
+  {
+    id: 'batch-03-staff-halls-menu',
+    order: 3,
+    titleAr: 'الدفعة ٣: الموظفون والصالات والطاولات والمنيو',
+    titleEn: 'Batch 3: Staff RBAC, Halls, Tables & Menu',
+    summaryAr:
+      'جداول المسميات الوظيفية والموظفين والدعوات، الصالات والطاولات وأكواد QR، وتصنيفات وأصناف وعروض وبرومو كود المنيو.',
+    summaryEn:
+      'Creates job_titles, staff_members, staff_invites, halls, restaurant_tables, menu_categories, menu_items, menu_offers & restaurant_promo_codes.',
+    highlightsAr: ['job_titles', 'staff_members', 'halls', 'restaurant_tables', 'menu_categories', 'menu_items'],
+    sql: `-- ============================================================================
+-- TYGOS & SOUFRA QR — BATCH 3/11: STAFF RBAC, HALLS, TABLES & MENU
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.job_titles (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  name_ar text NOT NULL,
+  name_en text NOT NULL,
+  description_ar text DEFAULT '',
+  description_en text DEFAULT '',
+  color text NOT NULL DEFAULT '#0F172A',
+  base_role_hint text NOT NULL DEFAULT 'custom',
+  allowed_screens text[] NOT NULL DEFAULT ARRAY[]::text[],
+  allowed_stations text[] NOT NULL DEFAULT ARRAY[]::text[],
+  default_screen text NOT NULL DEFAULT 'kitchen',
+  permissions jsonb NOT NULL DEFAULT '{}'::jsonb,
+  is_system_default boolean NOT NULL DEFAULT false,
+  is_active boolean NOT NULL DEFAULT true,
+  sort_order integer NOT NULL DEFAULT 0,
+  created_by uuid REFERENCES auth.users(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.staff_members (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  owner_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  username text NOT NULL,
+  phone text DEFAULT '',
+  email text NOT NULL DEFAULT '',
+  job_title_id uuid REFERENCES public.job_titles(id) ON DELETE SET NULL,
+  job_title_name text DEFAULT '',
+  role text NOT NULL DEFAULT 'station_staff' CHECK (
+    role IN ('owner', 'general_manager', 'manager', 'branch_manager', 'accountant', 'hall_manager', 'cashier', 'kitchen', 'bar', 'pastry', 'captain', 'host', 'station_staff', 'custom')
+  ),
+  allowed_screens text[] NOT NULL DEFAULT ARRAY[]::text[],
+  allowed_stations text[] NOT NULL DEFAULT ARRAY[]::text[],
+  effective_permissions jsonb NOT NULL DEFAULT '{}'::jsonb,
+  default_screen text NOT NULL DEFAULT 'kitchen',
+  hall_id uuid,
+  invite_code text DEFAULT '',
+  is_active boolean NOT NULL DEFAULT true,
+  must_change_password boolean NOT NULL DEFAULT true,
+  suspended_type text NOT NULL DEFAULT '' CHECK (suspended_type IN ('', 'timed', 'indefinite')),
+  suspended_until timestamptz,
+  suspended_reason text DEFAULT '',
+  created_by uuid REFERENCES auth.users(id),
+  last_login_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (restaurant_id, username)
+);
+
+ALTER TABLE public.job_titles ADD COLUMN IF NOT EXISTS allowed_screens text[] NOT NULL DEFAULT ARRAY[]::text[];
+ALTER TABLE public.job_titles ADD COLUMN IF NOT EXISTS allowed_stations text[] NOT NULL DEFAULT ARRAY[]::text[];
+ALTER TABLE public.job_titles ADD COLUMN IF NOT EXISTS default_screen text NOT NULL DEFAULT 'kitchen';
+ALTER TABLE public.job_titles ADD COLUMN IF NOT EXISTS permissions jsonb NOT NULL DEFAULT '{}'::jsonb;
+
+ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS username text NOT NULL DEFAULT '';
+ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS job_title_name text DEFAULT '';
+ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS allowed_screens text[] NOT NULL DEFAULT ARRAY[]::text[];
+ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS allowed_stations text[] NOT NULL DEFAULT ARRAY[]::text[];
+ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS effective_permissions jsonb NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS default_screen text NOT NULL DEFAULT 'kitchen';
+ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS hall_id uuid;
+ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS branch_id text DEFAULT '';
+ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS branch_name text DEFAULT '';
+ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS invite_code text DEFAULT '';
+ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS must_change_password boolean NOT NULL DEFAULT true;
+ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS portal_password text NOT NULL DEFAULT '123456';
+ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS suspended_type text NOT NULL DEFAULT '';
+ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS suspended_until timestamptz;
+ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS suspended_reason text DEFAULT '';
+ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS last_login_at timestamptz;
+ALTER TABLE public.staff_members ADD COLUMN IF NOT EXISTS birth_date text DEFAULT '';
+ALTER TABLE public.staff_members DROP CONSTRAINT IF EXISTS staff_members_role_check;
+ALTER TABLE public.staff_members ADD CONSTRAINT staff_members_role_check CHECK (
+  role IN ('owner', 'general_manager', 'manager', 'branch_manager', 'accountant', 'hall_manager', 'cashier', 'kitchen', 'bar', 'pastry', 'captain', 'host', 'station_staff', 'custom')
+);
+
+CREATE INDEX IF NOT EXISTS idx_staff_rest_user ON public.staff_members(restaurant_id, user_id);
+CREATE INDEX IF NOT EXISTS idx_staff_rest_username ON public.staff_members(restaurant_id, username);
+CREATE INDEX IF NOT EXISTS idx_staff_user ON public.staff_members(user_id);
+
+CREATE TABLE IF NOT EXISTS public.staff_invites (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  staff_id uuid NOT NULL REFERENCES public.staff_members(id) ON DELETE CASCADE,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  username text NOT NULL DEFAULT '',
+  token_hash text UNIQUE NOT NULL,
+  expires_at timestamptz NOT NULL,
+  used_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.staff_invites ADD COLUMN IF NOT EXISTS username text NOT NULL DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS public.halls (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  name_en text DEFAULT '',
+  hall_type text DEFAULT 'indoor',
+  sort_order integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.restaurant_tables (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  hall_id uuid REFERENCES public.halls(id) ON DELETE SET NULL,
+  table_number text NOT NULL,
+  seats integer NOT NULL DEFAULT 4,
+  status text NOT NULL DEFAULT 'empty' CHECK (status IN ('empty', 'occupied', 'bill_requested', 'overdue')),
+  assigned_captain_id uuid REFERENCES public.staff_members(id) ON DELETE SET NULL,
+  occupied_since timestamptz,
+  qr_style_config jsonb NOT NULL DEFAULT '{"dotStyle": "rounded", "cornerStyle": "extra-rounded", "fgColor": "#0F172A", "bgColor": "#FFFFFF", "includeLogo": true}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (restaurant_id, table_number)
+);
+
+ALTER TABLE public.restaurant_tables ADD COLUMN IF NOT EXISTS occupied_since timestamptz;
+CREATE INDEX IF NOT EXISTS idx_tables_rest ON public.restaurant_tables(restaurant_id);
+
+CREATE TABLE IF NOT EXISTS public.menu_categories (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  parent_id uuid REFERENCES public.menu_categories(id) ON DELETE SET NULL,
+  name text NOT NULL,
+  name_en text DEFAULT '',
+  image_url text DEFAULT '',
+  station_id uuid REFERENCES public.prep_stations(id) ON DELETE SET NULL,
+  station_ids uuid[] NOT NULL DEFAULT ARRAY[]::uuid[],
+  sort_order integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.menu_items (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  category_id uuid NOT NULL REFERENCES public.menu_categories(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  name_en text DEFAULT '',
+  description text DEFAULT '',
+  description_en text DEFAULT '',
+  base_price numeric(10, 2) NOT NULL DEFAULT 0,
+  image_url text DEFAULT '',
+  calories integer,
+  is_spicy boolean NOT NULL DEFAULT false,
+  is_available boolean NOT NULL DEFAULT true,
+  orders_count integer NOT NULL DEFAULT 0,
+  sizes jsonb NOT NULL DEFAULT '[]'::jsonb,
+  addons jsonb NOT NULL DEFAULT '[]'::jsonb,
+  badge text NOT NULL DEFAULT 'none' CHECK (badge IN ('none', 'best_seller', 'trending_week', 'chef_choice', 'bogo', 'new')),
+  is_bogo boolean NOT NULL DEFAULT false,
+  station_id uuid REFERENCES public.prep_stations(id) ON DELETE SET NULL,
+  station_ids uuid[] NOT NULL DEFAULT ARRAY[]::uuid[],
+  sort_order integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.menu_categories ADD COLUMN IF NOT EXISTS station_ids uuid[] NOT NULL DEFAULT ARRAY[]::uuid[];
+ALTER TABLE public.menu_categories ADD COLUMN IF NOT EXISTS image_url text DEFAULT '';
+
+ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS badge text NOT NULL DEFAULT 'none';
+ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS is_bogo boolean NOT NULL DEFAULT false;
+ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS orders_count integer NOT NULL DEFAULT 0;
+ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS station_ids uuid[] NOT NULL DEFAULT ARRAY[]::uuid[];
+ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS disabled_branch_ids text[] NOT NULL DEFAULT ARRAY[]::text[];
+ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS is_hidden boolean NOT NULL DEFAULT false;
+
+CREATE INDEX IF NOT EXISTS idx_menu_items_rest_cat ON public.menu_items(restaurant_id, category_id);
+
+CREATE TABLE IF NOT EXISTS public.menu_offers (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  title text NOT NULL,
+  title_en text DEFAULT '',
+  subtitle text DEFAULT '',
+  subtitle_en text DEFAULT '',
+  placement text NOT NULL DEFAULT 'top' CHECK (placement IN ('top', 'above_grid', 'below_grid', 'floating', 'popup_welcome')),
+  animation text NOT NULL DEFAULT 'marquee' CHECK (animation IN ('static', 'marquee', 'orbit', 'bounce', 'fade')),
+  bg_color text DEFAULT '#0F172A',
+  text_color text DEFAULT '#FFFFFF',
+  promo_code text DEFAULT '',
+  discount_percent numeric(5, 2) DEFAULT 0,
+  target_phone text DEFAULT '',
+  package_price_per_person numeric(10, 2),
+  ask_preferred_date boolean NOT NULL DEFAULT false,
+  is_active boolean NOT NULL DEFAULT true,
+  sort_order integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.menu_offers ADD COLUMN IF NOT EXISTS promo_code text DEFAULT '';
+ALTER TABLE public.menu_offers ADD COLUMN IF NOT EXISTS discount_percent numeric(5, 2) DEFAULT 0;
+ALTER TABLE public.menu_offers ADD COLUMN IF NOT EXISTS target_phone text DEFAULT '';
+ALTER TABLE public.menu_offers ADD COLUMN IF NOT EXISTS package_price_per_person numeric(10, 2);
+ALTER TABLE public.menu_offers ADD COLUMN IF NOT EXISTS ask_preferred_date boolean NOT NULL DEFAULT false;
+
+CREATE TABLE IF NOT EXISTS public.restaurant_promo_codes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  code text NOT NULL,
+  promo_type text NOT NULL CHECK (promo_type IN ('percent', 'fixed', 'free_delivery', 'waive_service')),
+  value numeric(10, 2) NOT NULL DEFAULT 0,
+  min_order numeric(10, 2) DEFAULT 0,
+  is_active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (restaurant_id, code)
+);`,
+  },
+  {
+    id: 'batch-04-orders-shifts-comms',
+    order: 4,
+    titleAr: 'الدفعة ٤: العملاء والطلبات والورديات والواتساب والطباعة',
+    titleEn: 'Batch 4: Customers, Orders, Shifts, WhatsApp & Print Jobs',
+    summaryAr:
+      'جداول العملاء وجلسات الطاولة واستدعاء الكابتن، الورديات والمصروفات والطلبات وبنودها، جلسات ورسائل واتساب، مهام الطباعة الحرارية وسجل الرقابة.',
+    summaryEn:
+      'Creates customers, table_sessions, service_calls, shifts, drawer_expenses, orders, order_items, whatsapp_sessions, whatsapp_messages, thermal_print_jobs & audit_logs.',
+    highlightsAr: ['customers', 'orders', 'order_items', 'shifts', 'service_calls', 'thermal_print_jobs'],
+    sql: `-- ============================================================================
+-- TYGOS & SOUFRA QR — BATCH 4/11: CUSTOMERS, ORDERS, SHIFTS & COMMS
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.customers (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  full_name text NOT NULL,
+  phone text NOT NULL,
+  birth_day smallint,
+  birth_month smallint,
+  birth_year smallint,
+  preferred_order_type text NOT NULL DEFAULT 'dine_in' CHECK (preferred_order_type IN ('dine_in', 'delivery', 'pickup')),
+  address text DEFAULT '',
+  total_orders integer NOT NULL DEFAULT 0,
+  loyalty_cycle_orders integer NOT NULL DEFAULT 0,
+  first_order_discount_used boolean NOT NULL DEFAULT false,
+  favorite_item_ids text[] NOT NULL DEFAULT ARRAY[]::text[],
+  last_order_items jsonb NOT NULL DEFAULT '[]'::jsonb,
+  last_visit_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (restaurant_id, phone)
+);
+
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS favorite_item_ids text[] NOT NULL DEFAULT ARRAY[]::text[];
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS last_order_items jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS branch_id text DEFAULT '';
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS branch_name text DEFAULT '';
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS birth_date text DEFAULT '';
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS dine_in_count integer NOT NULL DEFAULT 0;
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS pickup_count integer NOT NULL DEFAULT 0;
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS delivery_count integer NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS public.table_sessions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  table_id uuid REFERENCES public.restaurant_tables(id) ON DELETE SET NULL,
+  hall_name text DEFAULT '',
+  table_number text NOT NULL,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'closed')),
+  guests jsonb NOT NULL DEFAULT '[]'::jsonb,
+  cart_items jsonb NOT NULL DEFAULT '[]'::jsonb,
+  last_order_number text DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.service_calls (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  hall_name text DEFAULT '',
+  table_number text NOT NULL,
+  session_id uuid REFERENCES public.table_sessions(id) ON DELETE SET NULL,
+  guest_name text NOT NULL DEFAULT 'Guest',
+  call_type text NOT NULL CHECK (call_type IN ('call_waiter', 'clean_table', 'request_napkins', 'request_bill_cash', 'request_bill_card', 'cutlery_water')),
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'acknowledged', 'resolved')),
+  handled_by_uid uuid REFERENCES auth.users(id),
+  handled_by_name text DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.service_calls DROP CONSTRAINT IF EXISTS service_calls_call_type_check;
+ALTER TABLE public.service_calls ADD CONSTRAINT service_calls_call_type_check CHECK (
+  call_type IN ('call_waiter', 'clean_table', 'request_napkins', 'request_bill_cash', 'request_bill_card', 'cutlery_water')
+);
+
+CREATE TABLE IF NOT EXISTS public.shifts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  cashier_uid uuid REFERENCES auth.users(id),
+  cashier_name text NOT NULL,
+  slot_name text DEFAULT 'Default Shift',
+  opening_float numeric(10, 2) NOT NULL DEFAULT 0,
+  cash_sales numeric(10, 2) NOT NULL DEFAULT 0,
+  visa_sales numeric(10, 2) NOT NULL DEFAULT 0,
+  expenses_total numeric(10, 2) NOT NULL DEFAULT 0,
+  expected_cash numeric(10, 2) NOT NULL DEFAULT 0,
+  actual_cash numeric(10, 2),
+  variance numeric(10, 2),
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
+  super_admin_unlocked boolean NOT NULL DEFAULT false,
+  started_at timestamptz NOT NULL DEFAULT now(),
+  ended_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.shifts ADD COLUMN IF NOT EXISTS branch_id text DEFAULT '';
+ALTER TABLE public.shifts ADD COLUMN IF NOT EXISTS branch_name text DEFAULT '';
+ALTER TABLE public.shifts ADD COLUMN IF NOT EXISTS drawer_diff_total numeric(12, 2) NOT NULL DEFAULT 0;
+ALTER TABLE public.shifts ADD COLUMN IF NOT EXISTS net_cash_to_remit numeric(12, 2) NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS public.drawer_expenses (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  shift_id uuid NOT NULL REFERENCES public.shifts(id) ON DELETE CASCADE,
+  cashier_uid uuid REFERENCES auth.users(id),
+  cashier_name text NOT NULL,
+  amount numeric(10, 2) NOT NULL CHECK (amount > 0),
+  description text NOT NULL,
+  note text DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.drawer_expenses ADD COLUMN IF NOT EXISTS branch_id text DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS public.orders (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  order_number text NOT NULL,
+  customer_name text NOT NULL DEFAULT 'Guest',
+  customer_phone text DEFAULT '',
+  order_type text NOT NULL CHECK (order_type IN ('dine_in', 'delivery', 'pickup')),
+  hall_name text DEFAULT '',
+  table_number text DEFAULT '',
+  session_id uuid REFERENCES public.table_sessions(id) ON DELETE SET NULL,
+  delivery_address text DEFAULT '',
+  notes text DEFAULT '',
+  subtotal numeric(10, 2) NOT NULL DEFAULT 0,
+  service_charge numeric(10, 2) NOT NULL DEFAULT 0,
+  delivery_fee numeric(10, 2) NOT NULL DEFAULT 0,
+  discount_amount numeric(10, 2) NOT NULL DEFAULT 0,
+  promo_code text DEFAULT '',
+  tax_amount numeric(10, 2) NOT NULL DEFAULT 0,
+  total numeric(10, 2) NOT NULL DEFAULT 0,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'preparing', 'completed', 'cancelled')),
+  shift_id uuid REFERENCES public.shifts(id) ON DELETE SET NULL,
+  payment_method text CHECK (payment_method IN ('cash', 'visa', 'split')),
+  cash_paid_amount numeric(10, 2) DEFAULT 0,
+  visa_paid_amount numeric(10, 2) DEFAULT 0,
+  cancel_reason text DEFAULT '',
+  adjustment_history jsonb NOT NULL DEFAULT '[]'::jsonb,
+  super_admin_unlocked boolean NOT NULL DEFAULT false,
+  super_admin_unlocked_by text DEFAULT '',
+  created_by_uid uuid REFERENCES auth.users(id),
+  closed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS session_id uuid;
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS branch_id text DEFAULT '';
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS branch_name text DEFAULT '';
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS cash_paid_amount numeric(10, 2) DEFAULT 0;
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS visa_paid_amount numeric(10, 2) DEFAULT 0;
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS adjustment_history jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS cash_received numeric(12, 2);
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS change_given numeric(12, 2);
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS change_rounding_diff numeric(12, 2) NOT NULL DEFAULT 0;
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS reopened_by text DEFAULT '';
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS reopen_reason text DEFAULT '';
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS audit_logs jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS super_admin_unlocked boolean NOT NULL DEFAULT false;
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS super_admin_unlocked_by text DEFAULT '';
+
+CREATE INDEX IF NOT EXISTS idx_orders_rest_created ON public.orders(restaurant_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS public.order_items (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id uuid NOT NULL REFERENCES public.orders(id) ON DELETE CASCADE,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  menu_item_id uuid REFERENCES public.menu_items(id) ON DELETE SET NULL,
+  station_id uuid REFERENCES public.prep_stations(id) ON DELETE SET NULL,
+  station_key text NOT NULL DEFAULT 'kitchen',
+  station_name text NOT NULL DEFAULT '',
+  item_name text NOT NULL,
+  item_name_en text DEFAULT '',
+  size_name text DEFAULT '',
+  addon_names text[] NOT NULL DEFAULT ARRAY[]::text[],
+  quantity integer NOT NULL DEFAULT 1 CHECK (quantity > 0),
+  unit_price numeric(10, 2) NOT NULL DEFAULT 0,
+  line_total numeric(10, 2) NOT NULL DEFAULT 0,
+  notes text DEFAULT '',
+  guest_name text DEFAULT '',
+  prep_state text NOT NULL DEFAULT 'pending' CHECK (prep_state IN ('pending', 'preparing', 'ready', 'served')),
+  updated_by_uid uuid REFERENCES auth.users(id),
+  updated_by_name text DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.order_items ADD COLUMN IF NOT EXISTS station_id uuid;
+ALTER TABLE public.order_items ADD COLUMN IF NOT EXISTS station_key text NOT NULL DEFAULT 'kitchen';
+ALTER TABLE public.order_items ADD COLUMN IF NOT EXISTS station_name text NOT NULL DEFAULT '';
+ALTER TABLE public.order_items ADD COLUMN IF NOT EXISTS guest_name text DEFAULT '';
+ALTER TABLE public.order_items ADD COLUMN IF NOT EXISTS prep_state text NOT NULL DEFAULT 'pending';
+ALTER TABLE public.order_items ADD COLUMN IF NOT EXISTS updated_by_uid uuid;
+ALTER TABLE public.order_items ADD COLUMN IF NOT EXISTS updated_by_name text DEFAULT '';
+
+CREATE INDEX IF NOT EXISTS idx_order_items_station ON public.order_items(restaurant_id, station_key, prep_state);
+
+CREATE TABLE IF NOT EXISTS public.whatsapp_sessions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  provider text NOT NULL DEFAULT 'evolution' CHECK (provider IN ('evolution', 'waha')),
+  instance_name text NOT NULL,
+  phone_number text DEFAULT '',
+  connection_status text NOT NULL DEFAULT 'disconnected' CHECK (connection_status IN ('connected', 'connecting', 'disconnected', 'qr_pending')),
+  webhook_url text DEFAULT '',
+  last_ping_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (restaurant_id, instance_name)
+);
+
+CREATE TABLE IF NOT EXISTS public.whatsapp_messages (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  order_id uuid REFERENCES public.orders(id) ON DELETE SET NULL,
+  provider text NOT NULL DEFAULT 'wa_link' CHECK (provider IN ('wa_link', 'evolution', 'waha')),
+  direction text NOT NULL DEFAULT 'outbound' CHECK (direction IN ('outbound', 'inbound')),
+  message_type text NOT NULL DEFAULT 'receipt' CHECK (message_type IN ('receipt', 'order_share', 'menu_link', 'staff_invite', 'order_status', 'birthday', 'campaign', 'reply')),
+  recipient_phone text NOT NULL,
+  recipient_name text DEFAULT '',
+  body text NOT NULL,
+  status text NOT NULL DEFAULT 'prepared' CHECK (status IN ('prepared', 'opened', 'copied', 'queued', 'sent', 'delivered', 'read', 'failed')),
+  latency_ms integer DEFAULT 0,
+  external_message_id text DEFAULT '',
+  error_message text DEFAULT '',
+  sent_at timestamptz NOT NULL DEFAULT now(),
+  delivered_at timestamptz,
+  read_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_wa_messages_rest_sent ON public.whatsapp_messages(restaurant_id, sent_at DESC);
+
+CREATE TABLE IF NOT EXISTS public.thermal_print_jobs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  order_id uuid REFERENCES public.orders(id) ON DELETE SET NULL,
+  station_key text NOT NULL DEFAULT 'cashier',
+  station_name text NOT NULL DEFAULT '',
+  transport text NOT NULL DEFAULT 'browser' CHECK (transport IN ('bluetooth', 'serial', 'usb', 'browser')),
+  paper_width smallint NOT NULL DEFAULT 80 CHECK (paper_width IN (58, 80)),
+  status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'printed', 'failed')),
+  ticket_payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+  printed_by_uid uuid REFERENCES auth.users(id),
+  printed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_print_jobs_rest ON public.thermal_print_jobs(restaurant_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS public.audit_logs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  event_type text NOT NULL,
+  actor_uid uuid REFERENCES auth.users(id),
+  actor_name text NOT NULL DEFAULT '',
+  actor_role text NOT NULL DEFAULT '',
+  target_id text DEFAULT '',
+  details jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);`,
+  },
+  {
+    id: 'batch-05-tygos-erp-units',
+    order: 5,
+    titleAr: 'الدفعة ٥: جداول ترابط وحدات TYGOS (تكلفتي وحساباتي وفريقي وعملائي)',
+    titleEn: 'Batch 5: TYGOS 8-Unit ERP Tables (Inventory, Finance, HR & CRM)',
+    summaryAr:
+      'إنشاء الـ 13 جدولاً السحابية لوحدات Taklefy و Hesabaty و Fareeqy و Amelai المرتبطة مباشرةً بالمنشأة والمخزون والمبيعات.',
+    summaryEn:
+      'Creates the 13 relational ERP tables for Taklefy (warehouses, inventory, transfers, waste, recipes, suppliers, POs), Hesabaty (accounts, treasuries, journals), Fareeqy (HR & payroll) & Amelai (CRM).',
+    highlightsAr: ['tygos_warehouses', 'tygos_inventory_items', 'tygos_recipes', 'tygos_accounts', 'tygos_journal_entries', 'tygos_hr_profiles', 'tygos_crm_campaigns'],
+    sql: `-- ============================================================================
+-- TYGOS & SOUFRA QR — BATCH 5/11: TYGOS ERP TABLES (UNITS 3–8)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.tygos_warehouses (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  name_ar text NOT NULL,
+  name_en text DEFAULT '',
+  branch_id text DEFAULT '',
+  warehouse_type text NOT NULL DEFAULT 'central' CHECK (warehouse_type IN ('central', 'kitchen', 'bar', 'branch')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_inventory_items (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  sku text NOT NULL DEFAULT '',
+  name_ar text NOT NULL,
+  name_en text DEFAULT '',
+  category text DEFAULT 'عام',
+  base_unit text NOT NULL DEFAULT 'kg' CHECK (base_unit IN ('kg', 'g', 'l', 'ml', 'pcs', 'pack', 'box')),
+  warehouse_id text NOT NULL,
+  current_stock numeric(12, 3) NOT NULL DEFAULT 0,
+  min_stock_alert numeric(12, 3) NOT NULL DEFAULT 0,
+  weighted_avg_cost numeric(12, 4) NOT NULL DEFAULT 0,
+  last_purchase_cost numeric(12, 4) NOT NULL DEFAULT 0,
+  waste_percent_default numeric(5, 2) NOT NULL DEFAULT 3,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_stock_transfers (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  from_warehouse_id text NOT NULL,
+  to_warehouse_id text NOT NULL,
+  item_id text NOT NULL,
+  item_name text NOT NULL,
+  quantity numeric(12, 3) NOT NULL DEFAULT 0,
+  unit text NOT NULL DEFAULT 'kg',
+  notes text DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_waste_logs (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  item_id text NOT NULL,
+  item_name text NOT NULL,
+  warehouse_id text NOT NULL DEFAULT '',
+  quantity numeric(12, 3) NOT NULL DEFAULT 0,
+  unit text NOT NULL DEFAULT 'kg',
+  estimated_value numeric(12, 2) NOT NULL DEFAULT 0,
+  reason text NOT NULL DEFAULT 'spoilage' CHECK (reason IN ('spoilage', 'over_portion', 'prep_trim', 'kitchen_mistake', 'expired')),
+  notes text DEFAULT '',
+  recorded_by text DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_recipes (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  menu_item_id text DEFAULT '',
+  name_ar text NOT NULL,
+  name_en text DEFAULT '',
+  yield_servings numeric(8, 2) NOT NULL DEFAULT 1,
+  selling_price numeric(12, 2) NOT NULL DEFAULT 0,
+  prep_labor_per_unit numeric(12, 2) NOT NULL DEFAULT 0,
+  packaging_per_unit numeric(12, 2) NOT NULL DEFAULT 0,
+  overhead_per_unit numeric(12, 2) NOT NULL DEFAULT 0,
+  ingredients jsonb NOT NULL DEFAULT '[]'::jsonb,
+  versions jsonb NOT NULL DEFAULT '[]'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_suppliers (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  name_ar text NOT NULL,
+  name_en text DEFAULT '',
+  category text DEFAULT 'عام',
+  phone text DEFAULT '',
+  payment_terms_days integer NOT NULL DEFAULT 14,
+  balance_payable numeric(14, 2) NOT NULL DEFAULT 0,
+  rating numeric(3, 1) NOT NULL DEFAULT 4.5,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_purchase_orders (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  po_number text NOT NULL,
+  supplier_id text NOT NULL,
+  supplier_name text NOT NULL,
+  warehouse_id text NOT NULL,
+  status text NOT NULL DEFAULT 'ordered' CHECK (status IN ('draft', 'ordered', 'received', 'paid')),
+  lines jsonb NOT NULL DEFAULT '[]'::jsonb,
+  subtotal numeric(14, 2) NOT NULL DEFAULT 0,
+  input_vat numeric(14, 2) NOT NULL DEFAULT 0,
+  total_amount numeric(14, 2) NOT NULL DEFAULT 0,
+  received_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_accounts (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  code text NOT NULL,
+  name_ar text NOT NULL,
+  name_en text DEFAULT '',
+  account_type text NOT NULL CHECK (account_type IN ('asset', 'liability', 'equity', 'revenue', 'cogs', 'expense')),
+  balance numeric(14, 2) NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (restaurant_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_treasuries (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  name_ar text NOT NULL,
+  name_en text DEFAULT '',
+  kind text NOT NULL DEFAULT 'cash_safe' CHECK (kind IN ('cash_safe', 'bank', 'pos_clearing')),
+  balance numeric(14, 2) NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_journal_entries (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  entry_number text NOT NULL,
+  source_module text NOT NULL DEFAULT 'manual' CHECK (source_module IN ('salaty_pos', 'soufra_qr', 'taklefy_po', 'taklefy_waste', 'fareeqy_payroll', 'manual')),
+  reference_id text DEFAULT '',
+  description_ar text NOT NULL,
+  description_en text DEFAULT '',
+  lines jsonb NOT NULL DEFAULT '[]'::jsonb,
+  total_amount numeric(14, 2) NOT NULL DEFAULT 0,
+  output_vat_amount numeric(14, 2) NOT NULL DEFAULT 0,
+  input_vat_amount numeric(14, 2) NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_hr_profiles (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  staff_id text DEFAULT '',
+  full_name text NOT NULL,
+  role text NOT NULL DEFAULT 'station_staff',
+  department text NOT NULL DEFAULT 'kitchen' CHECK (department IN ('kitchen', 'bar', 'floor', 'delivery', 'management', 'finance')),
+  labor_class text NOT NULL DEFAULT 'direct' CHECK (labor_class IN ('direct', 'indirect')),
+  base_monthly_salary numeric(12, 2) NOT NULL DEFAULT 0,
+  hourly_rate numeric(10, 2) NOT NULL DEFAULT 0,
+  scheduled_hours_month numeric(8, 2) NOT NULL DEFAULT 208,
+  actual_hours_month numeric(8, 2) NOT NULL DEFAULT 208,
+  advances_amount numeric(12, 2) NOT NULL DEFAULT 0,
+  service_charge_share numeric(12, 2) NOT NULL DEFAULT 0,
+  allowances numeric(12, 2) NOT NULL DEFAULT 0,
+  attendance_rate numeric(5, 2) NOT NULL DEFAULT 100,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'on_leave')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_payroll_runs (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  month_label text NOT NULL,
+  total_gross numeric(14, 2) NOT NULL DEFAULT 0,
+  total_advances numeric(14, 2) NOT NULL DEFAULT 0,
+  total_net_paid numeric(14, 2) NOT NULL DEFAULT 0,
+  direct_labor_total numeric(14, 2) NOT NULL DEFAULT 0,
+  indirect_labor_total numeric(14, 2) NOT NULL DEFAULT 0,
+  posted_to_finance boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_crm_campaigns (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  name_ar text NOT NULL,
+  name_en text DEFAULT '',
+  channel text NOT NULL DEFAULT 'whatsapp' CHECK (channel IN ('whatsapp', 'qr_banner', 'birthday')),
+  target_tier text NOT NULL DEFAULT 'all' CHECK (target_tier IN ('all', 'platinum', 'gold', 'silver', 'dormant')),
+  discount_percent numeric(5, 2) NOT NULL DEFAULT 10,
+  sent_count integer NOT NULL DEFAULT 0,
+  redeemed_count integer NOT NULL DEFAULT 0,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_tygos_inv_rest ON public.tygos_inventory_items(restaurant_id);
+CREATE INDEX IF NOT EXISTS idx_tygos_po_rest ON public.tygos_purchase_orders(restaurant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_tygos_je_rest ON public.tygos_journal_entries(restaurant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_tygos_hr_rest ON public.tygos_hr_profiles(restaurant_id);`,
+  },
+  {
+    id: 'batch-06-security-portal-lookup',
+    order: 6,
+    titleAr: 'الدفعة ٦: دوال العزل وبوابة الموظفين وروابط المنيو',
+    titleEn: 'Batch 6: Tenant Access Helpers & Staff Portal Lookup RPCs',
+    summaryAr:
+      'دوال الصلاحيات (is_restaurant_owner, has_restaurant_access, staff_has_permission)، تنظيف التواقيع القديمة، ودوال التحقق من كود المنشأة ودخول الموظفين وروابط الفروع.',
+    summaryEn:
+      'Creates RBAC helper functions, clears legacy RPC overloads, and creates get_staff_portal_info, lookup_facility_by_code, verify_staff_portal_credentials & lookup_public_menu_by_slug.',
+    highlightsAr: ['has_restaurant_access', 'staff_has_permission', 'get_staff_portal_info', 'lookup_facility_by_code', 'verify_staff_portal_credentials', 'lookup_public_menu_by_slug'],
+    sql: `-- ============================================================================
+-- TYGOS & SOUFRA QR — BATCH 6/11: ACCESS HELPERS & PORTAL LOOKUP RPCS
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.is_restaurant_owner(rest_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.restaurants r
+    WHERE r.id = rest_id
+      AND r.owner_id = auth.uid()
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_active_restaurant_staff(rest_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.staff_members s
+    WHERE s.restaurant_id = rest_id
+      AND s.user_id = auth.uid()
+      AND s.is_active = true
+      AND (
+        s.suspended_type = ''
+        OR (s.suspended_type = 'timed' AND s.suspended_until IS NOT NULL AND s.suspended_until <= now())
+      )
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.has_restaurant_access(rest_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT public.is_super_admin()
+      OR public.is_restaurant_owner(rest_id)
+      OR public.is_active_restaurant_staff(rest_id);
+$$;
+
+CREATE OR REPLACE FUNCTION public.staff_has_permission(rest_id uuid, perm_key text)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT public.is_super_admin()
+      OR public.is_restaurant_owner(rest_id)
+      OR EXISTS (
+        SELECT 1 FROM public.staff_members s
+        WHERE s.restaurant_id = rest_id
+          AND s.user_id = auth.uid()
+          AND s.is_active = true
+          AND (
+            s.suspended_type = ''
+            OR (s.suspended_type = 'timed' AND s.suspended_until <= now())
+          )
+          AND (
+            s.role = 'owner'
+            OR coalesce((s.effective_permissions ->> perm_key)::boolean, false) = true
+          )
+      );
+$$;
+
+DO $$
+DECLARE
+  fn record;
+BEGIN
+  FOR fn IN
+    SELECT p.oid, p.proname, pg_get_function_identity_arguments(p.oid) AS args
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'
+      AND p.proname IN (
+        'get_staff_portal_info',
+        'lookup_facility_by_code',
+        'verify_staff_portal_credentials',
+        'update_staff_portal_password',
+        'claim_staff_invite',
+        'upsert_guest_customer',
+        'lookup_guest_profile',
+        'lookup_public_menu_by_slug',
+        'is_verified_portal_staff',
+        'staff_load_workspace',
+        'staff_upsert_order',
+        'staff_update_table_status',
+        'staff_manage_shift',
+        'staff_resolve_service_call',
+        'staff_update_order_item_prep',
+        'guest_submit_order',
+        'guest_create_service_call',
+        'safe_uuid'
+      )
+  LOOP
+    EXECUTE format('DROP FUNCTION IF EXISTS public.%I(%s) CASCADE;', fn.proname, fn.args);
+  END LOOP;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_staff_portal_info(p_slug text)
+RETURNS TABLE (
+  restaurant_id uuid,
+  slug text,
+  facility_code text,
+  facility_prefix text,
+  facility_serial integer,
+  name_ar text,
+  name_en text,
+  logo_url text,
+  branches jsonb
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    r.id,
+    r.slug,
+    r.facility_code,
+    r.facility_prefix,
+    r.facility_serial,
+    r.name,
+    r.name_en,
+    r.logo_url,
+    coalesce(
+      (
+        SELECT jsonb_agg(
+          jsonb_build_object(
+            'id', rb.id::text,
+            'nameAr', rb.name_ar,
+            'nameEn', coalesce(nullif(rb.name_en, ''), rb.name_ar),
+            'menuSlug', coalesce(rb.menu_slug, ''),
+            'isMain', rb.is_main,
+            'isActive', rb.is_active
+          )
+          ORDER BY rb.is_main DESC, rb.created_at ASC
+        )
+        FROM public.restaurant_branches rb
+        WHERE rb.restaurant_id = r.id
+      ),
+      r.branches,
+      '[]'::jsonb
+    ) AS branches
+  FROM public.restaurants r
+  WHERE (lower(r.slug) = lower(p_slug) OR lower(coalesce(r.facility_code, '')) = lower(p_slug))
+    AND r.is_suspended = false
+  LIMIT 1;
+$$;
+
+CREATE OR REPLACE FUNCTION public.lookup_facility_by_code(p_prefix text, p_serial integer)
+RETURNS TABLE (
+  restaurant_id uuid,
+  slug text,
+  facility_code text,
+  facility_prefix text,
+  facility_serial integer,
+  name_ar text,
+  name_en text,
+  logo_url text,
+  branches jsonb
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    r.id,
+    r.slug,
+    r.facility_code,
+    r.facility_prefix,
+    r.facility_serial,
+    r.name,
+    r.name_en,
+    r.logo_url,
+    coalesce(
+      (
+        SELECT jsonb_agg(
+          jsonb_build_object(
+            'id', rb.id::text,
+            'nameAr', rb.name_ar,
+            'nameEn', coalesce(nullif(rb.name_en, ''), rb.name_ar),
+            'menuSlug', coalesce(rb.menu_slug, ''),
+            'isMain', rb.is_main,
+            'isActive', rb.is_active
+          )
+          ORDER BY rb.is_main DESC, rb.created_at ASC
+        )
+        FROM public.restaurant_branches rb
+        WHERE rb.restaurant_id = r.id
+      ),
+      r.branches,
+      '[]'::jsonb
+    ) AS branches
+  FROM public.restaurants r
+  WHERE upper(coalesce(r.facility_prefix, '')) = upper(trim(p_prefix))
+    AND r.facility_serial = p_serial
+    AND r.is_suspended = false
+  LIMIT 1;
+$$;
+
+CREATE OR REPLACE FUNCTION public.verify_staff_portal_credentials(
+  p_portal text,
+  p_username text,
+  p_password text
+)
+RETURNS TABLE (
+  staff_id uuid,
+  restaurant_id uuid,
+  name text,
+  username text,
+  email text,
+  phone text,
+  role text,
+  job_title_name text,
+  allowed_stations text[],
+  allowed_screens text[],
+  effective_permissions jsonb,
+  hall_id uuid,
+  branch_id text,
+  branch_name text,
+  must_change_password boolean,
+  is_active boolean,
+  suspended_type text
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    s.id,
+    s.restaurant_id,
+    s.name,
+    s.username,
+    s.email,
+    s.phone,
+    s.role,
+    s.job_title_name,
+    s.allowed_stations,
+    s.allowed_screens,
+    s.effective_permissions,
+    s.hall_id,
+    coalesce(s.branch_id, ''),
+    coalesce(s.branch_name, ''),
+    s.must_change_password,
+    s.is_active,
+    s.suspended_type
+  FROM public.staff_members s
+  JOIN public.restaurants r ON r.id = s.restaurant_id
+  WHERE (lower(r.slug) = lower(trim(p_portal)) OR lower(coalesce(r.facility_code, '')) = lower(trim(p_portal)))
+    AND r.is_suspended = false
+    AND lower(s.username) = lower(trim(p_username))
+    AND coalesce(nullif(s.portal_password, ''), '123456') = p_password
+  LIMIT 1;
+$$;
+
+CREATE OR REPLACE FUNCTION public.lookup_public_menu_by_slug(p_slug text)
+RETURNS TABLE (
+  restaurant_id uuid,
+  branch_id text,
+  matched_slug text,
+  matched_by text
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    rb.restaurant_id,
+    rb.id::text AS branch_id,
+    rb.menu_slug AS matched_slug,
+    'branch_table'::text AS matched_by
+  FROM public.restaurant_branches rb
+  JOIN public.restaurants r ON r.id = rb.restaurant_id
+  WHERE lower(coalesce(rb.menu_slug, '')) = lower(trim(p_slug))
+    AND r.is_suspended = false
+  UNION ALL
+  SELECT
+    r.id AS restaurant_id,
+    coalesce(b ->> 'id', '') AS branch_id,
+    coalesce(b ->> 'menuSlug', '') AS matched_slug,
+    'branch_json'::text AS matched_by
+  FROM public.restaurants r
+  CROSS JOIN LATERAL jsonb_array_elements(coalesce(r.branches, '[]'::jsonb)) AS b
+  WHERE lower(coalesce(b ->> 'menuSlug', '')) = lower(trim(p_slug))
+    AND r.is_suspended = false
+  UNION ALL
+  SELECT
+    r.id AS restaurant_id,
+    ''::text AS branch_id,
+    r.slug AS matched_slug,
+    'restaurant'::text AS matched_by
+  FROM public.restaurants r
+  WHERE lower(r.slug) = lower(trim(p_slug))
+    AND r.is_suspended = false
+  LIMIT 1;
+$$;`,
+  },
+  {
+    id: 'batch-07-guest-portal-sync',
+    order: 7,
+    titleAr: 'الدفعة ٧: ملفات الضيوف ودخول الموظفين وتحميل بيئة العمل',
+    titleEn: 'Batch 7: Guest Profiles & Staff Workspace Hydration RPCs',
+    summaryAr:
+      'تحديث كلمة مرور الموظف وقبول الدعوة، التحقق من بنود طلبات الضيف، تسجيل/استرجاع بيانات الضيف للولاء، وتحميل بيئة عمل الصالة والكاشير.',
+    summaryEn:
+      'Creates update_staff_portal_password, claim_staff_invite, can_guest_insert_order_item, upsert_guest_customer, lookup_guest_profile, is_verified_portal_staff, staff_load_workspace & safe_uuid.',
+    highlightsAr: ['update_staff_portal_password', 'upsert_guest_customer', 'lookup_guest_profile', 'staff_load_workspace', 'safe_uuid'],
+    sql: `-- ============================================================================
+-- TYGOS & SOUFRA QR — BATCH 7/11: GUEST PROFILES & STAFF WORKSPACE LOADER
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.update_staff_portal_password(
+  p_staff_id uuid,
+  p_old_password text,
+  p_new_password text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_updated integer;
+BEGIN
+  IF length(trim(coalesce(p_new_password, ''))) < 4 THEN
+    RETURN false;
+  END IF;
+
+  UPDATE public.staff_members
+  SET portal_password = trim(p_new_password),
+      must_change_password = false,
+      last_login_at = now()
+  WHERE id = p_staff_id
+    AND coalesce(nullif(portal_password, ''), '123456') = p_old_password;
+
+  GET DIAGNOSTICS v_updated = ROW_COUNT;
+  RETURN v_updated > 0;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.claim_staff_invite(p_slug text, p_username text, p_invite_code text)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_rest_id uuid;
+  v_updated integer;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RETURN false;
+  END IF;
+
+  SELECT id INTO v_rest_id
+  FROM public.restaurants
+  WHERE lower(slug) = lower(p_slug) OR lower(coalesce(facility_code, '')) = lower(p_slug)
+  LIMIT 1;
+  IF v_rest_id IS NULL THEN
+    RETURN false;
+  END IF;
+
+  UPDATE public.staff_members
+  SET user_id = auth.uid(),
+      last_login_at = now()
+  WHERE restaurant_id = v_rest_id
+    AND lower(username) = lower(p_username)
+    AND (invite_code = p_invite_code OR invite_code = '')
+    AND (user_id IS NULL OR user_id = auth.uid());
+
+  GET DIAGNOSTICS v_updated = ROW_COUNT;
+  RETURN v_updated > 0;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.can_guest_insert_order_item(p_order_id uuid, p_rest_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.orders o
+    JOIN public.restaurants r ON r.id = o.restaurant_id
+    WHERE o.id = p_order_id
+      AND o.restaurant_id = p_rest_id
+      AND (
+        (r.is_open = true AND r.is_suspended = false)
+        OR public.has_restaurant_access(p_rest_id)
+      )
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.upsert_guest_customer(
+  p_rest_id uuid,
+  p_full_name text,
+  p_phone text,
+  p_preferred_order_type text DEFAULT 'dine_in',
+  p_address text DEFAULT '',
+  p_favorite_item_ids text[] DEFAULT NULL,
+  p_last_order_items jsonb DEFAULT NULL,
+  p_increment_orders boolean DEFAULT false,
+  p_birth_date text DEFAULT '',
+  p_branch_id text DEFAULT '',
+  p_branch_name text DEFAULT ''
+)
+RETURNS TABLE (
+  id uuid,
+  restaurant_id uuid,
+  full_name text,
+  phone text,
+  preferred_order_type text,
+  address text,
+  birth_date text,
+  branch_id text,
+  branch_name text,
+  total_orders integer,
+  dine_in_count integer,
+  pickup_count integer,
+  delivery_count integer,
+  first_order_discount_used boolean,
+  favorite_item_ids text[],
+  last_order_items jsonb,
+  last_visit_at timestamptz
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_type text := CASE WHEN p_preferred_order_type IN ('dine_in', 'delivery', 'pickup') THEN p_preferred_order_type ELSE 'dine_in' END;
+  v_phone text := trim(coalesce(p_phone, ''));
+BEGIN
+  IF v_phone = '' THEN
+    RETURN;
+  END IF;
+
+  INSERT INTO public.customers (
+    restaurant_id, full_name, phone, preferred_order_type, address, birth_date, branch_id, branch_name,
+    total_orders, dine_in_count, pickup_count, delivery_count, favorite_item_ids, last_order_items, last_visit_at
+  )
+  VALUES (
+    p_rest_id,
+    coalesce(nullif(trim(p_full_name), ''), 'Guest'),
+    v_phone,
+    v_type,
+    coalesce(p_address, ''),
+    coalesce(nullif(trim(p_birth_date), ''), ''),
+    coalesce(p_branch_id, ''),
+    coalesce(p_branch_name, ''),
+    CASE WHEN p_increment_orders THEN 1 ELSE 0 END,
+    CASE WHEN p_increment_orders AND v_type = 'dine_in' THEN 1 ELSE 0 END,
+    CASE WHEN p_increment_orders AND v_type = 'pickup' THEN 1 ELSE 0 END,
+    CASE WHEN p_increment_orders AND v_type = 'delivery' THEN 1 ELSE 0 END,
+    coalesce(p_favorite_item_ids, ARRAY[]::text[]),
+    coalesce(p_last_order_items, '[]'::jsonb),
+    now()
+  )
+  ON CONFLICT (restaurant_id, phone) DO UPDATE SET
+    full_name = coalesce(nullif(trim(EXCLUDED.full_name), ''), public.customers.full_name),
+    preferred_order_type = v_type,
+    address = CASE WHEN coalesce(EXCLUDED.address, '') <> '' THEN EXCLUDED.address ELSE public.customers.address END,
+    birth_date = CASE WHEN coalesce(EXCLUDED.birth_date, '') <> '' THEN EXCLUDED.birth_date ELSE public.customers.birth_date END,
+    branch_id = CASE WHEN coalesce(EXCLUDED.branch_id, '') <> '' THEN EXCLUDED.branch_id ELSE public.customers.branch_id END,
+    branch_name = CASE WHEN coalesce(EXCLUDED.branch_name, '') <> '' THEN EXCLUDED.branch_name ELSE public.customers.branch_name END,
+    total_orders = CASE WHEN p_increment_orders THEN public.customers.total_orders + 1 ELSE public.customers.total_orders END,
+    dine_in_count = CASE WHEN p_increment_orders AND v_type = 'dine_in' THEN public.customers.dine_in_count + 1 ELSE public.customers.dine_in_count END,
+    pickup_count = CASE WHEN p_increment_orders AND v_type = 'pickup' THEN public.customers.pickup_count + 1 ELSE public.customers.pickup_count END,
+    delivery_count = CASE WHEN p_increment_orders AND v_type = 'delivery' THEN public.customers.delivery_count + 1 ELSE public.customers.delivery_count END,
+    first_order_discount_used = CASE WHEN p_increment_orders AND public.customers.total_orders = 0 THEN true ELSE public.customers.first_order_discount_used END,
+    favorite_item_ids = coalesce(p_favorite_item_ids, public.customers.favorite_item_ids),
+    last_order_items = coalesce(p_last_order_items, public.customers.last_order_items),
+    last_visit_at = now();
+
+  RETURN QUERY
+  SELECT
+    c.id, c.restaurant_id, c.full_name, c.phone, c.preferred_order_type,
+    c.address, coalesce(c.birth_date, ''), coalesce(c.branch_id, ''), coalesce(c.branch_name, ''),
+    c.total_orders, coalesce(c.dine_in_count, 0), coalesce(c.pickup_count, 0), coalesce(c.delivery_count, 0),
+    c.first_order_discount_used, c.favorite_item_ids, c.last_order_items, c.last_visit_at
+  FROM public.customers c
+  WHERE c.restaurant_id = p_rest_id AND c.phone = v_phone
+  LIMIT 1;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.lookup_guest_profile(p_rest_id uuid, p_phone text)
+RETURNS TABLE (
+  id uuid,
+  restaurant_id uuid,
+  full_name text,
+  phone text,
+  preferred_order_type text,
+  address text,
+  birth_date text,
+  branch_id text,
+  branch_name text,
+  total_orders integer,
+  dine_in_count integer,
+  pickup_count integer,
+  delivery_count integer,
+  first_order_discount_used boolean,
+  favorite_item_ids text[],
+  last_order_items jsonb,
+  last_visit_at timestamptz
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    c.id, c.restaurant_id, c.full_name, c.phone, c.preferred_order_type,
+    c.address, coalesce(c.birth_date, ''), coalesce(c.branch_id, ''), coalesce(c.branch_name, ''),
+    c.total_orders, coalesce(c.dine_in_count, 0), coalesce(c.pickup_count, 0), coalesce(c.delivery_count, 0),
+    c.first_order_discount_used, c.favorite_item_ids, c.last_order_items, c.last_visit_at
+  FROM public.customers c
+  WHERE c.restaurant_id = p_rest_id AND trim(c.phone) = trim(p_phone)
+  LIMIT 1;
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_verified_portal_staff(p_rest_id uuid, p_staff_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.staff_members s
+    WHERE s.id = p_staff_id
+      AND s.restaurant_id = p_rest_id
+      AND s.is_active = true
+      AND (s.suspended_type = '' OR (s.suspended_type = 'timed' AND s.suspended_until IS NOT NULL AND s.suspended_until <= now()))
+  ) OR public.has_restaurant_access(p_rest_id);
+$$;
+
+CREATE OR REPLACE FUNCTION public.staff_load_workspace(p_rest_id uuid, p_staff_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_result jsonb;
+BEGIN
+  IF NOT public.is_verified_portal_staff(p_rest_id, p_staff_id) THEN
+    RETURN NULL;
+  END IF;
+
+  SELECT jsonb_build_object(
+    'tables', coalesce((SELECT jsonb_agg(to_jsonb(t)) FROM public.restaurant_tables t WHERE t.restaurant_id = p_rest_id), '[]'::jsonb),
+    'halls', coalesce((SELECT jsonb_agg(to_jsonb(h)) FROM public.halls h WHERE h.restaurant_id = p_rest_id), '[]'::jsonb),
+    'shifts', coalesce((SELECT jsonb_agg(to_jsonb(sh) ORDER BY sh.started_at DESC) FROM public.shifts sh WHERE sh.restaurant_id = p_rest_id), '[]'::jsonb),
+    'expenses', coalesce((SELECT jsonb_agg(to_jsonb(ex) ORDER BY ex.created_at DESC) FROM public.drawer_expenses ex WHERE ex.restaurant_id = p_rest_id), '[]'::jsonb),
+    'orders', coalesce((
+      SELECT jsonb_agg(
+        to_jsonb(o) || jsonb_build_object(
+          'items', coalesce((SELECT jsonb_agg(to_jsonb(oi)) FROM public.order_items oi WHERE oi.order_id = o.id), '[]'::jsonb)
+        )
+        ORDER BY o.created_at DESC
+      )
+      FROM public.orders o WHERE o.restaurant_id = p_rest_id
+    ), '[]'::jsonb),
+    'serviceCalls', coalesce((SELECT jsonb_agg(to_jsonb(sc) ORDER BY sc.created_at DESC) FROM public.service_calls sc WHERE sc.restaurant_id = p_rest_id), '[]'::jsonb)
+  ) INTO v_result;
+
+  RETURN v_result;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.safe_uuid(p_text text)
+RETURNS uuid
+LANGUAGE plpgsql
+IMMUTABLE
+AS $$
+BEGIN
+  IF p_text IS NULL OR trim(p_text) = '' THEN
+    RETURN NULL;
+  END IF;
+  RETURN trim(p_text)::uuid;
+EXCEPTION WHEN others THEN
+  RETURN NULL;
+END;
+$$;`,
+  },
+  {
+    id: 'batch-08-live-orders-rpcs',
+    order: 8,
+    titleAr: 'الدفعة ٨: دوال إرسال الطلبات الحية ونداءات الضيوف',
+    titleEn: 'Batch 8: Live Order Dispatch & Guest Service Calls RPCs',
+    summaryAr:
+      'دوال مزامنة الطلبات الفورية من الكاشير والكابتن (staff_upsert_order)، إرسال طلبات الضيوف من المنيو (guest_submit_order) ونداء الخدمة وطلب الفاتورة (guest_create_service_call).',
+    summaryEn:
+      'Creates staff_upsert_order, guest_submit_order & guest_create_service_call RPCs with automatic table status synchronization.',
+    highlightsAr: ['staff_upsert_order', 'guest_submit_order', 'guest_create_service_call'],
+    sql: `-- ============================================================================
+-- TYGOS & SOUFRA QR — BATCH 8/11: LIVE ORDERS & GUEST SERVICE CALLS
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.staff_upsert_order(p_rest_id uuid, p_staff_id uuid, p_order jsonb, p_items jsonb DEFAULT '[]'::jsonb)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_order_id uuid;
+  v_shift_id uuid;
+  v_order_type text;
+  v_table_number text;
+  v_status text;
+  v_item jsonb;
+BEGIN
+  IF NOT public.is_verified_portal_staff(p_rest_id, p_staff_id) THEN
+    RETURN false;
+  END IF;
+
+  v_order_id := coalesce(public.safe_uuid(p_order ->> 'id'), gen_random_uuid());
+  v_shift_id := public.safe_uuid(p_order ->> 'shiftId');
+  IF v_shift_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM public.shifts sh WHERE sh.id = v_shift_id AND sh.restaurant_id = p_rest_id
+  ) THEN
+    v_shift_id := NULL;
+  END IF;
+
+  v_order_type := coalesce(nullif(p_order ->> 'orderType', ''), 'dine_in');
+  v_table_number := trim(coalesce(p_order ->> 'tableNumber', ''));
+  v_status := coalesce(nullif(p_order ->> 'status', ''), 'pending');
+
+  INSERT INTO public.orders (
+    id, restaurant_id, order_number, customer_name, customer_phone, order_type,
+    branch_id, branch_name, hall_name, table_number, delivery_address, notes,
+    subtotal, service_charge, tax_amount, discount_amount, promo_code, total, status,
+    shift_id, payment_method, cash_paid_amount, visa_paid_amount,
+    cash_received, change_given, change_rounding_diff,
+    closed_at, reopened_by, reopen_reason, audit_logs, created_at
+  ) VALUES (
+    v_order_id,
+    p_rest_id,
+    coalesce(p_order ->> 'orderNumber', 'ORD-1'),
+    coalesce(p_order ->> 'customerName', 'Guest'),
+    coalesce(p_order ->> 'customerPhone', ''),
+    v_order_type,
+    coalesce(p_order ->> 'branchId', ''),
+    coalesce(p_order ->> 'branchName', ''),
+    coalesce(p_order ->> 'hallName', ''),
+    v_table_number,
+    coalesce(p_order ->> 'deliveryAddress', ''),
+    coalesce(p_order ->> 'notes', ''),
+    coalesce((p_order ->> 'subtotal')::numeric, 0),
+    coalesce((p_order ->> 'serviceCharge')::numeric, 0),
+    coalesce((p_order ->> 'taxAmount')::numeric, 0),
+    coalesce((p_order ->> 'discountAmount')::numeric, 0),
+    coalesce(p_order ->> 'promoCode', ''),
+    coalesce((p_order ->> 'total')::numeric, 0),
+    v_status,
+    v_shift_id,
+    CASE WHEN (p_order ->> 'paymentMethod') IN ('cash', 'visa', 'split') THEN (p_order ->> 'paymentMethod') ELSE NULL END,
+    coalesce((p_order ->> 'cashPaidAmount')::numeric, 0),
+    coalesce((p_order ->> 'visaPaidAmount')::numeric, 0),
+    NULLIF(p_order ->> 'cashReceived', '')::numeric,
+    NULLIF(p_order ->> 'changeGiven', '')::numeric,
+    coalesce((p_order ->> 'changeRoundingDiff')::numeric, 0),
+    NULLIF(p_order ->> 'closedAt', '')::timestamptz,
+    coalesce(p_order ->> 'reopenedBy', ''),
+    coalesce(p_order ->> 'reopenReason', ''),
+    coalesce(p_order -> 'auditLogs', '[]'::jsonb),
+    coalesce(NULLIF(p_order ->> 'createdAt', '')::timestamptz, now())
+  )
+  ON CONFLICT (id) DO UPDATE SET
+    customer_name = EXCLUDED.customer_name,
+    customer_phone = EXCLUDED.customer_phone,
+    hall_name = EXCLUDED.hall_name,
+    table_number = EXCLUDED.table_number,
+    notes = EXCLUDED.notes,
+    subtotal = EXCLUDED.subtotal,
+    service_charge = EXCLUDED.service_charge,
+    tax_amount = EXCLUDED.tax_amount,
+    discount_amount = EXCLUDED.discount_amount,
+    promo_code = EXCLUDED.promo_code,
+    total = EXCLUDED.total,
+    status = EXCLUDED.status,
+    shift_id = EXCLUDED.shift_id,
+    payment_method = EXCLUDED.payment_method,
+    cash_paid_amount = EXCLUDED.cash_paid_amount,
+    visa_paid_amount = EXCLUDED.visa_paid_amount,
+    cash_received = EXCLUDED.cash_received,
+    change_given = EXCLUDED.change_given,
+    change_rounding_diff = EXCLUDED.change_rounding_diff,
+    closed_at = EXCLUDED.closed_at,
+    reopened_by = EXCLUDED.reopened_by,
+    reopen_reason = EXCLUDED.reopen_reason,
+    audit_logs = EXCLUDED.audit_logs,
+    updated_at = now();
+
+  IF jsonb_typeof(p_items) = 'array' AND jsonb_array_length(p_items) > 0 THEN
+    DELETE FROM public.order_items WHERE order_id = v_order_id AND restaurant_id = p_rest_id;
+    FOR v_item IN SELECT * FROM jsonb_array_elements(p_items) LOOP
+      INSERT INTO public.order_items (
+        id, order_id, restaurant_id, menu_item_id, station_key, station_name,
+        item_name, item_name_en, size_name, addon_names, quantity, unit_price,
+        line_total, notes, guest_name, prep_state, updated_by_name
+      ) VALUES (
+        coalesce(public.safe_uuid(v_item ->> 'id'), gen_random_uuid()),
+        v_order_id,
+        p_rest_id,
+        public.safe_uuid(v_item ->> 'menuItemId'),
+        coalesce(v_item ->> 'stationKey', 'kitchen'),
+        coalesce(v_item ->> 'stationNameAr', ''),
+        coalesce(v_item ->> 'nameAr', ''),
+        coalesce(v_item ->> 'nameEn', ''),
+        coalesce(v_item ->> 'sizeName', ''),
+        coalesce(ARRAY(SELECT jsonb_array_elements_text(v_item -> 'addonNames')), ARRAY[]::text[]),
+        greatest(1, coalesce((v_item ->> 'quantity')::integer, 1)),
+        coalesce((v_item ->> 'unitPrice')::numeric, 0),
+        coalesce((v_item ->> 'lineTotal')::numeric, 0),
+        coalesce(v_item ->> 'notes', ''),
+        coalesce(v_item ->> 'guestName', ''),
+        CASE WHEN (v_item ->> 'prepState') IN ('pending', 'preparing', 'ready', 'served') THEN (v_item ->> 'prepState') ELSE 'pending' END,
+        coalesce(v_item ->> 'updatedByName', '')
+      );
+    END LOOP;
+  END IF;
+
+  IF v_order_type = 'dine_in' AND v_table_number <> '' THEN
+    IF v_status IN ('pending', 'preparing') THEN
+      UPDATE public.restaurant_tables
+      SET status = CASE WHEN status = 'empty' THEN 'occupied' ELSE status END,
+          occupied_since = coalesce(occupied_since, now()),
+          updated_at = now()
+      WHERE restaurant_id = p_rest_id AND lower(trim(table_number)) = lower(v_table_number);
+    ELSIF v_status IN ('completed', 'cancelled') THEN
+      IF NOT EXISTS (
+        SELECT 1 FROM public.orders o
+        WHERE o.restaurant_id = p_rest_id
+          AND o.order_type = 'dine_in'
+          AND lower(trim(coalesce(o.table_number, ''))) = lower(v_table_number)
+          AND o.status NOT IN ('completed', 'cancelled')
+      ) THEN
+        UPDATE public.restaurant_tables
+        SET status = 'empty', occupied_since = NULL, updated_at = now()
+        WHERE restaurant_id = p_rest_id AND lower(trim(table_number)) = lower(v_table_number);
+      END IF;
+    END IF;
+  END IF;
+
+  RETURN true;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.guest_submit_order(
+  p_rest_id uuid,
+  p_order jsonb,
+  p_items jsonb DEFAULT '[]'::jsonb
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_order_id uuid;
+  v_shift_id uuid;
+  v_order_type text;
+  v_table_number text;
+  v_item jsonb;
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.restaurants r
+    WHERE r.id = p_rest_id
+      AND ((r.is_open = true AND r.is_suspended = false) OR public.has_restaurant_access(p_rest_id))
+  ) THEN
+    RETURN false;
+  END IF;
+
+  v_order_id := coalesce(public.safe_uuid(p_order ->> 'id'), gen_random_uuid());
+  v_shift_id := public.safe_uuid(p_order ->> 'shiftId');
+  IF v_shift_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM public.shifts sh WHERE sh.id = v_shift_id AND sh.restaurant_id = p_rest_id
+  ) THEN
+    v_shift_id := NULL;
+  END IF;
+
+  v_order_type := CASE WHEN (p_order ->> 'orderType') IN ('dine_in', 'delivery', 'pickup') THEN (p_order ->> 'orderType') ELSE 'dine_in' END;
+  v_table_number := trim(coalesce(p_order ->> 'tableNumber', ''));
+
+  INSERT INTO public.orders (
+    id, restaurant_id, order_number, customer_name, customer_phone, order_type,
+    branch_id, branch_name, hall_name, table_number, delivery_address, notes,
+    subtotal, service_charge, tax_amount, discount_amount, promo_code, total, status,
+    shift_id, created_at
+  ) VALUES (
+    v_order_id,
+    p_rest_id,
+    coalesce(p_order ->> 'orderNumber', 'ORD-1'),
+    coalesce(p_order ->> 'customerName', 'Guest'),
+    coalesce(p_order ->> 'customerPhone', ''),
+    v_order_type,
+    coalesce(p_order ->> 'branchId', ''),
+    coalesce(p_order ->> 'branchName', ''),
+    coalesce(p_order ->> 'hallName', ''),
+    v_table_number,
+    coalesce(p_order ->> 'deliveryAddress', ''),
+    coalesce(p_order ->> 'notes', ''),
+    coalesce((p_order ->> 'subtotal')::numeric, 0),
+    coalesce((p_order ->> 'serviceCharge')::numeric, 0),
+    coalesce((p_order ->> 'taxAmount')::numeric, 0),
+    coalesce((p_order ->> 'discountAmount')::numeric, 0),
+    coalesce(p_order ->> 'promoCode', ''),
+    coalesce((p_order ->> 'total')::numeric, 0),
+    'pending',
+    v_shift_id,
+    coalesce(NULLIF(p_order ->> 'createdAt', '')::timestamptz, now())
+  )
+  ON CONFLICT (id) DO NOTHING;
+
+  IF jsonb_typeof(p_items) = 'array' AND jsonb_array_length(p_items) > 0 THEN
+    FOR v_item IN SELECT * FROM jsonb_array_elements(p_items) LOOP
+      INSERT INTO public.order_items (
+        id, order_id, restaurant_id, menu_item_id, station_key, station_name,
+        item_name, item_name_en, size_name, addon_names, quantity, unit_price,
+        line_total, notes, guest_name, prep_state
+      ) VALUES (
+        coalesce(public.safe_uuid(v_item ->> 'id'), gen_random_uuid()),
+        v_order_id,
+        p_rest_id,
+        public.safe_uuid(v_item ->> 'menuItemId'),
+        coalesce(v_item ->> 'stationKey', 'kitchen'),
+        coalesce(v_item ->> 'stationNameAr', ''),
+        coalesce(v_item ->> 'nameAr', ''),
+        coalesce(v_item ->> 'nameEn', ''),
+        coalesce(v_item ->> 'sizeName', ''),
+        coalesce(ARRAY(SELECT jsonb_array_elements_text(v_item -> 'addonNames')), ARRAY[]::text[]),
+        greatest(1, coalesce((v_item ->> 'quantity')::integer, 1)),
+        coalesce((v_item ->> 'unitPrice')::numeric, 0),
+        coalesce((v_item ->> 'lineTotal')::numeric, 0),
+        coalesce(v_item ->> 'notes', ''),
+        coalesce(v_item ->> 'guestName', ''),
+        'pending'
+      )
+      ON CONFLICT (id) DO NOTHING;
+    END LOOP;
+  END IF;
+
+  IF v_order_type = 'dine_in' AND v_table_number <> '' THEN
+    UPDATE public.restaurant_tables
+    SET status = CASE WHEN status = 'empty' THEN 'occupied' ELSE status END,
+        occupied_since = coalesce(occupied_since, now()),
+        updated_at = now()
+    WHERE restaurant_id = p_rest_id AND lower(trim(table_number)) = lower(v_table_number);
+  END IF;
+
+  RETURN true;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.guest_create_service_call(
+  p_id uuid,
+  p_rest_id uuid,
+  p_hall_name text,
+  p_table_number text,
+  p_guest_name text,
+  p_call_type text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_call_type text;
+  v_table_number text := trim(coalesce(p_table_number, ''));
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.restaurants r
+    WHERE r.id = p_rest_id
+      AND ((r.is_open = true AND r.is_suspended = false) OR public.has_restaurant_access(p_rest_id))
+  ) THEN
+    RETURN false;
+  END IF;
+
+  v_call_type := CASE
+    WHEN p_call_type IN ('call_waiter', 'clean_table', 'request_napkins', 'request_bill_cash', 'request_bill_card', 'cutlery_water')
+      THEN p_call_type
+    ELSE 'call_waiter'
+  END;
+
+  INSERT INTO public.service_calls (
+    id, restaurant_id, hall_name, table_number, guest_name, call_type, status
+  ) VALUES (
+    coalesce(p_id, gen_random_uuid()),
+    p_rest_id,
+    coalesce(p_hall_name, ''),
+    v_table_number,
+    coalesce(nullif(trim(p_guest_name), ''), 'Guest'),
+    v_call_type,
+    'pending'
+  )
+  ON CONFLICT (id) DO NOTHING;
+
+  IF v_call_type IN ('request_bill_cash', 'request_bill_card') AND v_table_number <> '' THEN
+    UPDATE public.restaurant_tables
+    SET status = 'bill_requested',
+        occupied_since = coalesce(occupied_since, now()),
+        updated_at = now()
+    WHERE restaurant_id = p_rest_id AND lower(trim(table_number)) = lower(v_table_number);
+  END IF;
+
+  RETURN true;
+END;
+$$;`,
+  },
+  {
+    id: 'batch-09-kds-shifts-grants',
+    order: 9,
+    titleAr: 'الدفعة ٩: دوال المطبخ والورديات وتصاريح الدوال',
+    titleEn: 'Batch 9: KDS Prep, Shift & Service Call RPCs + Function Grants',
+    summaryAr:
+      'دوال تحديث حالة تحضير الأصناف بالمطبخ، تحديث الطاولات، إدارة الورديات والدرج، معالجة نداءات الخدمة، ومنح تصاريح GRANT EXECUTE لكافة الدوال.',
+    summaryEn:
+      'Creates staff_update_order_item_prep, staff_update_table_status, staff_manage_shift, staff_resolve_service_call & GRANT EXECUTE statements.',
+    highlightsAr: ['staff_update_order_item_prep', 'staff_update_table_status', 'staff_manage_shift', 'staff_resolve_service_call', 'GRANT EXECUTE'],
+    sql: `-- ============================================================================
+-- TYGOS & SOUFRA QR — BATCH 9/11: KDS, SHIFTS, SERVICE CALLS & GRANTS
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.staff_update_order_item_prep(
+  p_rest_id uuid,
+  p_staff_id uuid,
+  p_order_id uuid,
+  p_item_id uuid,
+  p_prep_state text,
+  p_actor_name text DEFAULT ''
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_state text;
+BEGIN
+  IF NOT public.is_verified_portal_staff(p_rest_id, p_staff_id) THEN
+    RETURN false;
+  END IF;
+
+  v_state := CASE WHEN p_prep_state IN ('pending', 'preparing', 'ready', 'served') THEN p_prep_state ELSE 'pending' END;
+
+  UPDATE public.order_items
+  SET prep_state = v_state,
+      updated_by_name = coalesce(p_actor_name, ''),
+      updated_at = now()
+  WHERE id = p_item_id AND order_id = p_order_id AND restaurant_id = p_rest_id;
+
+  IF NOT FOUND THEN
+    RETURN false;
+  END IF;
+
+  UPDATE public.orders o
+  SET status = CASE
+    WHEN o.status IN ('completed', 'cancelled') THEN o.status
+    WHEN EXISTS (SELECT 1 FROM public.order_items oi WHERE oi.order_id = o.id AND oi.prep_state IN ('preparing', 'ready')) THEN 'preparing'
+    ELSE 'pending'
+  END,
+  updated_at = now()
+  WHERE o.id = p_order_id AND o.restaurant_id = p_rest_id;
+
+  RETURN true;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.staff_update_table_status(
+  p_rest_id uuid,
+  p_staff_id uuid,
+  p_table_id uuid,
+  p_status text,
+  p_occupied_since timestamptz DEFAULT NULL
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT public.is_verified_portal_staff(p_rest_id, p_staff_id) THEN
+    RETURN false;
+  END IF;
+
+  UPDATE public.restaurant_tables
+  SET status = CASE WHEN p_status IN ('empty', 'occupied', 'bill_requested', 'overdue') THEN p_status ELSE status END,
+      occupied_since = CASE WHEN p_status = 'empty' THEN NULL ELSE coalesce(p_occupied_since, occupied_since, now()) END,
+      updated_at = now()
+  WHERE id = p_table_id AND restaurant_id = p_rest_id;
+
+  RETURN FOUND;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.staff_manage_shift(
+  p_rest_id uuid,
+  p_staff_id uuid,
+  p_shift jsonb,
+  p_expense jsonb DEFAULT NULL
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_shift_id uuid;
+  v_exp_id uuid;
+BEGIN
+  IF NOT public.is_verified_portal_staff(p_rest_id, p_staff_id) THEN
+    RETURN false;
+  END IF;
+
+  v_shift_id := coalesce(public.safe_uuid(p_shift ->> 'id'), gen_random_uuid());
+
+  INSERT INTO public.shifts (
+    id, restaurant_id, branch_id, branch_name, cashier_name, slot_name,
+    opening_float, cash_sales, visa_sales, expenses_total, drawer_diff_total,
+    expected_cash, net_cash_to_remit, actual_cash, variance, status, started_at, ended_at
+  ) VALUES (
+    v_shift_id,
+    p_rest_id,
+    coalesce(p_shift ->> 'branchId', ''),
+    coalesce(p_shift ->> 'branchName', ''),
+    coalesce(p_shift ->> 'cashierName', 'Cashier'),
+    coalesce(p_shift ->> 'slotName', 'Default Shift'),
+    coalesce((p_shift ->> 'openingFloat')::numeric, 0),
+    coalesce((p_shift ->> 'cashSales')::numeric, 0),
+    coalesce((p_shift ->> 'visaSales')::numeric, 0),
+    coalesce((p_shift ->> 'expensesTotal')::numeric, 0),
+    coalesce((p_shift ->> 'drawerDiffTotal')::numeric, 0),
+    coalesce((p_shift ->> 'expectedCash')::numeric, 0),
+    coalesce((p_shift ->> 'netCashToRemit')::numeric, 0),
+    NULLIF(p_shift ->> 'actualCash', '')::numeric,
+    NULLIF(p_shift ->> 'variance', '')::numeric,
+    CASE WHEN (p_shift ->> 'status') = 'closed' THEN 'closed' ELSE 'open' END,
+    coalesce(NULLIF(p_shift ->> 'startedAt', '')::timestamptz, now()),
+    NULLIF(p_shift ->> 'endedAt', '')::timestamptz
+  )
+  ON CONFLICT (id) DO UPDATE SET
+    opening_float = EXCLUDED.opening_float,
+    cash_sales = EXCLUDED.cash_sales,
+    visa_sales = EXCLUDED.visa_sales,
+    expenses_total = EXCLUDED.expenses_total,
+    drawer_diff_total = EXCLUDED.drawer_diff_total,
+    expected_cash = EXCLUDED.expected_cash,
+    net_cash_to_remit = EXCLUDED.net_cash_to_remit,
+    actual_cash = EXCLUDED.actual_cash,
+    variance = EXCLUDED.variance,
+    status = EXCLUDED.status,
+    ended_at = EXCLUDED.ended_at,
+    updated_at = now();
+
+  IF p_expense IS NOT NULL AND (p_expense ->> 'id') IS NOT NULL THEN
+    v_exp_id := coalesce(public.safe_uuid(p_expense ->> 'id'), gen_random_uuid());
+    INSERT INTO public.drawer_expenses (
+      id, restaurant_id, branch_id, shift_id, cashier_name, amount, description, note, created_at
+    ) VALUES (
+      v_exp_id,
+      p_rest_id,
+      coalesce(p_expense ->> 'branchId', ''),
+      v_shift_id,
+      coalesce(p_expense ->> 'cashierName', 'Cashier'),
+      greatest(0.01, coalesce((p_expense ->> 'amount')::numeric, 1)),
+      coalesce(p_expense ->> 'description', 'Expense'),
+      coalesce(p_expense ->> 'note', ''),
+      coalesce(NULLIF(p_expense ->> 'createdAt', '')::timestamptz, now())
+    )
+    ON CONFLICT (id) DO NOTHING;
+  END IF;
+
+  RETURN true;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.staff_resolve_service_call(
+  p_rest_id uuid,
+  p_staff_id uuid,
+  p_call_id uuid,
+  p_status text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT public.is_verified_portal_staff(p_rest_id, p_staff_id) THEN
+    RETURN false;
+  END IF;
+
+  UPDATE public.service_calls
+  SET status = CASE WHEN p_status IN ('pending', 'acknowledged', 'resolved') THEN p_status ELSE status END,
+      updated_at = now()
+  WHERE id = p_call_id AND restaurant_id = p_rest_id;
+
+  RETURN FOUND;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.get_staff_portal_info(text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.lookup_facility_by_code(text, integer) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.verify_staff_portal_credentials(text, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.lookup_public_menu_by_slug(text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.update_staff_portal_password(uuid, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_staff_invite(text, text, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.can_guest_insert_order_item(uuid, uuid) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.upsert_guest_customer(uuid, text, text, text, text, text[], jsonb, boolean, text, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.lookup_guest_profile(uuid, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.safe_uuid(text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.is_verified_portal_staff(uuid, uuid) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.staff_load_workspace(uuid, uuid) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.staff_upsert_order(uuid, uuid, jsonb, jsonb) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.guest_submit_order(uuid, jsonb, jsonb) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.guest_create_service_call(uuid, uuid, text, text, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.staff_update_order_item_prep(uuid, uuid, uuid, uuid, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.staff_update_table_status(uuid, uuid, uuid, text, timestamptz) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.staff_manage_shift(uuid, uuid, jsonb, jsonb) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.staff_resolve_service_call(uuid, uuid, uuid, text) TO anon, authenticated;`,
+  },
+  {
+    id: 'batch-10-triggers-core-rls',
+    order: 10,
+    titleAr: 'الدفعة ١٠: مشغلات التحديث وحماية العزل RLS للجداول الأساسية',
+    titleEn: 'Batch 10: Updated Triggers & Multi-Tenant Core RLS Policies',
+    summaryAr:
+      'ربط مشغلات updated_at التلقائية وتفعيل سياسات العزل الصارمة Row Level Security لكافة جداول المنصة وسفرة وصالتي.',
+    summaryEn:
+      'Applies updated_at triggers across core + TYGOS tables and configures Row Level Security policies for all core multi-tenant tables.',
+    highlightsAr: ['trg_updated_at_*', 'ENABLE ROW LEVEL SECURITY', 'profiles_self_or_superadmin', 'restaurants_owner_insert', 'orders_tenant_read'],
+    sql: `-- ============================================================================
+-- TYGOS & SOUFRA QR — BATCH 10/11: TRIGGERS & CORE RLS POLICIES
+-- ============================================================================
+
+DO $$
+DECLARE
+  t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'profiles', 'platform_settings', 'platform_promo_codes', 'restaurants',
+    'restaurant_branches', 'custom_themes', 'prep_stations', 'job_titles',
+    'staff_members', 'halls', 'restaurant_tables', 'menu_categories',
+    'menu_items', 'customers', 'table_sessions', 'service_calls', 'shifts',
+    'orders', 'order_items', 'whatsapp_sessions',
+    'tygos_warehouses', 'tygos_inventory_items', 'tygos_recipes', 'tygos_suppliers',
+    'tygos_purchase_orders', 'tygos_accounts', 'tygos_treasuries', 'tygos_hr_profiles', 'tygos_crm_campaigns'
+  ]
+  LOOP
+    IF to_regclass('public.' || t) IS NOT NULL THEN
+      EXECUTE format('DROP TRIGGER IF EXISTS trg_updated_at_%I ON public.%I;', t, t);
+      EXECUTE format('CREATE TRIGGER trg_updated_at_%I BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();', t, t);
+    END IF;
+  END LOOP;
+END;
+$$;
+
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.platform_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.platform_promo_codes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.restaurants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.restaurant_branches ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.custom_themes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.prep_stations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.job_titles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.staff_members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.staff_invites ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.halls ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.restaurant_tables ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.menu_categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.menu_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.menu_offers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.restaurant_promo_codes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.customers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.table_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.service_calls ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.shifts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.drawer_expenses ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.order_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.whatsapp_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.whatsapp_messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.thermal_print_jobs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "profiles_self_or_superadmin" ON public.profiles;
+CREATE POLICY "profiles_self_or_superadmin" ON public.profiles
+  FOR ALL USING (id = auth.uid() OR public.is_super_admin())
+  WITH CHECK (id = auth.uid() OR public.is_super_admin());
+
+DROP POLICY IF EXISTS "platform_settings_public_read" ON public.platform_settings;
+CREATE POLICY "platform_settings_public_read" ON public.platform_settings FOR SELECT USING (true);
+DROP POLICY IF EXISTS "platform_settings_superadmin_write" ON public.platform_settings;
+CREATE POLICY "platform_settings_superadmin_write" ON public.platform_settings FOR ALL USING (public.is_super_admin()) WITH CHECK (public.is_super_admin());
+
+DROP POLICY IF EXISTS "platform_promos_public_read" ON public.platform_promo_codes;
+CREATE POLICY "platform_promos_public_read" ON public.platform_promo_codes FOR SELECT USING (is_active = true OR public.is_super_admin());
+DROP POLICY IF EXISTS "platform_promos_superadmin_write" ON public.platform_promo_codes;
+CREATE POLICY "platform_promos_superadmin_write" ON public.platform_promo_codes FOR ALL USING (public.is_super_admin()) WITH CHECK (public.is_super_admin());
+
+DROP POLICY IF EXISTS "restaurants_public_read" ON public.restaurants;
+CREATE POLICY "restaurants_public_read" ON public.restaurants
+  FOR SELECT USING ((is_suspended = false) OR public.has_restaurant_access(id));
+DROP POLICY IF EXISTS "restaurants_owner_insert" ON public.restaurants;
+CREATE POLICY "restaurants_owner_insert" ON public.restaurants
+  FOR INSERT WITH CHECK (auth.uid() IS NOT NULL AND (owner_id = auth.uid() OR public.is_super_admin()));
+DROP POLICY IF EXISTS "restaurants_owner_update" ON public.restaurants;
+CREATE POLICY "restaurants_owner_update" ON public.restaurants
+  FOR UPDATE USING (public.is_restaurant_owner(id) OR public.is_super_admin())
+  WITH CHECK (public.is_restaurant_owner(id) OR public.is_super_admin());
+DROP POLICY IF EXISTS "restaurants_superadmin_delete" ON public.restaurants;
+CREATE POLICY "restaurants_superadmin_delete" ON public.restaurants
+  FOR DELETE USING (public.is_super_admin());
+
+DROP POLICY IF EXISTS "branches_public_read" ON public.restaurant_branches;
+CREATE POLICY "branches_public_read" ON public.restaurant_branches
+  FOR SELECT USING (
+    EXISTS (SELECT 1 FROM public.restaurants r WHERE r.id = restaurant_id AND r.is_suspended = false)
+    OR public.has_restaurant_access(restaurant_id)
+  );
+DROP POLICY IF EXISTS "branches_owner_write" ON public.restaurant_branches;
+CREATE POLICY "branches_owner_write" ON public.restaurant_branches
+  FOR ALL USING (public.is_restaurant_owner(restaurant_id) OR public.is_super_admin())
+  WITH CHECK (public.is_restaurant_owner(restaurant_id) OR public.is_super_admin());
+
+DROP POLICY IF EXISTS "custom_themes_read" ON public.custom_themes;
+CREATE POLICY "custom_themes_read" ON public.custom_themes
+  FOR SELECT USING (is_global = true OR (restaurant_id IS NOT NULL AND public.has_restaurant_access(restaurant_id)) OR public.is_super_admin());
+DROP POLICY IF EXISTS "custom_themes_write" ON public.custom_themes;
+CREATE POLICY "custom_themes_write" ON public.custom_themes
+  FOR ALL USING (public.is_super_admin() OR (restaurant_id IS NOT NULL AND public.is_restaurant_owner(restaurant_id)))
+  WITH CHECK (public.is_super_admin() OR (restaurant_id IS NOT NULL AND public.is_restaurant_owner(restaurant_id)));
+
+DROP POLICY IF EXISTS "prep_stations_read" ON public.prep_stations;
+CREATE POLICY "prep_stations_read" ON public.prep_stations FOR SELECT USING (true);
+DROP POLICY IF EXISTS "prep_stations_write" ON public.prep_stations;
+CREATE POLICY "prep_stations_write" ON public.prep_stations
+  FOR ALL USING (public.staff_has_permission(restaurant_id, 'canManageStations'))
+  WITH CHECK (public.staff_has_permission(restaurant_id, 'canManageStations'));
+
+DROP POLICY IF EXISTS "job_titles_read" ON public.job_titles;
+CREATE POLICY "job_titles_read" ON public.job_titles FOR SELECT USING (public.has_restaurant_access(restaurant_id));
+DROP POLICY IF EXISTS "job_titles_write" ON public.job_titles;
+CREATE POLICY "job_titles_write" ON public.job_titles
+  FOR ALL USING (public.staff_has_permission(restaurant_id, 'canManageStaff'))
+  WITH CHECK (public.staff_has_permission(restaurant_id, 'canManageStaff'));
+
+DROP POLICY IF EXISTS "staff_members_read" ON public.staff_members;
+CREATE POLICY "staff_members_read" ON public.staff_members FOR SELECT USING (public.has_restaurant_access(restaurant_id) OR user_id = auth.uid());
+DROP POLICY IF EXISTS "staff_members_write" ON public.staff_members;
+CREATE POLICY "staff_members_write" ON public.staff_members
+  FOR ALL USING (public.staff_has_permission(restaurant_id, 'canManageStaff') OR public.is_restaurant_owner(restaurant_id))
+  WITH CHECK (public.staff_has_permission(restaurant_id, 'canManageStaff') OR public.is_restaurant_owner(restaurant_id));
+DROP POLICY IF EXISTS "staff_members_self_password_flag" ON public.staff_members;
+CREATE POLICY "staff_members_self_password_flag" ON public.staff_members
+  FOR UPDATE USING (user_id = auth.uid())
+  WITH CHECK (user_id = auth.uid());
+
+DROP POLICY IF EXISTS "staff_invites_access" ON public.staff_invites;
+CREATE POLICY "staff_invites_access" ON public.staff_invites
+  FOR ALL USING (public.staff_has_permission(restaurant_id, 'canManageStaff'))
+  WITH CHECK (public.staff_has_permission(restaurant_id, 'canManageStaff'));
+
+DROP POLICY IF EXISTS "halls_public_read" ON public.halls;
+CREATE POLICY "halls_public_read" ON public.halls FOR SELECT USING (true);
+DROP POLICY IF EXISTS "halls_write" ON public.halls;
+CREATE POLICY "halls_write" ON public.halls
+  FOR ALL USING (public.staff_has_permission(restaurant_id, 'canManageHalls'))
+  WITH CHECK (public.staff_has_permission(restaurant_id, 'canManageHalls'));
+
+DROP POLICY IF EXISTS "tables_public_read" ON public.restaurant_tables;
+CREATE POLICY "tables_public_read" ON public.restaurant_tables FOR SELECT USING (true);
+DROP POLICY IF EXISTS "tables_write" ON public.restaurant_tables;
+CREATE POLICY "tables_write" ON public.restaurant_tables
+  FOR ALL USING (public.staff_has_permission(restaurant_id, 'canManageHalls'))
+  WITH CHECK (public.staff_has_permission(restaurant_id, 'canManageHalls'));
+
+DROP POLICY IF EXISTS "menu_categories_public_read" ON public.menu_categories;
+CREATE POLICY "menu_categories_public_read" ON public.menu_categories FOR SELECT USING (true);
+DROP POLICY IF EXISTS "menu_categories_write" ON public.menu_categories;
+CREATE POLICY "menu_categories_write" ON public.menu_categories
+  FOR ALL USING (public.staff_has_permission(restaurant_id, 'canEditMenu'))
+  WITH CHECK (public.staff_has_permission(restaurant_id, 'canEditMenu'));
+
+DROP POLICY IF EXISTS "menu_items_public_read" ON public.menu_items;
+CREATE POLICY "menu_items_public_read" ON public.menu_items FOR SELECT USING (true);
+DROP POLICY IF EXISTS "menu_items_write" ON public.menu_items;
+CREATE POLICY "menu_items_write" ON public.menu_items
+  FOR ALL USING (public.staff_has_permission(restaurant_id, 'canEditMenu') OR public.staff_has_permission(restaurant_id, 'canPauseItems'))
+  WITH CHECK (public.staff_has_permission(restaurant_id, 'canEditMenu') OR public.staff_has_permission(restaurant_id, 'canPauseItems'));
+
+DROP POLICY IF EXISTS "menu_offers_public_read" ON public.menu_offers;
+CREATE POLICY "menu_offers_public_read" ON public.menu_offers FOR SELECT USING (true);
+DROP POLICY IF EXISTS "menu_offers_write" ON public.menu_offers;
+CREATE POLICY "menu_offers_write" ON public.menu_offers
+  FOR ALL USING (public.staff_has_permission(restaurant_id, 'canEditMenu'))
+  WITH CHECK (public.staff_has_permission(restaurant_id, 'canEditMenu'));
+
+DROP POLICY IF EXISTS "rest_promos_public_read" ON public.restaurant_promo_codes;
+CREATE POLICY "rest_promos_public_read" ON public.restaurant_promo_codes FOR SELECT USING (true);
+DROP POLICY IF EXISTS "rest_promos_write" ON public.restaurant_promo_codes;
+CREATE POLICY "rest_promos_write" ON public.restaurant_promo_codes
+  FOR ALL USING (public.staff_has_permission(restaurant_id, 'canEditMenu'))
+  WITH CHECK (public.staff_has_permission(restaurant_id, 'canEditMenu'));
+
+DROP POLICY IF EXISTS "customers_tenant_access" ON public.customers;
+CREATE POLICY "customers_tenant_access" ON public.customers
+  FOR ALL USING (public.has_restaurant_access(restaurant_id))
+  WITH CHECK (public.has_restaurant_access(restaurant_id));
+
+DROP POLICY IF EXISTS "table_sessions_read" ON public.table_sessions;
+CREATE POLICY "table_sessions_read" ON public.table_sessions
+  FOR SELECT USING (
+    EXISTS (SELECT 1 FROM public.restaurants r WHERE r.id = restaurant_id AND r.is_suspended = false)
+    OR public.has_restaurant_access(restaurant_id)
+  );
+DROP POLICY IF EXISTS "table_sessions_insert" ON public.table_sessions;
+CREATE POLICY "table_sessions_insert" ON public.table_sessions
+  FOR INSERT WITH CHECK (
+    EXISTS (SELECT 1 FROM public.restaurants r WHERE r.id = restaurant_id AND r.is_open = true AND r.is_suspended = false)
+    OR public.has_restaurant_access(restaurant_id)
+  );
+DROP POLICY IF EXISTS "table_sessions_update" ON public.table_sessions;
+CREATE POLICY "table_sessions_update" ON public.table_sessions
+  FOR UPDATE USING (
+    (status = 'active' AND EXISTS (SELECT 1 FROM public.restaurants r WHERE r.id = restaurant_id AND r.is_open = true AND r.is_suspended = false))
+    OR public.has_restaurant_access(restaurant_id)
+  )
+  WITH CHECK (
+    EXISTS (SELECT 1 FROM public.restaurants r WHERE r.id = restaurant_id AND r.is_suspended = false)
+    OR public.has_restaurant_access(restaurant_id)
+  );
+
+DROP POLICY IF EXISTS "service_calls_read" ON public.service_calls;
+CREATE POLICY "service_calls_read" ON public.service_calls FOR SELECT USING (public.has_restaurant_access(restaurant_id));
+DROP POLICY IF EXISTS "service_calls_guest_insert" ON public.service_calls;
+CREATE POLICY "service_calls_guest_insert" ON public.service_calls
+  FOR INSERT WITH CHECK (
+    EXISTS (SELECT 1 FROM public.restaurants r WHERE r.id = restaurant_id AND r.is_open = true AND r.is_suspended = false)
+    OR public.has_restaurant_access(restaurant_id)
+  );
+DROP POLICY IF EXISTS "service_calls_staff_update" ON public.service_calls;
+CREATE POLICY "service_calls_staff_update" ON public.service_calls
+  FOR UPDATE USING (public.has_restaurant_access(restaurant_id))
+  WITH CHECK (public.has_restaurant_access(restaurant_id));
+
+DROP POLICY IF EXISTS "shifts_tenant_access" ON public.shifts;
+CREATE POLICY "shifts_tenant_access" ON public.shifts
+  FOR ALL USING (public.has_restaurant_access(restaurant_id))
+  WITH CHECK (public.staff_has_permission(restaurant_id, 'canManageShifts'));
+
+DROP POLICY IF EXISTS "drawer_expenses_tenant_access" ON public.drawer_expenses;
+CREATE POLICY "drawer_expenses_tenant_access" ON public.drawer_expenses
+  FOR ALL USING (public.has_restaurant_access(restaurant_id))
+  WITH CHECK (public.staff_has_permission(restaurant_id, 'canAddDrawerExpenses'));
+
+DROP POLICY IF EXISTS "orders_tenant_read" ON public.orders;
+CREATE POLICY "orders_tenant_read" ON public.orders FOR SELECT USING (public.has_restaurant_access(restaurant_id));
+DROP POLICY IF EXISTS "orders_guest_or_staff_insert" ON public.orders;
+CREATE POLICY "orders_guest_or_staff_insert" ON public.orders
+  FOR INSERT WITH CHECK (
+    EXISTS (SELECT 1 FROM public.restaurants r WHERE r.id = restaurant_id AND r.is_open = true AND r.is_suspended = false)
+    OR public.has_restaurant_access(restaurant_id)
+  );
+DROP POLICY IF EXISTS "orders_tenant_update" ON public.orders;
+CREATE POLICY "orders_tenant_update" ON public.orders
+  FOR UPDATE USING (public.has_restaurant_access(restaurant_id))
+  WITH CHECK (public.has_restaurant_access(restaurant_id));
+
+DROP POLICY IF EXISTS "order_items_tenant_read" ON public.order_items;
+CREATE POLICY "order_items_tenant_read" ON public.order_items FOR SELECT USING (public.has_restaurant_access(restaurant_id));
+DROP POLICY IF EXISTS "order_items_insert" ON public.order_items;
+CREATE POLICY "order_items_insert" ON public.order_items FOR INSERT WITH CHECK (public.can_guest_insert_order_item(order_id, restaurant_id));
+DROP POLICY IF EXISTS "order_items_station_update" ON public.order_items;
+CREATE POLICY "order_items_station_update" ON public.order_items
+  FOR UPDATE USING (public.has_restaurant_access(restaurant_id))
+  WITH CHECK (public.has_restaurant_access(restaurant_id));
+
+DROP POLICY IF EXISTS "wa_sessions_tenant" ON public.whatsapp_sessions;
+CREATE POLICY "wa_sessions_tenant" ON public.whatsapp_sessions
+  FOR ALL USING (public.has_restaurant_access(restaurant_id))
+  WITH CHECK (public.is_restaurant_owner(restaurant_id) OR public.is_super_admin() OR public.staff_has_permission(restaurant_id, 'canConfigureOperations'));
+
+DROP POLICY IF EXISTS "wa_messages_tenant" ON public.whatsapp_messages;
+CREATE POLICY "wa_messages_tenant" ON public.whatsapp_messages
+  FOR ALL USING (public.has_restaurant_access(restaurant_id))
+  WITH CHECK (public.has_restaurant_access(restaurant_id));
+
+DROP POLICY IF EXISTS "print_jobs_tenant" ON public.thermal_print_jobs;
+CREATE POLICY "print_jobs_tenant" ON public.thermal_print_jobs
+  FOR ALL USING (public.has_restaurant_access(restaurant_id))
+  WITH CHECK (public.has_restaurant_access(restaurant_id));
+
+DROP POLICY IF EXISTS "audit_logs_read" ON public.audit_logs;
+CREATE POLICY "audit_logs_read" ON public.audit_logs FOR SELECT USING (public.has_restaurant_access(restaurant_id));
+DROP POLICY IF EXISTS "audit_logs_insert" ON public.audit_logs;
+CREATE POLICY "audit_logs_insert" ON public.audit_logs FOR INSERT WITH CHECK (public.has_restaurant_access(restaurant_id));`,
+  },
+  {
+    id: 'batch-11-tygos-rls-storage-realtime',
+    order: 11,
+    titleAr: 'الدفعة ١١: حماية جداول TYGOS + مخزن الصور Supabase Storage + البث اللحظي',
+    titleEn: 'Batch 11: TYGOS ERP RLS, Supabase Storage Bucket (tygos-media) & Realtime',
+    summaryAr:
+      'عزل RLS للـ 13 جدولاً الخاصة بالوحدات، منح تصاريح الجداول، إنشاء Bucket الصور (tygos-media) بسياسات الرفع المباشر، وتفعيل البث اللحظي Supabase Realtime.',
+    summaryEn:
+      'Enables RLS across all 13 TYGOS ERP tables, configures role GRANTs, seeds global settings, enables supabase_realtime, and creates the tygos-media Supabase Storage bucket + policies.',
+    highlightsAr: ['tygos_* RLS Policies', 'tygos-media Storage Bucket', 'Storage Public Read & Auth Upload', 'supabase_realtime'],
+    sql: `-- ============================================================================
+-- TYGOS & SOUFRA QR — BATCH 11/11: TYGOS RLS, GRANTS, STORAGE (tygos-media) & REALTIME
+-- ============================================================================
+
+DO $$
+DECLARE
+  et text;
+BEGIN
+  FOREACH et IN ARRAY ARRAY[
+    'tygos_warehouses', 'tygos_inventory_items', 'tygos_stock_transfers',
+    'tygos_waste_logs', 'tygos_recipes', 'tygos_suppliers',
+    'tygos_purchase_orders', 'tygos_accounts', 'tygos_treasuries',
+    'tygos_journal_entries', 'tygos_hr_profiles', 'tygos_payroll_runs',
+    'tygos_crm_campaigns'
+  ]
+  LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY;', et);
+    EXECUTE format('DROP POLICY IF EXISTS "%s_tenant_access" ON public.%I;', et, et);
+    EXECUTE format(
+      'CREATE POLICY "%s_tenant_access" ON public.%I FOR ALL USING (public.has_restaurant_access(restaurant_id)) WITH CHECK (public.has_restaurant_access(restaurant_id));',
+      et,
+      et
+    );
+  END LOOP;
+END;
+$$;
+
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
+
+GRANT SELECT ON
+  public.platform_settings,
+  public.platform_promo_codes,
+  public.restaurants,
+  public.restaurant_branches,
+  public.custom_themes,
+  public.prep_stations,
+  public.halls,
+  public.restaurant_tables,
+  public.menu_categories,
+  public.menu_items,
+  public.menu_offers,
+  public.restaurant_promo_codes,
+  public.table_sessions
+TO anon;
+
+GRANT INSERT, UPDATE ON public.table_sessions, public.customers TO anon;
+GRANT INSERT ON
+  public.service_calls,
+  public.orders,
+  public.order_items,
+  public.whatsapp_messages,
+  public.thermal_print_jobs
+TO anon;
+
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO anon, authenticated;
+
+INSERT INTO public.platform_settings (id, platform_name, platform_name_ar)
+VALUES ('global', 'Soufra QR', 'سفرة QR')
+ON CONFLICT (id) DO NOTHING;
+
+-- Supabase Realtime Publication
+DO $$
+DECLARE
+  rt text;
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
+    FOREACH rt IN ARRAY ARRAY[
+      'orders', 'order_items', 'restaurant_tables', 'shifts',
+      'drawer_expenses', 'service_calls', 'whatsapp_messages',
+      'thermal_print_jobs', 'table_sessions', 'platform_settings',
+      'custom_themes', 'restaurants', 'tygos_inventory_items',
+      'tygos_journal_entries', 'tygos_purchase_orders'
+    ]
+    LOOP
+      BEGIN
+        EXECUTE format('ALTER PUBLICATION supabase_realtime ADD TABLE public.%I;', rt);
+      EXCEPTION WHEN duplicate_object THEN
+        NULL;
+      END;
+    END LOOP;
+  END IF;
+END;
+$$;
+
+-- Supabase Storage Bucket: tygos-media (Offloads all images from PostgreSQL rows; 25 MB limit per upload)
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+  'tygos-media',
+  'tygos-media',
+  true,
+  26214400,
+  ARRAY['image/webp', 'image/jpeg', 'image/png', 'image/gif', 'image/svg+xml']
+)
+ON CONFLICT (id) DO UPDATE
+SET public = true,
+    file_size_limit = 26214400,
+    allowed_mime_types = ARRAY['image/webp', 'image/jpeg', 'image/png', 'image/gif', 'image/svg+xml'];
+
+DROP POLICY IF EXISTS "tygos_media_public_read" ON storage.objects;
+CREATE POLICY "tygos_media_public_read"
+  ON storage.objects FOR SELECT
+  USING (bucket_id = 'tygos-media');
+
+DROP POLICY IF EXISTS "tygos_media_authenticated_insert" ON storage.objects;
+CREATE POLICY "tygos_media_authenticated_insert"
+  ON storage.objects FOR INSERT
+  TO authenticated
+  WITH CHECK (bucket_id = 'tygos-media');
+
+DROP POLICY IF EXISTS "tygos_media_owner_update" ON storage.objects;
+CREATE POLICY "tygos_media_owner_update"
+  ON storage.objects FOR UPDATE
+  TO authenticated
+  USING (bucket_id = 'tygos-media' AND (owner = auth.uid() OR public.is_super_admin()))
+  WITH CHECK (bucket_id = 'tygos-media' AND (owner = auth.uid() OR public.is_super_admin()));
+
+DROP POLICY IF EXISTS "tygos_media_owner_delete" ON storage.objects;
+CREATE POLICY "tygos_media_owner_delete"
+  ON storage.objects FOR DELETE
+  TO authenticated
+  USING (bucket_id = 'tygos-media' AND (owner = auth.uid() OR public.is_super_admin()));
+
+-- Verification Summary Check
+SELECT
+  (SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public') AS public_tables_count,
+  (SELECT id FROM storage.buckets WHERE id = 'tygos-media') AS media_bucket_ready;`,
+  },
+];

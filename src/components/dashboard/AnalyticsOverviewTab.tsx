@@ -10,9 +10,44 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Calendar, FileDown, Printer, RotateCcw } from 'lucide-react';
+import {
+  Activity,
+  ArrowUpRight,
+  Bot,
+  Calculator,
+  Calendar,
+  ChefHat,
+  CreditCard,
+  DollarSign,
+  FileDown,
+  Landmark,
+  Layers,
+  MessageSquare,
+  Package,
+  Printer,
+  QrCode,
+  RotateCcw,
+  ShieldCheck,
+  Sliders,
+  Sparkles,
+  TrendingUp,
+  UserCheck,
+  Users,
+} from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
-import { exportAnalyticsPdfReport } from '../../lib/pdfReportExporter';
+import { useTygos } from '../../contexts/TygosContext';
+import { exportAnalyticsPdfReport, printStructuredA4Report } from '../../lib/pdfReportExporter';
+import { buildSection12Diagnostics, generateSmartRecommendations } from '../../services/tygosEngines';
+import type { DiagnosticQueryId } from '../../types/tygos';
+
+interface AnalyticsOverviewTabProps {
+  onNavigateTab?: (tab: string) => void;
+  onOpenCostSimulator?: () => void;
+  onOpenAuditLog?: () => void;
+  onOpenKds?: () => void;
+  onOpenMenuPreview?: () => void;
+  onOpenTigoWithPrompt?: (prompt: string) => void;
+}
 
 function toInputDate(date: Date): string {
   const year = date.getFullYear();
@@ -21,7 +56,14 @@ function toInputDate(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-export function AnalyticsOverviewTab() {
+export function AnalyticsOverviewTab({
+  onNavigateTab,
+  onOpenCostSimulator,
+  onOpenAuditLog,
+  onOpenKds,
+  onOpenMenuPreview,
+  onOpenTigoWithPrompt,
+}: AnalyticsOverviewTabProps = {}) {
   const {
     lang,
     activeRestaurant,
@@ -31,9 +73,16 @@ export function AnalyticsOverviewTab() {
     printJobs,
     allBranchShifts,
     allBranchDrawerExpenses,
+    tables,
   } = useApp();
+  const {
+    inventoryItems,
+    treasuries,
+    financialSummary,
+  } = useTygos();
   const isEn = lang === 'en';
   const branches = activeRestaurant.branches || [];
+  const currency = activeRestaurant.currency || (isEn ? 'EGP' : 'ج.م');
 
   const todayStr = useMemo(() => toInputDate(new Date()), []);
   const sevenDaysAgoStr = useMemo(() => {
@@ -42,6 +91,8 @@ export function AnalyticsOverviewTab() {
     return toInputDate(d);
   }, []);
 
+  const [hubSectionView, setHubSectionView] = useState<'all' | 'command' | 'reports'>('all');
+  const [selectedDiagId, setSelectedDiagId] = useState<DiagnosticQueryId>('why_profit_decreased');
   const [includeOrders, setIncludeOrders] = useState(true);
   const [includeWhatsapp, setIncludeWhatsapp] = useState(true);
   const [dateFrom, setDateFrom] = useState<string>(sevenDaysAgoStr);
@@ -210,6 +261,41 @@ export function AnalyticsOverviewTab() {
     setSelectedShiftIds([]);
   };
 
+  const handlePrintA4 = () => {
+    const dateLabel =
+      dateFrom || dateTo
+        ? `${dateFrom || 'Start'} -> ${dateTo || 'Now'}`
+        : isEn
+          ? 'All Recorded Dates'
+          : 'كل الفترات المسجلة';
+    printStructuredA4Report({
+      title: isEn ? 'Performance & Shift Operations Report' : 'تقرير المبيعات والورديات والتشغيل',
+      subtitle: `${isEn ? 'Period' : 'الفترة'}: ${dateLabel}`,
+      establishmentName: isEn ? activeRestaurant.nameEn : activeRestaurant.nameAr,
+      lang,
+      metrics: [
+        { label: isEn ? 'Cash Sales' : 'مبيعات الكاش', value: `${kpis.cashSales.toFixed(0)} ${activeRestaurant.currency}` },
+        { label: isEn ? 'Visa Sales' : 'مبيعات الفيزا', value: `${kpis.visaSales.toFixed(0)} ${activeRestaurant.currency}` },
+        { label: isEn ? 'Expenses' : 'مصروفات الدرج', value: `${kpis.expensesTotal.toFixed(0)} ${activeRestaurant.currency}` },
+        { label: isEn ? 'Net Drawer' : 'صافي الدرج المتوقع', value: `${kpis.netExpectedCash.toFixed(0)} ${activeRestaurant.currency}` },
+      ],
+      columns: [
+        isEn ? 'Order #' : 'رقم الطلب',
+        isEn ? 'Type' : 'النوع',
+        isEn ? 'Status' : 'الحالة',
+        isEn ? 'Payment' : 'الدفع',
+        isEn ? 'Total' : 'الإجمالي',
+      ],
+      rows: filteredOrders.slice(0, 35).map((o) => [
+        `#${o.orderNumber}`,
+        o.orderType,
+        o.status,
+        o.paymentMethod || 'cash',
+        `${o.total.toFixed(2)} ${activeRestaurant.currency}`,
+      ]),
+    });
+  };
+
   const handleExportPdf = () => {
     const dateLabel =
       dateFrom || dateTo
@@ -233,16 +319,539 @@ export function AnalyticsOverviewTab() {
     });
   };
 
+  const commandHubMetrics = useMemo(() => {
+    const nonCancelledAll = allBranchOrders.filter((o) => o.status !== 'cancelled');
+    const ordersTotal = nonCancelledAll.reduce((sum, o) => sum + o.total, 0);
+    const liveRevenue = Math.max(financialSummary.revenue, ordersTotal);
+    const activeOrdersCount = allBranchOrders.filter(
+      (o) => o.status !== 'completed' && o.status !== 'cancelled',
+    ).length;
+    const occupiedTables = (tables || []).filter((t) => t.status === 'occupied').length;
+    const avgTicket =
+      nonCancelledAll.length > 0 ? Math.round(ordersTotal / nonCancelledAll.length) : 285;
+    const cashAndBank = treasuries.reduce((sum, tr) => sum + tr.balance, 0);
+    const stockValuation = inventoryItems.reduce(
+      (sum, item) => sum + item.currentStock * item.weightedAvgCost,
+      0,
+    );
+    const primeCostPct = Number(
+      (financialSummary.foodCostPct + financialSummary.laborCostPct).toFixed(1),
+    );
+    return {
+      liveRevenue,
+      activeOrdersCount,
+      occupiedTables,
+      avgTicket,
+      cashAndBank: Math.round(cashAndBank),
+      stockValuation: Math.round(stockValuation),
+      primeCostPct,
+    };
+  }, [allBranchOrders, financialSummary, inventoryItems, tables, treasuries]);
+
+  const diagnosticsList = useMemo(
+    () =>
+      buildSection12Diagnostics({
+        revenue: financialSummary.revenue,
+        cogs: financialSummary.cogs,
+        laborTotal: financialSummary.laborTotal,
+        wasteTotal: financialSummary.wasteTotal,
+        netProfit: financialSummary.netProfit,
+        currency,
+      }),
+    [currency, financialSummary],
+  );
+
+  const activeDiagnostic =
+    diagnosticsList.find((d) => d.queryId === selectedDiagId) || diagnosticsList[0];
+
+  const smartRecommendations = useMemo(() => generateSmartRecommendations(), []);
+
+  const triggerTigo = (prompt: string) => {
+    if (onOpenTigoWithPrompt) {
+      onOpenTigoWithPrompt(prompt);
+    } else if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('tygos:open-tigo', { detail: { prompt } }));
+    }
+  };
+
   return (
     <div className="space-y-6">
-      {/* Header + Calendar Date Range & Shift Filter */}
-      <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-            {isEn
-              ? 'Operations, Shift & Sales Analytics'
-              : 'التحليلات وتقارير الأداء والورديات بالتاريخ'}
-          </h2>
+      {/* Segmented View Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF] dark:bg-slate-900 no-print">
+        <div className="flex items-center gap-2">
+          <Sparkles className="w-4 h-4 text-[#E8833A]" />
+          <span className="text-xs sm:text-sm font-extrabold text-[#0E1B3D] dark:text-white">
+            {isEn ? 'TYGOS Command Hub & Operations Analytics' : 'مركز قيادة TYGOS وتحليلات التشغيل'}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { id: 'all' as const, ar: 'عرض شامل', en: 'Full View' },
+            { id: 'command' as const, ar: 'مركز القيادة والتشخيص', en: 'Command Hub' },
+            { id: 'reports' as const, ar: 'الرسوم والورديات وPDF', en: 'Shifts & PDF' },
+          ].map((mode) => (
+            <button
+              key={mode.id}
+              type="button"
+              onClick={() => setHubSectionView(mode.id)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-colors ${
+                hubSectionView === mode.id
+                  ? 'bg-[#0E2356] text-white dark:bg-[#E8833A] dark:text-slate-950'
+                  : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-[#E6D9C3] dark:border-slate-700 hover:bg-[#F3EBDD]'
+              }`}
+            >
+              {isEn ? mode.en : mode.ar}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* SECTION A: TYGOS COMMAND HUB */}
+      {(hubSectionView === 'all' || hubSectionView === 'command') && (
+        <div className="space-y-6 no-print">
+          {/* 6 Live ERP KPI Summary Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+            <div className="p-4 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900">
+              <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                <span>{isEn ? 'Consolidated Revenue' : 'إجمالي الإيرادات'}</span>
+                <DollarSign className="w-4 h-4 text-[#E8833A]" />
+              </div>
+              <div className="mt-2 text-lg font-extrabold text-[#0E2356] dark:text-white tabular-nums font-mono">
+                {commandHubMetrics.liveRevenue.toLocaleString()} {currency}
+              </div>
+              <div className="mt-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                {isEn ? 'Soufra + Salaty POS' : 'سفرة QR + صالتي POS'}
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900">
+              <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                <span>{isEn ? 'Active Orders / Tables' : 'الطلبات والطاولات النشطة'}</span>
+                <Activity className="w-4 h-4 text-[#14285A] dark:text-[#FDBA74]" />
+              </div>
+              <div className="mt-2 text-lg font-extrabold text-[#0E2356] dark:text-white tabular-nums font-mono">
+                {commandHubMetrics.activeOrdersCount} / {commandHubMetrics.occupiedTables}
+              </div>
+              <div className="mt-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                {isEn ? 'Open checks & floor seats' : 'شيكات مفتوحة / طاولات مشغولة'}
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900">
+              <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                <span>{isEn ? 'Average Ticket' : 'متوسط قيمة الشيك'}</span>
+                <CreditCard className="w-4 h-4 text-emerald-600" />
+              </div>
+              <div className="mt-2 text-lg font-extrabold text-[#0E2356] dark:text-white tabular-nums font-mono">
+                {commandHubMetrics.avgTicket.toLocaleString()} {currency}
+              </div>
+              <div className="mt-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                {isEn ? 'Live guest check mean' : 'متوسط الفاتورة الحالية'}
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900">
+              <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                <span>{isEn ? 'Cash & Bank Balances' : 'أرصدة الخزائن والبنوك'}</span>
+                <Landmark className="w-4 h-4 text-[#0E2356] dark:text-[#E8833A]" />
+              </div>
+              <div className="mt-2 text-lg font-extrabold text-[#0E2356] dark:text-white tabular-nums font-mono">
+                {commandHubMetrics.cashAndBank.toLocaleString()} {currency}
+              </div>
+              <div className="mt-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                {treasuries.length} {isEn ? 'active treasuries' : 'خزائن وحسابات بنكية'}
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900">
+              <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                <span>{isEn ? 'Stock Valuation' : 'تقييم المخزون الحالي'}</span>
+                <Package className="w-4 h-4 text-[#E8833A]" />
+              </div>
+              <div className="mt-2 text-lg font-extrabold text-[#0E2356] dark:text-white tabular-nums font-mono">
+                {commandHubMetrics.stockValuation.toLocaleString()} {currency}
+              </div>
+              <div className="mt-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                {financialSummary.lowStockCount} {isEn ? 'low stock alerts' : 'تنبيهات حد الطلب'}
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900">
+              <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                <span>{isEn ? 'Prime Cost %' : 'نسبة التكلفة الأولية'}</span>
+                <TrendingUp className="w-4 h-4 text-rose-500" />
+              </div>
+              <div className="mt-2 text-lg font-extrabold text-[#0E2356] dark:text-white tabular-nums font-mono">
+                {commandHubMetrics.primeCostPct}%
+              </div>
+              <div className="mt-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                Food {financialSummary.foodCostPct}% · Labor {financialSummary.laborCostPct}%
+              </div>
+            </div>
+          </div>
+
+          {/* 4 Organized Department Quick-Launch Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+            {/* Dept 1: Sales & Guest Service */}
+            <div className="p-4 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-[#0E2356] dark:text-white inline-flex items-center gap-1.5">
+                  <CreditCard className="w-4 h-4 text-[#E8833A]" />
+                  <span>{isEn ? 'Sales & Guest Service' : 'المبيعات وخدمة الضيوف'}</span>
+                </span>
+              </div>
+              <div className="space-y-1.5">
+                {onNavigateTab && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('cashier_pos')}
+                    className="w-full px-3 py-2 rounded-xl bg-[#0E2356] text-white text-xs font-bold flex items-center justify-between hover:opacity-95 transition-opacity"
+                  >
+                    <span>{isEn ? 'Cashier POS & Splits' : 'شاشة الكاشير صالتي POS'}</span>
+                    <ArrowUpRight className="w-3.5 h-3.5 text-[#E8833A]" />
+                  </button>
+                )}
+                {onNavigateTab && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('captain_floor')}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 text-xs font-bold text-[#0E1B3D] dark:text-slate-200 flex items-center justify-between hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                  >
+                    <span>{isEn ? 'Floor Plan & Captain' : 'خريطة الطاولات والكابتن'}</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                {onOpenMenuPreview && (
+                  <button
+                    type="button"
+                    onClick={onOpenMenuPreview}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 text-xs font-bold text-[#0E1B3D] dark:text-slate-200 flex items-center justify-between hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <QrCode className="w-3.5 h-3.5 text-[#E8833A]" />
+                      <span>{isEn ? 'Live Guest QR Menu' : 'منيو سفرة QR التفاعلي'}</span>
+                    </span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Dept 2: Kitchen, Recipes & Pricing */}
+            <div className="p-4 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-[#0E2356] dark:text-white inline-flex items-center gap-1.5">
+                  <ChefHat className="w-4 h-4 text-[#E8833A]" />
+                  <span>{isEn ? 'Kitchen, Recipes & Pricing' : 'المطبخ والوصفات والتسعير'}</span>
+                </span>
+              </div>
+              <div className="space-y-1.5">
+                {onOpenKds && (
+                  <button
+                    type="button"
+                    onClick={onOpenKds}
+                    className="w-full px-3 py-2 rounded-xl bg-[#E8833A] text-slate-950 text-xs font-extrabold flex items-center justify-between hover:opacity-95"
+                  >
+                    <span>{isEn ? 'Live Kitchen KDS Screens' : 'شاشات المطبخ الحية KDS'}</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                {onNavigateTab && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('menu')}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 text-xs font-bold text-[#0E1B3D] dark:text-slate-200 flex items-center justify-between hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                  >
+                    <span>{isEn ? 'Menu & Modifiers Editor' : 'إدارة المنيو والإضافات'}</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                {onOpenCostSimulator && (
+                  <button
+                    type="button"
+                    onClick={onOpenCostSimulator}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 text-xs font-bold text-[#0E1B3D] dark:text-slate-200 flex items-center justify-between hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Sliders className="w-3.5 h-3.5 text-[#E8833A]" />
+                      <span>{isEn ? 'What-If Price Simulator' : 'محاكي الأسعار والأرباح'}</span>
+                    </span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Dept 3: Inventory, Purchasing & Multi-Branch */}
+            <div className="p-4 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-[#0E2356] dark:text-white inline-flex items-center gap-1.5">
+                  <Calculator className="w-4 h-4 text-[#E8833A]" />
+                  <span>{isEn ? 'Inventory & Costing' : 'المخازن والمشتريات والتكاليف'}</span>
+                </span>
+              </div>
+              <div className="space-y-1.5">
+                {onNavigateTab && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('taklefy_cost')}
+                    className="w-full px-3 py-2 rounded-xl bg-[#0E2356] text-white text-xs font-bold flex items-center justify-between hover:opacity-95"
+                  >
+                    <span>{isEn ? 'Taklefy BOM & Stock' : 'تكاليفي (الريسيبي والمخزون)'}</span>
+                    <ArrowUpRight className="w-3.5 h-3.5 text-[#E8833A]" />
+                  </button>
+                )}
+                {onNavigateTab && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('kayan_erp')}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 text-xs font-bold text-[#0E1B3D] dark:text-slate-200 flex items-center justify-between hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Layers className="w-3.5 h-3.5 text-[#E8833A]" />
+                      <span>{isEn ? 'Kayan Multi-Branch ERP' : 'كيان للربط بين الفروع'}</span>
+                    </span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                {onNavigateTab && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('team_chat')}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 text-xs font-bold text-[#0E1B3D] dark:text-slate-200 flex items-center justify-between hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <MessageSquare className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>{isEn ? 'Team Internal Chat' : 'محادثات الفريق الداخلية'}</span>
+                    </span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Dept 4: Finance, HR, CRM & Audit */}
+            <div className="p-4 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold text-[#0E2356] dark:text-white inline-flex items-center gap-1.5">
+                  <Landmark className="w-4 h-4 text-[#E8833A]" />
+                  <span>{isEn ? 'Finance, HR & Audit' : 'المالية والضرائب والموظفين'}</span>
+                </span>
+              </div>
+              <div className="space-y-1.5">
+                {onNavigateTab && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('hesabaty_finance')}
+                    className="w-full px-3 py-2 rounded-xl bg-[#0E2356] text-white text-xs font-bold flex items-center justify-between hover:opacity-95"
+                  >
+                    <span>{isEn ? 'Hesabaty Journals & VAT' : 'حساباتي (القيود و14% ضريبة)'}</span>
+                    <ArrowUpRight className="w-3.5 h-3.5 text-[#E8833A]" />
+                  </button>
+                )}
+                {onNavigateTab && (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onNavigateTab('fareeqy_hr')}
+                      className="px-2.5 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 text-[11px] font-bold text-[#0E1B3D] dark:text-slate-200 flex items-center justify-center gap-1 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                    >
+                      <UserCheck className="w-3.5 h-3.5 text-[#E8833A]" />
+                      <span>{isEn ? 'Fareeqy HR' : 'فريقي HR'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigateTab('amelai_crm')}
+                      className="px-2.5 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 text-[11px] font-bold text-[#0E1B3D] dark:text-slate-200 flex items-center justify-center gap-1 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                    >
+                      <Users className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>{isEn ? 'Amelai CRM' : 'عملائي'}</span>
+                    </button>
+                  </div>
+                )}
+                {onOpenAuditLog && (
+                  <button
+                    type="button"
+                    onClick={onOpenAuditLog}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 text-xs font-bold text-[#0E1B3D] dark:text-slate-200 flex items-center justify-between hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#E8833A]" />
+                      <span>{isEn ? 'Audit & Security Log' : 'سجل الرقابة والأمان'}</span>
+                    </span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Interactive 9 Business Profit Diagnostic Questions + 3 Smart Recommendations */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+            <div className="xl:col-span-7 p-5 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-extrabold text-[#0E2356] dark:text-white">
+                    {isEn ? '9 Interactive Profit & Margin Diagnostics' : '9 أسئلة تشخيصية للربحية والتكاليف'}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {isEn
+                      ? 'Click any diagnostic question to inspect root causes & jump straight to the fix.'
+                      : 'اختر أي سؤال لتحليل سبب انخفاض الهامش أو ارتفاع التكلفة مع الانتقال الفوري للحل.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerTigo(
+                      isEn ? activeDiagnostic.questionEn : activeDiagnostic.questionAr,
+                    )
+                  }
+                  className="px-3 py-1.5 rounded-xl bg-[#0E2356] text-white dark:bg-[#E8833A] dark:text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 hover:opacity-90"
+                >
+                  <Bot className="w-3.5 h-3.5" />
+                  <span>{isEn ? 'Ask Tigo Advisor' : 'استشارة تيجو BI'}</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {diagnosticsList.map((diag) => {
+                  const active = diag.queryId === activeDiagnostic.queryId;
+                  return (
+                    <button
+                      key={diag.queryId}
+                      type="button"
+                      onClick={() => setSelectedDiagId(diag.queryId)}
+                      className={`p-2.5 rounded-xl border text-start text-[11px] font-bold transition-colors ${
+                        active
+                          ? 'border-[#E8833A] bg-[#0E2356] text-white dark:bg-[#E8833A] dark:text-slate-950'
+                          : 'border-[#E6D9C3] dark:border-slate-700 bg-[#FBF7EF] dark:bg-slate-800/60 text-[#0E1B3D] dark:text-slate-200 hover:bg-[#F3EBDD]'
+                      }`}
+                    >
+                      {isEn ? diag.questionEn : diag.questionAr}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {activeDiagnostic && (
+                <div className="p-4 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-[#FAF6EE] dark:bg-slate-950/60 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-extrabold text-[#0E2356] dark:text-white">
+                      {isEn ? activeDiagnostic.questionEn : activeDiagnostic.questionAr}
+                    </div>
+                    <span className="px-2.5 py-1 rounded-lg bg-[#0E2356] text-[#FDBA74] text-xs font-mono font-extrabold tabular-nums">
+                      {isEn
+                        ? activeDiagnostic.headlineMetricLabelEn
+                        : activeDiagnostic.headlineMetricLabelAr}
+                      : {activeDiagnostic.headlineMetricValue}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    {isEn ? activeDiagnostic.summaryEn : activeDiagnostic.summaryAr}
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {activeDiagnostic.drivers.map((drv, idx) => (
+                      <div
+                        key={idx}
+                        className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-[#E6D9C3] dark:border-slate-800 text-[11px]"
+                      >
+                        <div className="font-bold text-[#0E1B3D] dark:text-slate-200">
+                          {isEn ? drv.labelEn : drv.labelAr}
+                        </div>
+                        <div
+                          className={`mt-1 font-mono font-extrabold tabular-nums ${
+                            drv.direction === 'positive'
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          {drv.impactAmount >= 0 ? '+' : ''}
+                          {drv.impactAmount.toLocaleString()} {currency} ({drv.sharePercent}%)
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  {onNavigateTab && activeDiagnostic.targetTab && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => onNavigateTab(activeDiagnostic.targetTab)}
+                        className="px-3.5 py-1.5 rounded-xl bg-[#E8833A] text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 hover:opacity-90"
+                      >
+                        <span>
+                          {isEn ? activeDiagnostic.actionLabelEn : activeDiagnostic.actionLabelAr}
+                        </span>
+                        <ArrowUpRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* 3 Actionable Smart Business Recommendations */}
+            <div className="xl:col-span-5 p-5 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-extrabold text-[#0E2356] dark:text-white">
+                  {isEn ? 'Top Profit Action Recommendations' : 'أهم توصيات تحسين الربحية'}
+                </h3>
+                <span className="text-[11px] font-bold text-[#E8833A]">
+                  {smartRecommendations.length} {isEn ? 'Insights' : 'توصيات'}
+                </span>
+              </div>
+
+              <div className="space-y-3">
+                {smartRecommendations.map((rec) => (
+                  <div
+                    key={rec.id}
+                    className="p-3.5 rounded-xl border border-[#E6D9C3] dark:border-slate-800 bg-[#FAF6EE] dark:bg-slate-950/60 space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="text-xs font-extrabold text-[#0E2356] dark:text-white leading-snug">
+                        {isEn ? rec.titleEn : rec.titleAr}
+                      </div>
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-mono font-bold whitespace-nowrap shrink-0 tabular-nums">
+                        +{rec.estimatedSavingsMonthly.toLocaleString()} {currency}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {isEn ? rec.evidenceEn : rec.evidenceAr}
+                    </p>
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#E6D9C3]/60 dark:border-slate-800">
+                      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        {isEn ? rec.actionEn : rec.actionAr}
+                      </span>
+                      {onNavigateTab && (
+                        <button
+                          type="button"
+                          onClick={() => onNavigateTab(rec.targetTab)}
+                          className="px-2.5 py-1 rounded-lg bg-[#0E2356] text-white text-[11px] font-bold shrink-0 hover:opacity-90"
+                        >
+                          {isEn ? 'Execute' : 'تنفيذ'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SECTION B: EXISTING OPERATIONS, SHIFTS & PDF ANALYTICS */}
+      {(hubSectionView === 'all' || hubSectionView === 'reports') && (
+        <div className="space-y-6">
+          {/* Header + Calendar Date Range & Shift Filter */}
+          <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+            <div>
+              <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+                {isEn
+                  ? 'Operations, Shift & Sales Analytics'
+                  : 'التحليلات وتقارير الأداء والورديات بالتاريخ'}
+              </h2>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             {isEn
               ? 'Filter revenue, Cash vs Visa payments, drawer expenses, and kitchen stations by exact date range & shift.'
@@ -308,11 +917,11 @@ export function AnalyticsOverviewTab() {
 
           <button
             type="button"
-            onClick={() => window.print()}
-            className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 whitespace-nowrap"
+            onClick={handlePrintA4}
+            className="px-3.5 py-2 text-xs font-extrabold rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 whitespace-nowrap"
           >
             <Printer className="w-4 h-4" />
-            <span>{isEn ? 'Print' : 'طباعة'}</span>
+            <span>{isEn ? 'Print A4' : 'طباعة A4'}</span>
           </button>
         </div>
       </div>
@@ -609,6 +1218,8 @@ export function AnalyticsOverviewTab() {
           </table>
         </div>
       </div>
+        </div>
+      )}
     </div>
   );
 }

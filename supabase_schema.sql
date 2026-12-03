@@ -133,6 +133,8 @@ CREATE SEQUENCE IF NOT EXISTS public.facility_serial_seq START 1003;
 CREATE TABLE IF NOT EXISTS public.restaurants (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  owner_name text NOT NULL DEFAULT '',
+  owner_phone text NOT NULL DEFAULT '',
   owner_email text NOT NULL DEFAULT '',
   slug text UNIQUE NOT NULL,
   facility_type text NOT NULL DEFAULT 'restaurant' CHECK (facility_type IN ('restaurant', 'cafe', 'restaurant_cafe')),
@@ -140,6 +142,8 @@ CREATE TABLE IF NOT EXISTS public.restaurants (
   facility_serial integer UNIQUE,
   facility_code text UNIQUE,
   branches jsonb NOT NULL DEFAULT '[]'::jsonb,
+  subscribed_units jsonb NOT NULL DEFAULT '["soufra","salaty","taklefy","hesabaty","fareeqy","amelai","kayan","alqayed"]'::jsonb,
+  salaty_ui_style text NOT NULL DEFAULT 'navy_cream',
   name text NOT NULL,
   name_en text DEFAULT '',
   tagline text DEFAULT '',
@@ -165,6 +169,8 @@ CREATE TABLE IF NOT EXISTS public.restaurants (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS owner_name text NOT NULL DEFAULT '';
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS owner_phone text NOT NULL DEFAULT '';
 ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS owner_email text NOT NULL DEFAULT '';
 ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS name_en text DEFAULT '';
 ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS tagline_en text DEFAULT '';
@@ -185,6 +191,8 @@ ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS owner_birth_date text DE
 ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS birthday_notify_days_before smallint NOT NULL DEFAULT 2;
 ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS daily_hall_assignments jsonb NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS table_overdue_minutes integer NOT NULL DEFAULT 120;
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS subscribed_units jsonb NOT NULL DEFAULT '["soufra","salaty","taklefy","hesabaty","fareeqy","amelai","kayan","alqayed"]'::jsonb;
+ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS salaty_ui_style text NOT NULL DEFAULT 'navy_cream';
 
 CREATE OR REPLACE FUNCTION public.assign_restaurant_facility_code()
 RETURNS trigger
@@ -2294,7 +2302,10 @@ BEGIN
       'table_sessions',
       'platform_settings',
       'custom_themes',
-      'restaurants'
+      'restaurants',
+      'tygos_inventory_items',
+      'tygos_journal_entries',
+      'tygos_purchase_orders'
     ]
     LOOP
       BEGIN
@@ -2306,3 +2317,273 @@ BEGIN
   END IF;
 END;
 $$;
+
+-- ============================================================================
+-- 15. TYGOS 8-UNIT ERP TABLES (TAKLEFY, HESABATY, FAREEQY, AMELAI) + RLS
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.tygos_warehouses (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  name_ar text NOT NULL,
+  name_en text DEFAULT '',
+  branch_id text DEFAULT '',
+  warehouse_type text NOT NULL DEFAULT 'central' CHECK (warehouse_type IN ('central', 'kitchen', 'bar', 'branch')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_inventory_items (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  sku text NOT NULL DEFAULT '',
+  name_ar text NOT NULL,
+  name_en text DEFAULT '',
+  category text DEFAULT 'عام',
+  base_unit text NOT NULL DEFAULT 'kg' CHECK (base_unit IN ('kg', 'g', 'l', 'ml', 'pcs', 'pack', 'box')),
+  warehouse_id text NOT NULL,
+  current_stock numeric(12, 3) NOT NULL DEFAULT 0,
+  min_stock_alert numeric(12, 3) NOT NULL DEFAULT 0,
+  weighted_avg_cost numeric(12, 4) NOT NULL DEFAULT 0,
+  last_purchase_cost numeric(12, 4) NOT NULL DEFAULT 0,
+  waste_percent_default numeric(5, 2) NOT NULL DEFAULT 3,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_stock_transfers (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  from_warehouse_id text NOT NULL,
+  to_warehouse_id text NOT NULL,
+  item_id text NOT NULL,
+  item_name text NOT NULL,
+  quantity numeric(12, 3) NOT NULL DEFAULT 0,
+  unit text NOT NULL DEFAULT 'kg',
+  notes text DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_waste_logs (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  item_id text NOT NULL,
+  item_name text NOT NULL,
+  warehouse_id text NOT NULL DEFAULT '',
+  quantity numeric(12, 3) NOT NULL DEFAULT 0,
+  unit text NOT NULL DEFAULT 'kg',
+  estimated_value numeric(12, 2) NOT NULL DEFAULT 0,
+  reason text NOT NULL DEFAULT 'spoilage' CHECK (reason IN ('spoilage', 'over_portion', 'prep_trim', 'kitchen_mistake', 'expired')),
+  notes text DEFAULT '',
+  recorded_by text DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_recipes (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  menu_item_id text DEFAULT '',
+  name_ar text NOT NULL,
+  name_en text DEFAULT '',
+  yield_servings numeric(8, 2) NOT NULL DEFAULT 1,
+  selling_price numeric(12, 2) NOT NULL DEFAULT 0,
+  prep_labor_per_unit numeric(12, 2) NOT NULL DEFAULT 0,
+  packaging_per_unit numeric(12, 2) NOT NULL DEFAULT 0,
+  overhead_per_unit numeric(12, 2) NOT NULL DEFAULT 0,
+  ingredients jsonb NOT NULL DEFAULT '[]'::jsonb,
+  versions jsonb NOT NULL DEFAULT '[]'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_suppliers (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  name_ar text NOT NULL,
+  name_en text DEFAULT '',
+  category text DEFAULT 'عام',
+  phone text DEFAULT '',
+  payment_terms_days integer NOT NULL DEFAULT 14,
+  balance_payable numeric(14, 2) NOT NULL DEFAULT 0,
+  rating numeric(3, 1) NOT NULL DEFAULT 4.5,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_purchase_orders (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  po_number text NOT NULL,
+  supplier_id text NOT NULL,
+  supplier_name text NOT NULL,
+  warehouse_id text NOT NULL,
+  status text NOT NULL DEFAULT 'ordered' CHECK (status IN ('draft', 'ordered', 'received', 'paid')),
+  lines jsonb NOT NULL DEFAULT '[]'::jsonb,
+  subtotal numeric(14, 2) NOT NULL DEFAULT 0,
+  input_vat numeric(14, 2) NOT NULL DEFAULT 0,
+  total_amount numeric(14, 2) NOT NULL DEFAULT 0,
+  received_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_accounts (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  code text NOT NULL,
+  name_ar text NOT NULL,
+  name_en text DEFAULT '',
+  account_type text NOT NULL CHECK (account_type IN ('asset', 'liability', 'equity', 'revenue', 'cogs', 'expense')),
+  balance numeric(14, 2) NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (restaurant_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_treasuries (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  name_ar text NOT NULL,
+  name_en text DEFAULT '',
+  kind text NOT NULL DEFAULT 'cash_safe' CHECK (kind IN ('cash_safe', 'bank', 'pos_clearing')),
+  balance numeric(14, 2) NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_journal_entries (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  entry_number text NOT NULL,
+  source_module text NOT NULL DEFAULT 'manual' CHECK (source_module IN ('salaty_pos', 'soufra_qr', 'taklefy_po', 'taklefy_waste', 'fareeqy_payroll', 'manual')),
+  reference_id text DEFAULT '',
+  description_ar text NOT NULL,
+  description_en text DEFAULT '',
+  lines jsonb NOT NULL DEFAULT '[]'::jsonb,
+  total_amount numeric(14, 2) NOT NULL DEFAULT 0,
+  output_vat_amount numeric(14, 2) NOT NULL DEFAULT 0,
+  input_vat_amount numeric(14, 2) NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_hr_profiles (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  staff_id text DEFAULT '',
+  full_name text NOT NULL,
+  role text NOT NULL DEFAULT 'station_staff',
+  department text NOT NULL DEFAULT 'kitchen' CHECK (department IN ('kitchen', 'bar', 'floor', 'delivery', 'management', 'finance')),
+  labor_class text NOT NULL DEFAULT 'direct' CHECK (labor_class IN ('direct', 'indirect')),
+  base_monthly_salary numeric(12, 2) NOT NULL DEFAULT 0,
+  hourly_rate numeric(10, 2) NOT NULL DEFAULT 0,
+  scheduled_hours_month numeric(8, 2) NOT NULL DEFAULT 208,
+  actual_hours_month numeric(8, 2) NOT NULL DEFAULT 208,
+  advances_amount numeric(12, 2) NOT NULL DEFAULT 0,
+  service_charge_share numeric(12, 2) NOT NULL DEFAULT 0,
+  allowances numeric(12, 2) NOT NULL DEFAULT 0,
+  attendance_rate numeric(5, 2) NOT NULL DEFAULT 100,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'on_leave')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_payroll_runs (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  month_label text NOT NULL,
+  total_gross numeric(14, 2) NOT NULL DEFAULT 0,
+  total_advances numeric(14, 2) NOT NULL DEFAULT 0,
+  total_net_paid numeric(14, 2) NOT NULL DEFAULT 0,
+  direct_labor_total numeric(14, 2) NOT NULL DEFAULT 0,
+  indirect_labor_total numeric(14, 2) NOT NULL DEFAULT 0,
+  posted_to_finance boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_crm_campaigns (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  name_ar text NOT NULL,
+  name_en text DEFAULT '',
+  channel text NOT NULL DEFAULT 'whatsapp' CHECK (channel IN ('whatsapp', 'qr_banner', 'birthday')),
+  target_tier text NOT NULL DEFAULT 'all' CHECK (target_tier IN ('all', 'platinum', 'gold', 'silver', 'dormant')),
+  discount_percent numeric(5, 2) NOT NULL DEFAULT 10,
+  sent_count integer NOT NULL DEFAULT 0,
+  redeemed_count integer NOT NULL DEFAULT 0,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+DO $$
+DECLARE
+  et text;
+BEGIN
+  FOREACH et IN ARRAY ARRAY[
+    'tygos_warehouses', 'tygos_inventory_items', 'tygos_stock_transfers',
+    'tygos_waste_logs', 'tygos_recipes', 'tygos_suppliers',
+    'tygos_purchase_orders', 'tygos_accounts', 'tygos_treasuries',
+    'tygos_journal_entries', 'tygos_hr_profiles', 'tygos_payroll_runs',
+    'tygos_crm_campaigns'
+  ]
+  LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY;', et);
+    EXECUTE format('DROP POLICY IF EXISTS "%s_tenant_access" ON public.%I;', et, et);
+    EXECUTE format(
+      'CREATE POLICY "%s_tenant_access" ON public.%I FOR ALL USING (public.has_restaurant_access(restaurant_id)) WITH CHECK (public.has_restaurant_access(restaurant_id));',
+      et,
+      et
+    );
+  END LOOP;
+END;
+$$;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+  public.tygos_warehouses, public.tygos_inventory_items, public.tygos_stock_transfers,
+  public.tygos_waste_logs, public.tygos_recipes, public.tygos_suppliers,
+  public.tygos_purchase_orders, public.tygos_accounts, public.tygos_treasuries,
+  public.tygos_journal_entries, public.tygos_hr_profiles, public.tygos_payroll_runs,
+  public.tygos_crm_campaigns
+TO authenticated;
+
+-- ============================================================================
+-- 16. SUPABASE STORAGE BUCKET (tygos-media) — IMAGE ASSETS
+-- ============================================================================
+
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+  'tygos-media',
+  'tygos-media',
+  true,
+  26214400,
+  ARRAY['image/webp', 'image/jpeg', 'image/png', 'image/gif', 'image/svg+xml']
+)
+ON CONFLICT (id) DO UPDATE
+SET public = true,
+    file_size_limit = 26214400,
+    allowed_mime_types = ARRAY['image/webp', 'image/jpeg', 'image/png', 'image/gif', 'image/svg+xml'];
+
+DROP POLICY IF EXISTS "tygos_media_public_read" ON storage.objects;
+CREATE POLICY "tygos_media_public_read"
+  ON storage.objects FOR SELECT
+  USING (bucket_id = 'tygos-media');
+
+DROP POLICY IF EXISTS "tygos_media_authenticated_insert" ON storage.objects;
+CREATE POLICY "tygos_media_authenticated_insert"
+  ON storage.objects FOR INSERT
+  TO authenticated
+  WITH CHECK (bucket_id = 'tygos-media');
+
+DROP POLICY IF EXISTS "tygos_media_owner_update" ON storage.objects;
+CREATE POLICY "tygos_media_owner_update"
+  ON storage.objects FOR UPDATE
+  TO authenticated
+  USING (bucket_id = 'tygos-media' AND (owner = auth.uid() OR public.is_super_admin()))
+  WITH CHECK (bucket_id = 'tygos-media' AND (owner = auth.uid() OR public.is_super_admin()));
+
+DROP POLICY IF EXISTS "tygos_media_owner_delete" ON storage.objects;
+CREATE POLICY "tygos_media_owner_delete"
+  ON storage.objects FOR DELETE
+  TO authenticated
+  USING (bucket_id = 'tygos-media' AND (owner = auth.uid() OR public.is_super_admin()));
+

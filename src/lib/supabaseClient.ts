@@ -46,6 +46,8 @@ DECLARE
   t text;
 BEGIN
   IF to_regclass('public.restaurants') IS NOT NULL THEN
+    EXECUTE 'ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS owner_name text NOT NULL DEFAULT ''''';
+    EXECUTE 'ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS owner_phone text NOT NULL DEFAULT ''''';
     EXECUTE 'ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS owner_email text NOT NULL DEFAULT ''''';
     EXECUTE 'ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS owner_birth_date text DEFAULT ''''';
     EXECUTE 'ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS birthday_notify_days_before smallint NOT NULL DEFAULT 2';
@@ -55,6 +57,8 @@ BEGIN
     EXECUTE 'ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS facility_serial integer';
     EXECUTE 'ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS facility_code text';
     EXECUTE 'ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS branches jsonb NOT NULL DEFAULT ''[]''::jsonb';
+    EXECUTE 'ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS subscribed_units jsonb NOT NULL DEFAULT ''["soufra","salaty","taklefy","hesabaty","fareeqy","amelai","kayan","alqayed"]''::jsonb';
+    EXECUTE 'ALTER TABLE public.restaurants ADD COLUMN IF NOT EXISTS salaty_ui_style text NOT NULL DEFAULT ''navy_cream''';
 
     EXECUTE $ddl$
       CREATE TABLE IF NOT EXISTS public.restaurant_branches (

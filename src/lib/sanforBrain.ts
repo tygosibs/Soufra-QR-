@@ -1184,12 +1184,21 @@ function sweetOrSuggName(item: MenuItem, isEn: boolean): string {
   return `${isEn ? item.nameEn : item.nameAr} (${item.basePrice})`;
 }
 
+function detectSanforEffectiveIsEn(query: string, fallbackLang: AppLang): boolean {
+  const hasArabic = /[\u0600-\u06FF]/.test(query);
+  const hasLatin = /[a-zA-Z]{2,}/.test(query);
+  if (hasArabic) return false;
+  if (hasLatin) return true;
+  return fallbackLang === 'en';
+}
+
 export function generateSanforReply(rawQuery: string, input: SanforBrainInput): SanforReply {
-  const isEn = input.lang === 'en';
-  const mode = detectSanforContextMode(input);
   const query = rawQuery.trim();
-  const currency = input.activeRestaurant.currency || 'EGP';
-  const restName = isEn ? input.activeRestaurant.nameEn : input.activeRestaurant.nameAr;
+  const isEn = detectSanforEffectiveIsEn(query, input.lang);
+  const effectiveInput: SanforBrainInput = { ...input, lang: isEn ? 'en' : 'ar' };
+  const mode = detectSanforContextMode(effectiveInput);
+  const currency = effectiveInput.activeRestaurant.currency || 'EGP';
+  const restName = isEn ? effectiveInput.activeRestaurant.nameEn : effectiveInput.activeRestaurant.nameAr;
 
   // Step 0: Capture visitor name politely if shared (on Landing or Menu)
   const extractedName = extractVisitorNameFromText(query, Boolean(input.expectingName && !input.visitorName));
@@ -1291,19 +1300,25 @@ export function generateSanforReply(rawQuery: string, input: SanforBrainInput): 
         'bassiouny',
         'tygos',
         'who made',
+        'روابط',
+        'رابط',
+        'لينك',
+        'وحدات',
+        'links',
+        'modules',
       ])
     ) {
       return {
         text: isEn
-          ? `Soufra QR is designed and engineered by Eng. Hossam Bassiouny and Tygos Studio — built specifically to give restaurants ultra-fast QR menus (45+ interactive & 3D themes), isolated staff screens, and 0% commission WhatsApp ordering!`
-          : `منصة سفرة QR (Soufra QR) من تصميم وتطوير المهندس حسام بسيوني وشركة تايجوس (Tygos) — اتعملت مخصوص عشان تدي المطاعم والكافيهات أسرع منيو تفاعلي (أكتر من ٤٥ ثيم 3D ومتحرك) وشاشات فريق عمل مفصولة تماماً وبـ ٠٪ عمولة على الأوردرات!`,
+          ? `Soufra QR is part of the TYGOS Hospitality OS designed and engineered by Eng. Hossam Bassiouny and Tygos Studio. Alongside Soufra QR (/?view=soufra and /u/soufra with 75+ interactive & 3D menu themes), TYGOS includes Salaty POS (/u/salaty), Taklefy Stock & BOM (/u/taklefy), Hesabaty Finance (/u/hesabaty), Fareeqy HR (/u/fareeqy), Amelai CRM (/u/amelai), Kayan Unified ERP (/u/kayan), and Al Qayed BI (/u/alqayed) — all synced under one account!`
+          : `منصة سفرة QR (Soufra QR) هي إحدى وحدات منظومة TYGOS للضيافة من تصميم وتطوير المهندس حسام بسيوني وشركة تايجوس (TYGOS)!\nتقدر تفتح معارض سفرة التفاعلية (أكتر من ٧٥ ثيم و3D) من /u/soufra أو /?view=soufra، وكمان تستكشف باقي الوحدات المترابطة بحساب واحد: صالتي (/u/salaty)، تكاليفي (/u/taklefy)، حساباتي (/u/hesabaty)، فريقي (/u/fareeqy)، عملائي (/u/amelai)، كيان (/u/kayan)، والقائد (/u/alqayed).`,
         quickReplies: isEn
           ? [
-              { label: 'Explore 45+ Menu Themes', query: 'Tell me about Menu Themes and 3D studio' },
+              { label: 'Explore 75+ Menu Themes', query: 'Tell me about Menu Themes and 3D studio' },
               { label: 'Offers & Free Start', query: 'What offers and pricing are active?' },
             ]
           : [
-              { label: 'استكشف الـ ٤٥+ ثيم و3D', query: 'قولي عن ثيمات المنيو واستوديو الـ 3D' },
+              { label: 'استكشف الـ ٧٥+ ثيم و3D', query: 'قولي عن ثيمات المنيو واستوديو الـ 3D' },
               { label: 'العروض والبداية المجانية', query: 'إيه العروض والأسعار المتاحة؟' },
             ],
       };

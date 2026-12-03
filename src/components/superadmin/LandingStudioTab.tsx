@@ -146,7 +146,9 @@ export function LandingStudioTab() {
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-[#E8833A] text-slate-950 text-[11px] font-extrabold">
             <Sparkles className="w-3.5 h-3.5" />
             <span>
-              {isEn ? 'Soufra Super Admin · Landing UI Studio' : 'استوديو واجهات الهبوط والـ 3D والخطوط والألوان'}
+              {isEn
+                ? 'TYGOS & Soufra Super Admin · Global Landing UI Studio'
+                : 'استوديو واجهات الهبوط الشامل لـ TYGOS وباقاته الـ 8 وسفرة QR'}
             </span>
           </div>
           <h2 className="text-lg sm:text-xl font-extrabold">
@@ -154,8 +156,8 @@ export function LandingStudioTab() {
           </h2>
           <p className="text-xs text-[#F3EBDD]/85 max-w-2xl leading-relaxed">
             {isEn
-              ? 'Switch between 29 global Landing UI skins, 3D hover tilt & scroll choreography, 20 Arabic/English fonts, and 8 Color Encyclopedias — without changing a single word of platform data.'
-              : 'بدّل شكل واجهة صفحة الهبوط فوراً بين ٢٩ ستايل عالمي، وفعّل الـ 3D والحركة التفاعلية، واختَر من ٢٠ خط عربي وإنجليزي و٨ موسوعات ألوان — مع الحفاظ على كامل بيانات ومحتوى المنصة.'}
+              ? 'Switch between 29 global Landing UI skins, 3D hover tilt & scroll choreography, 20 Arabic/English fonts, and 8 Color Encyclopedias across TYGOS Hub (/), all 8 Unit Pages (/u/*), and Soufra QR (/soufra) — without altering content.'
+              : 'بدّل شكل واجهات الهبوط بالكامل بين ٢٩ ستايل عالمي، وفعّل الـ 3D والحركة التفاعلية والخطوط وموسوعات الألوان على كل من واجهة TYGOS الرئيسية، وصفحات الباقات الثمانية (/u/*)، وصفحة سفرة QR — مع الحفاظ على كامل بياناتك.'}
           </p>
         </div>
 
@@ -192,8 +194,8 @@ export function LandingStudioTab() {
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 {isEn
-                  ? 'One click switches navigation chrome, hero motion, 3D depth, card edges & palette.'
-                  : 'ضغطة واحدة تغيّر الهيدر، زوايا الكروت، عمق الـ 3D، الحركة، والألوان لصفحة الهبوط بالكامل.'}
+                  ? 'Applies live across TYGOS Hub (/), all 8 Unit Pages, and Soufra QR navigation, hero motion, 3D depth, card edges & palette.'
+                  : 'تنطبق فورياً على الشريط العلوي، كروت الباقات الـ 8، عمق الـ 3D، والحركة والألوان في TYGOS وسفرة QR.'}
               </p>
             </div>
           </div>

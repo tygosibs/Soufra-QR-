@@ -1,3 +1,10 @@
+import type {
+  SalatyUiStyle,
+  TigoKnowledgeEntry,
+  TygosCmsConfig,
+  TygosUnitId,
+} from './tygos';
+
 export type AppLang = 'ar' | 'en';
 
 export type BuiltinThemeId =
@@ -637,6 +644,8 @@ export interface GadaanaMenuConfig {
 export interface Restaurant {
   id: string;
   ownerId: string;
+  ownerName?: string;
+  ownerPhone?: string;
   ownerEmail: string;
   ownerBirthDate?: string;
   birthdayNotifyDaysBefore?: number;
@@ -670,6 +679,8 @@ export interface Restaurant {
   currency: string;
   isOpen: boolean;
   isSuspended: boolean;
+  subscribedUnits?: TygosUnitId[];
+  salatyUiStyle?: SalatyUiStyle;
   whatsappConfig: WhatsAppConfig;
 }
 
@@ -704,7 +715,14 @@ export interface DashboardTabConfig {
     | 'menu'
     | 'tables_qr'
     | 'staff'
-    | 'themes';
+    | 'themes'
+    | 'taklefy_cost'
+    | 'hesabaty_finance'
+    | 'fareeqy_hr'
+    | 'amelai_crm'
+    | 'kayan_erp'
+    | 'alqayed_bi'
+    | 'team_chat';
   labelAr: string;
   labelEn: string;
   visible: boolean;
@@ -893,6 +911,9 @@ export interface PlatformLayoutConfig {
   disabledThemes: ThemeId[];
   themeOverrides?: Record<string, ThemeMetaOverride>;
   sanforKnowledge?: SanforKnowledgeItem[];
+  tygosCms?: TygosCmsConfig;
+  tigoKnowledge?: TigoKnowledgeEntry[];
+  disabledTygosUnits?: TygosUnitId[];
 }
 
 export type OperationalNotificationCategory =

@@ -23,7 +23,7 @@ import {
   Film,
 } from 'lucide-react';
 import { normalizeMenuSlug, useApp } from '../../contexts/AppContext';
-import { compressImageFileToDataUrl } from '../../lib/imageCompression';
+import { uploadImageToSupabaseStorage } from '../../lib/supabaseStorage';
 import { Category, DishMediaEntry, ItemAddon, ItemSize, MediaAspectPreset, MenuItem } from '../../types/soufra';
 import { PublicQrMenuView } from '../menu/PublicQrMenuView';
 
@@ -693,12 +693,22 @@ export function MenuBuilderTab() {
                   e.target.value = '';
                   if (!file) return;
                   try {
-                    const compressed = await compressImageFileToDataUrl(file, {
+                    const uploaded = await uploadImageToSupabaseStorage(file, {
+                      folder: 'categories',
+                      restaurantId: activeRestaurant.id,
                       maxDimension: 512,
                       quality: 0.8,
                     });
-                    setCatImageUrl(compressed.dataUrl);
-                    setCatImgInfo(`~${compressed.approxKb} KB`);
+                    setCatImageUrl(uploaded.url);
+                    setCatImgInfo(
+                      uploaded.usedCloudStorage
+                        ? isEn
+                          ? 'Saved to Cloud Storage'
+                          : 'تم الحفظ في Storage'
+                        : isEn
+                          ? 'Uploaded'
+                          : 'تم الرفع',
+                    );
                   } catch {
                     setCatImgInfo(isEn ? 'Invalid image' : 'تعذر قراءة الصورة');
                   }
@@ -903,7 +913,7 @@ export function MenuBuilderTab() {
                   setItemImageUrl(e.target.value);
                   setItemImgInfo('');
                 }}
-                placeholder={isEn ? 'Dish Image URL or upload compressed photo...' : 'رابط صورة الصنف أو ارفع صورة من الجهاز (تُضغط تلقائياً)...'}
+                placeholder={isEn ? 'Dish Image URL or upload photo...' : 'رابط صورة الصنف أو ارفع صورة من الجهاز...'}
                 className="w-full ps-9 pe-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
               />
             </div>
@@ -919,12 +929,22 @@ export function MenuBuilderTab() {
                   e.target.value = '';
                   if (!file) return;
                   try {
-                    const compressed = await compressImageFileToDataUrl(file, {
+                    const uploaded = await uploadImageToSupabaseStorage(file, {
+                      folder: 'menu-items',
+                      restaurantId: activeRestaurant.id,
                       maxDimension: 800,
                       quality: 0.82,
                     });
-                    setItemImageUrl(compressed.dataUrl);
-                    setItemImgInfo(`~${compressed.approxKb} KB`);
+                    setItemImageUrl(uploaded.url);
+                    setItemImgInfo(
+                      uploaded.usedCloudStorage
+                        ? isEn
+                          ? 'Saved to Cloud Storage'
+                          : 'تم الحفظ في Storage'
+                        : isEn
+                          ? 'Uploaded'
+                          : 'تم الرفع',
+                    );
                   } catch {
                     setItemImgInfo(isEn ? 'Invalid image' : 'تعذر قراءة الصورة');
                   }
@@ -1530,12 +1550,22 @@ export function MenuBuilderTab() {
                       e.target.value = '';
                       if (!file) return;
                       try {
-                        const compressed = await compressImageFileToDataUrl(file, {
+                        const uploaded = await uploadImageToSupabaseStorage(file, {
+                          folder: 'menu-items',
+                          restaurantId: activeRestaurant.id,
                           maxDimension: 800,
                           quality: 0.82,
                         });
-                        setEditImageUrl(compressed.dataUrl);
-                        setEditImgInfo(`~${compressed.approxKb} KB`);
+                        setEditImageUrl(uploaded.url);
+                        setEditImgInfo(
+                          uploaded.usedCloudStorage
+                            ? isEn
+                              ? 'Saved to Cloud Storage'
+                              : 'تم الحفظ في Storage'
+                            : isEn
+                              ? 'Uploaded'
+                              : 'تم الرفع',
+                        );
                       } catch {
                         setEditImgInfo(isEn ? 'Invalid image' : 'تعذر قراءة الصورة');
                       }
@@ -1924,12 +1954,22 @@ export function MenuBuilderTab() {
                         e.target.value = '';
                         if (!file) return;
                         try {
-                          const compressed = await compressImageFileToDataUrl(file, {
+                          const uploaded = await uploadImageToSupabaseStorage(file, {
+                            folder: 'categories',
+                            restaurantId: activeRestaurant.id,
                             maxDimension: 512,
                             quality: 0.8,
                           });
-                          setEditCatImageUrl(compressed.dataUrl);
-                          setEditCatImgInfo(`~${compressed.approxKb} KB`);
+                          setEditCatImageUrl(uploaded.url);
+                          setEditCatImgInfo(
+                            uploaded.usedCloudStorage
+                              ? isEn
+                                ? 'Saved to Cloud Storage'
+                                : 'تم الحفظ في Storage'
+                              : isEn
+                                ? 'Uploaded'
+                                : 'تم الرفع',
+                          );
                         } catch {
                           setEditCatImgInfo(isEn ? 'Invalid image' : 'تعذر قراءة الصورة');
                         }

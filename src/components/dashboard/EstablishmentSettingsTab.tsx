@@ -18,7 +18,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { createDefaultWorkShifts, normalizeMenuSlug, useApp } from '../../contexts/AppContext';
-import { compressImageFileToDataUrl } from '../../lib/imageCompression';
+import { uploadImageToSupabaseStorage } from '../../lib/supabaseStorage';
 import { WorkShiftConfig } from '../../types/soufra';
 
 export function EstablishmentSettingsTab() {
@@ -35,6 +35,8 @@ export function EstablishmentSettingsTab() {
   } = useApp();
   const isEn = lang === 'en';
 
+  const [ownerName, setOwnerName] = useState(activeRestaurant.ownerName || '');
+  const [ownerPhone, setOwnerPhone] = useState(activeRestaurant.ownerPhone || activeRestaurant.whatsappNumber || '');
   const [nameAr, setNameAr] = useState(activeRestaurant.nameAr);
   const [nameEn, setNameEn] = useState(activeRestaurant.nameEn);
   const [taglineAr, setTaglineAr] = useState(activeRestaurant.taglineAr);
@@ -85,6 +87,8 @@ export function EstablishmentSettingsTab() {
   const [resetNotice, setResetNotice] = useState('');
 
   useEffect(() => {
+    setOwnerName(activeRestaurant.ownerName || '');
+    setOwnerPhone(activeRestaurant.ownerPhone || activeRestaurant.whatsappNumber || '');
     setNameAr(activeRestaurant.nameAr);
     setNameEn(activeRestaurant.nameEn);
     setTaglineAr(activeRestaurant.taglineAr);
@@ -117,12 +121,16 @@ export function EstablishmentSettingsTab() {
   const handleSaveSettings = (e: React.FormEvent) => {
     e.preventDefault();
     if (!nameAr.trim()) return;
+    const cleanOwnerPhone = ownerPhone.trim();
+    const cleanFacilityWhatsapp = whatsappNumber.trim() || cleanOwnerPhone;
     updateRestaurant(activeRestaurant.id, {
+      ownerName: ownerName.trim(),
+      ownerPhone: cleanOwnerPhone,
       nameAr: nameAr.trim(),
       nameEn: nameEn.trim() || nameAr.trim(),
       taglineAr: taglineAr.trim(),
       taglineEn: taglineEn.trim() || taglineAr.trim(),
-      whatsappNumber: whatsappNumber.trim(),
+      whatsappNumber: cleanFacilityWhatsapp,
       logoUrl: logoUrl.trim() || '/assets/aistudio/soufra_QR_logo_218efa08.png',
       currency: currency.trim() || 'EGP',
       taxRate: Math.max(0, Number(taxRate) || 0),
@@ -131,7 +139,7 @@ export function EstablishmentSettingsTab() {
       isOpen,
       whatsappConfig: {
         ...activeRestaurant.whatsappConfig,
-        sharePhone: whatsappNumber.trim(),
+        sharePhone: cleanFacilityWhatsapp,
       },
     });
     setSavedNotice(true);
@@ -285,6 +293,35 @@ export function EstablishmentSettingsTab() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              {isEn ? 'Owner / Manager Full Name *' : 'اسم المالك / المسئول بالكامل *'}
+            </label>
+            <input
+              type="text"
+              value={ownerName}
+              onChange={(e) => setOwnerName(e.target.value)}
+              placeholder={isEn ? 'Owner full name' : 'اكتب اسم المالك بالكامل'}
+              required
+              className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              {isEn ? 'Owner Personal Phone *' : 'رقم الهاتف الشخصي للمالك *'}
+            </label>
+            <input
+              type="tel"
+              value={ownerPhone}
+              onChange={(e) => setOwnerPhone(e.target.value)}
+              placeholder="201000000000"
+              dir="ltr"
+              required
+              className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
               {isEn ? 'Establishment Name (Arabic) *' : 'اسم المنشأة بالعربي *'}
             </label>
             <input
@@ -378,15 +415,21 @@ export function EstablishmentSettingsTab() {
                     e.target.value = '';
                     if (!file) return;
                     try {
-                      const compressed = await compressImageFileToDataUrl(file, {
+                      const uploaded = await uploadImageToSupabaseStorage(file, {
+                        folder: 'logos',
+                        restaurantId: activeRestaurant.id,
                         maxDimension: 512,
                         quality: 0.82,
                       });
-                      setLogoUrl(compressed.dataUrl);
+                      setLogoUrl(uploaded.url);
                       setLogoUploadInfo(
-                        isEn
-                          ? `Compressed automatically (${compressed.width}×${compressed.height}, ~${compressed.approxKb} KB)`
-                          : `تم ضغط الشعار تلقائياً (${compressed.width}×${compressed.height}، ~${compressed.approxKb} ك.ب)`,
+                        uploaded.usedCloudStorage
+                          ? isEn
+                            ? 'Uploaded to Supabase Storage.'
+                            : 'تم رفع الشعار على Supabase Storage.'
+                          : isEn
+                            ? 'Logo updated.'
+                            : 'تم تحديث الشعار بنجاح.',
                       );
                     } catch {
                       setLogoUploadInfo(

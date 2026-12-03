@@ -17,8 +17,6 @@ import {
   EyeOff,
   MapPin,
   Search,
-  Copy,
-  Check,
   Cake,
 } from 'lucide-react';
 import { createDefaultWorkShifts, useApp } from '../contexts/AppContext';
@@ -27,6 +25,8 @@ import {
   isSuperAdminEmail,
 } from '../lib/supabaseClient';
 import { FacilityPrefix, FacilityType, ThemeId } from '../types/soufra';
+import { TygosUnitId } from '../types/tygos';
+import { TYGOS_UNITS_CATALOG } from '../data/tygosUnits';
 
 interface GoogleCredentialResponse {
   credential?: string;
@@ -88,6 +88,7 @@ async function createOAuthNonce(): Promise<{ rawNonce: string; hashedNonce: stri
 interface AuthModalProps {
   open: boolean;
   initialTab?: 'signin' | 'register_restaurant' | 'staff_portal';
+  initialUnits?: TygosUnitId[];
   initialPortalSlug?: string;
   initialPortalUsername?: string;
   onClose: () => void;
@@ -122,6 +123,7 @@ function GoogleLogoIcon() {
 export function AuthModal({
   open,
   initialTab = 'signin',
+  initialUnits,
   initialPortalSlug = '',
   initialPortalUsername = '',
   onClose,
@@ -194,6 +196,9 @@ export function AuthModal({
   const [mainBranchAddress, setMainBranchAddress] = useState('');
   const [shiftCount, setShiftCount] = useState<1 | 2 | 3>(3);
   const [restTheme, setRestTheme] = useState<ThemeId>('theme-5');
+  const [selectedUnits, setSelectedUnits] = useState<TygosUnitId[]>(() =>
+    initialUnits && initialUnits.length > 0 ? initialUnits : ['soufra', 'salaty'],
+  );
 
   // Staff Portal Login (2 ways: QR/Invite URL OR Prefix + Serial Verify -> Name/Logo -> Username & Password)
   const [portalSlug, setPortalSlug] = useState(initialPortalSlug || '');
@@ -233,8 +238,6 @@ export function AuthModal({
   const [googleClientId, setGoogleClientId] = useState<string | null>(null);
   const [gsiReady, setGsiReady] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [showGoogleHelp, setShowGoogleHelp] = useState(false);
-  const [copiedHelpKey, setCopiedHelpKey] = useState<'cid' | 'origin' | 'cb' | ''>('');
 
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
   const accountModeRef = useRef(accountMode);
@@ -268,6 +271,9 @@ export function AuthModal({
     if (justOpened || tabChanged) {
       setError(authError || '');
       setNotice('');
+      if (initialUnits && initialUnits.length > 0) {
+        setSelectedUnits(initialUnits);
+      }
       if (initialTab === 'staff_portal') {
         setPortalTab('staff_portal');
       } else {
@@ -623,6 +629,22 @@ export function AuthModal({
 
   const handleCreateRestaurantStep2 = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!fullName.trim()) {
+      setError(
+        isEn
+          ? 'Please enter the owner / manager full name.'
+          : 'يرجى كتابة اسم المالك / المسئول بالكامل.',
+      );
+      return;
+    }
+    if (!phone.trim()) {
+      setError(
+        isEn
+          ? 'Please enter the owner personal phone number.'
+          : 'يرجى كتابة رقم الهاتف الشخصي للمالك.',
+      );
+      return;
+    }
     if (!restNameAr.trim()) {
       setError(
         isEn
@@ -640,18 +662,22 @@ export function AuthModal({
       restSlug.trim() ||
       (baseEnglish ? `${baseEnglish}-${Date.now().toString().slice(-4)}` : `soufra-${Date.now().toString().slice(-5)}`);
 
+    const resolvedOwnerPhone = phone.trim();
+    const resolvedFacilityPhone = restWhatsapp.trim() || resolvedOwnerPhone;
+
     setLoading(true);
     setError('');
     setNotice('');
     try {
       const res = await registerNewRestaurantOwner({
-        ownerName: fullName.trim() || authEmail.split('@')[0],
+        ownerName: fullName.trim(),
+        ownerPhone: resolvedOwnerPhone,
         email: authEmail,
         password,
         nameAr: restNameAr.trim(),
         nameEn: restNameEn.trim() || restNameAr.trim(),
         slug: generatedSlug,
-        whatsappNumber: (restWhatsapp || phone).trim(),
+        whatsappNumber: resolvedFacilityPhone,
         ownerBirthDate: ownerBirthDate || undefined,
         activeTheme: restTheme,
         facilityType,
@@ -659,6 +685,8 @@ export function AuthModal({
         mainBranchNameEn: mainBranchNameAr.trim() || 'Main Branch',
         mainBranchAddress: mainBranchAddress.trim(),
         initialShifts: createDefaultWorkShifts(shiftCount),
+        subscribedUnits: selectedUnits.length > 0 ? selectedUnits : ['soufra'],
+        salatyUiStyle: 'navy_cream',
         useExistingSession: true,
       });
       if (!res.ok) {
@@ -830,10 +858,10 @@ export function AuthModal({
           </div>
         )}
 
-        {/* Direct OAuth Fallback (always visible below GSI so blocked/FedCM environments always have an alternative) */}
-        {inIframe && googleAuthUrl ? (
+        {/* Direct OAuth Fallback (top-level launch avoids iframe storage partitioning & Google 403 block) */}
+        {inIframe ? (
           <a
-            href={googleAuthUrl}
+            href={`${window.location.origin}/?admin=1&auth_mode=${accountMode === 'signup' ? 'signup' : 'signin'}`}
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => saveOAuthIntent(intent)}
@@ -846,8 +874,10 @@ export function AuthModal({
               {gsiReady
                 ? isEn
                   ? 'Or open Google Sign-In in new window'
-                  : 'أو فتح تسجيل جوجل في نافذة جديدة'
-                : label}
+                  : 'أو فتح تسجيل جوجل في نافذة مستقلة'
+                : isEn
+                  ? 'Continue with Google in new window'
+                  : 'المتابعة بجوجل في نافذة جديدة'}
             </span>
             <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
           </a>
@@ -874,82 +904,6 @@ export function AuthModal({
             </span>
           </button>
         )}
-
-        {supabaseReady && (
-          <div className="pt-1">
-            <button
-              type="button"
-              onClick={() => setShowGoogleHelp((v) => !v)}
-              className="w-full text-center text-[11px] font-medium text-slate-500 hover:text-amber-600 dark:hover:text-amber-400 underline"
-            >
-              {isEn
-                ? 'Seeing Google 401 invalid_client? View exact Client ID & Origins'
-                : 'يظهر خطأ 401 invalid_client أو تم الحظر؟ اعرض بيانات الربط الدقيقة'}
-            </button>
-
-            {(showGoogleHelp || /google|origin|invalid_client|حظر/i.test(error)) && (
-              <div className="mt-2 p-3 rounded-xl border border-amber-500/40 bg-amber-500/5 text-[11px] space-y-2 text-start">
-                <div className="font-bold text-amber-700 dark:text-amber-300">
-                  {isEn
-                    ? 'Active Google OAuth Client configured in Supabase:'
-                    : 'بيانات عميل جوجل الفعلي الذي يستخدمه التطبيق الآن:'}
-                </div>
-                {([
-                  {
-                    key: 'cid' as const,
-                    label: 'Client ID',
-                    val:
-                      googleClientId ||
-                      '657936855795-607vfahi45ksd4h0mo5m7kb0ugtuftia.apps.googleusercontent.com',
-                  },
-                  {
-                    key: 'origin' as const,
-                    label: 'JavaScript Origin',
-                    val: typeof window !== 'undefined' ? window.location.origin : '',
-                  },
-                  {
-                    key: 'cb' as const,
-                    label: 'Redirect URI',
-                    val: 'https://nqittyufcmylatplnhki.supabase.co/auth/v1/callback',
-                  },
-                ]).map((row) => (
-                  <div
-                    key={row.key}
-                    className="flex items-center justify-between gap-2 p-1.5 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800"
-                    dir="ltr"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-[10px] text-slate-400 font-semibold">{row.label}</div>
-                      <div className="font-mono text-[10px] text-slate-800 dark:text-slate-200 truncate">
-                        {row.val}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(row.val);
-                          setCopiedHelpKey(row.key);
-                          setTimeout(() => setCopiedHelpKey(''), 2000);
-                        } catch {
-                          // ignore
-                        }
-                      }}
-                      className="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 text-[10px] font-semibold inline-flex items-center gap-1 shrink-0"
-                    >
-                      {copiedHelpKey === row.key ? (
-                        <Check className="w-3 h-3 text-emerald-500" />
-                      ) : (
-                        <Copy className="w-3 h-3" />
-                      )}
-                      <span>{copiedHelpKey === row.key ? 'Copied' : 'Copy'}</span>
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
       </div>
     );
   };
@@ -961,8 +915,8 @@ export function AuthModal({
         <div className="px-5 py-4 border-b border-[#E6D9C3] dark:border-slate-800 flex items-center justify-between bg-[#F3EBDD]/70 dark:bg-slate-900">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
-              src="/assets/aistudio/soufra_QR_logo_218efa08.png"
-              alt="Soufra QR"
+              src="/assets/aistudio/Tygos_icon_9e90f87f.png"
+              alt="TYGOS"
               className="w-10 h-10 object-contain bg-transparent shrink-0"
             />
             <div>
@@ -977,24 +931,24 @@ export function AuthModal({
                       : 'الخطوة ٢: تسجيل المنشأة والفرع الرئيسي'
                     : accountMode === 'signup'
                       ? isEn
-                        ? 'Create Owner Account'
-                        : 'إنشاء حساب جديد على سفرة QR'
+                        ? 'Create Account on TYGOS'
+                        : 'إنشاء حساب جديد على منظومة TYGOS'
                       : isEn
-                        ? 'Sign In to Soufra QR'
-                        : 'تسجيل الدخول إلى سفرة QR'}
+                        ? 'Sign In to TYGOS Platform'
+                        : 'تسجيل الدخول إلى منظومة TYGOS'}
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 {portalTab === 'staff_portal'
                   ? isEn
-                    ? 'Sign in with your restaurant username & password'
-                    : 'سجّل الدخول باسم المستخدم وكلمة المرور الخاصة بمطعمك'
+                    ? 'Sign in with your establishment username & password'
+                    : 'سجّل الدخول باسم المستخدم وكلمة المرور الخاصة بمنشأتك'
                   : ownerStep === 'restaurant' && ownerSessionActive
                     ? isEn
-                      ? 'Enter restaurant info to launch your dashboard & QR menu'
-                      : 'أدخل بيانات المطعم لفتح لوحة الإدارة والمنيو فوراً'
+                      ? 'Enter establishment info to launch your TYGOS units & dashboard'
+                      : 'أدخل بيانات المنشأة لتفعيل وحدات TYGOS ولوحة التحكم فوراً'
                     : isEn
-                      ? 'Step 1: Account → Step 2: Restaurant Setup'
-                      : 'الخطوة ١: الحساب ← الخطوة ٢: بيانات المطعم'}
+                      ? 'Step 1: Account → Step 2: Establishment Setup'
+                      : 'الخطوة ١: الحساب ← الخطوة ٢: تجهيز المنشأة'}
               </p>
             </div>
           </div>
@@ -1145,6 +1099,40 @@ export function AuthModal({
                         </div>
                       </div>
 
+                      {/* Required Owner Name + Personal Phone (handles both Email & Google Sign-In smoothly) */}
+                      <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/5 space-y-2.5">
+                        <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                          {isEn
+                            ? 'Owner / Manager Contact Details'
+                            : 'بيانات المالك / المسئول عن المنشأة'}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div className="relative">
+                            <User className="w-4 h-4 text-slate-400 absolute top-3 start-3" />
+                            <input
+                              type="text"
+                              value={fullName}
+                              onChange={(e) => setFullName(e.target.value)}
+                              placeholder={isEn ? 'Owner Full Name *' : 'اسم المالك بالكامل *'}
+                              required
+                              className="w-full ps-9 pe-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
+                            />
+                          </div>
+                          <div className="relative">
+                            <Phone className="w-4 h-4 text-slate-400 absolute top-3 start-3" />
+                            <input
+                              type="tel"
+                              value={phone}
+                              onChange={(e) => setPhone(e.target.value)}
+                              placeholder={isEn ? 'Owner Personal Phone *' : 'رقم الهاتف الشخصي للمالك *'}
+                              dir="ltr"
+                              required
+                              className="w-full ps-9 pe-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="relative">
                           <Store className="w-4 h-4 text-slate-400 absolute top-3 start-3" />
@@ -1187,14 +1175,20 @@ export function AuthModal({
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <input
-                          type="text"
-                          value={restWhatsapp || phone}
-                          onChange={(e) => setRestWhatsapp(e.target.value)}
-                          placeholder={isEn ? 'WhatsApp Phone (e.g. 2010...)' : 'رقم واتساب المنشأة (2010...)'}
-                          dir="ltr"
-                          className="px-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
-                        />
+                        <div>
+                          <input
+                            type="tel"
+                            value={restWhatsapp}
+                            onChange={(e) => setRestWhatsapp(e.target.value)}
+                            placeholder={
+                              isEn
+                                ? 'Facility / WhatsApp Phone (optional)'
+                                : 'هاتف / واتساب المنشأة (اختياري — افتراضياً الشخصي)'
+                            }
+                            dir="ltr"
+                            className="w-full px-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+                          />
+                        </div>
 
                         <div>
                           <select
@@ -1257,6 +1251,44 @@ export function AuthModal({
                                     : '3 ورديات (الافتراضي)'}
                             </button>
                           ))}
+                        </div>
+                      </div>
+
+                      {/* TYGOS Units Selection */}
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+                          {isEn ? 'Active TYGOS Modules (expandable anytime inside dashboard)' : 'وحدات TYGOS المفعلة على الحساب (يمكن تعديلها لاحقاً)'}
+                        </label>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                          {TYGOS_UNITS_CATALOG.map((u) => {
+                            const active = selectedUnits.includes(u.id);
+                            return (
+                              <button
+                                key={u.id}
+                                type="button"
+                                onClick={() =>
+                                  setSelectedUnits((prev) => {
+                                    if (u.id === 'kayan') {
+                                      return prev.includes('kayan')
+                                        ? ['soufra']
+                                        : TYGOS_UNITS_CATALOG.map((x) => x.id);
+                                    }
+                                    const next = prev.includes(u.id)
+                                      ? prev.filter((x) => x !== u.id && x !== 'kayan')
+                                      : [...prev, u.id];
+                                    return next.length > 0 ? next : [u.id];
+                                  })
+                                }
+                                className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold truncate transition-colors ${
+                                  active
+                                    ? 'border-amber-500 bg-amber-500/15 text-slate-900 dark:text-white'
+                                    : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
+                                }`}
+                              >
+                                {isEn ? u.nameEn : u.nameAr}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
 

@@ -1,0 +1,470 @@
+import type { AppLang, StaffRole } from './soufra';
+
+export type TygosUnitId =
+  | 'soufra'
+  | 'salaty'
+  | 'taklefy'
+  | 'hesabaty'
+  | 'fareeqy'
+  | 'amelai'
+  | 'kayan'
+  | 'alqayed';
+
+export type SalatyUiStyle = 'navy_cream' | 'obsidian_dark' | 'classic_express';
+
+export type UnitTierCategory = 'guest' | 'operations' | 'finance' | 'enterprise';
+
+export interface TygosUnitSpec {
+  id: TygosUnitId;
+  order: number;
+  slug: string;
+  code: string;
+  category: UnitTierCategory;
+  nameAr: string;
+  nameEn: string;
+  subtitleAr: string;
+  subtitleEn: string;
+  taglineAr: string;
+  taglineEn: string;
+  descriptionAr: string;
+  descriptionEn: string;
+  monthlyPriceUsd: number;
+  basePriceEgp: number;
+  monthlyLabelAr: string;
+  monthlyLabelEn: string;
+  accentHex: string;
+  featuresAr: string[];
+  featuresEn: string[];
+  sidebarSections: Array<{
+    id: string;
+    labelAr: string;
+    labelEn: string;
+    summaryAr: string;
+    summaryEn: string;
+  }>;
+  connectedUnitIds: TygosUnitId[];
+  primaryTargetTab: string;
+  highlightsAr: string[];
+  highlightsEn: string[];
+}
+
+export interface TygosUnitPageCms {
+  unitId: TygosUnitId;
+  visible: boolean;
+  kickerAr: string;
+  kickerEn: string;
+  titleAr?: string;
+  titleEn?: string;
+  headlineAr: string;
+  headlineEn: string;
+  subtitleAr: string;
+  subtitleEn: string;
+  ctaLabelAr: string;
+  ctaLabelEn: string;
+  mediaUrl: string;
+  mediaKind?: 'image' | 'video';
+  heroMediaType?: 'none' | 'image' | 'video';
+  heroMediaUrl?: string;
+  heroBgImageUrl?: string;
+  heroBgOpacity?: number;
+  monthlyPriceUsd?: number;
+  sidebarSections?: TygosUnitSpec['sidebarSections'];
+}
+
+export interface TygosHubSectionCms {
+  id:
+    | 'hero'
+    | 'story'
+    | 'units_grid'
+    | 'live_preview'
+    | 'package_builder'
+    | 'interconnection'
+    | 'single_account'
+    | 'kayan_executive';
+  labelAr: string;
+  labelEn: string;
+  subtitleAr: string;
+  subtitleEn: string;
+  visible: boolean;
+  backgroundImageUrl?: string;
+  backgroundOpacity?: number;
+}
+
+export interface TygosCmsConfig {
+  heroTitleAr?: string;
+  heroTitleEn?: string;
+  heroSubtitleAr?: string;
+  heroSubtitleEn?: string;
+  heroCtaAr?: string;
+  heroCtaEn?: string;
+  heroBgImageUrl?: string;
+  heroBgOpacity?: number;
+  heroMediaType?: 'none' | 'image' | 'video';
+  heroMediaUrl?: string;
+  freeLaunchMode?: boolean;
+  freeBadgeAr?: string;
+  freeBadgeEn?: string;
+  storyTitleAr?: string;
+  storyTitleEn?: string;
+  storySubtitleAr?: string;
+  storySubtitleEn?: string;
+  unitOrder?: TygosUnitId[];
+  showModularBuilder?: boolean;
+  showCrossModuleEquation?: boolean;
+  bundleDiscounts?: {
+    twoUnits: number;
+    threePlusUnits: number;
+    allUnits: number;
+  };
+  hubHeadlineAr: string;
+  hubHeadlineEn: string;
+  hubSubtitleAr: string;
+  hubSubtitleEn: string;
+  hubKickerAr: string;
+  hubKickerEn: string;
+  hubCtaAr: string;
+  hubCtaEn: string;
+  hubMediaUrl: string;
+  hubMediaKind?: 'image' | 'video';
+  bundleDiscountTwoUnitsPct: number;
+  bundleDiscountThreePlusPct: number;
+  sections: TygosHubSectionCms[];
+  unitPages: Record<TygosUnitId, TygosUnitPageCms>;
+}
+
+export interface TigoKnowledgeEntry {
+  id: string;
+  questionAr: string;
+  questionEn: string;
+  keywords: string[];
+  answerAr: string;
+  answerEn: string;
+  scope: 'all' | 'landing' | 'operations' | 'finance' | 'owners';
+  isActive: boolean;
+}
+
+// ---------- TAKLEFY: Inventory, Warehouses, Suppliers, Recipes & Costing ----------
+export type MeasureUnit = 'kg' | 'g' | 'l' | 'ml' | 'pcs' | 'pack' | 'box';
+
+export interface TygosWarehouse {
+  id: string;
+  restaurantId: string;
+  nameAr: string;
+  nameEn: string;
+  branchId?: string;
+  type: 'central' | 'kitchen' | 'bar' | 'branch';
+}
+
+export interface TygosInventoryItem {
+  id: string;
+  restaurantId: string;
+  sku: string;
+  nameAr: string;
+  nameEn: string;
+  category: string;
+  baseUnit: MeasureUnit;
+  warehouseId: string;
+  currentStock: number;
+  minStockAlert: number;
+  weightedAvgCost: number;
+  lastPurchaseCost: number;
+  wastePercentDefault: number;
+  updatedAt: string;
+}
+
+export interface TygosStockTransfer {
+  id: string;
+  restaurantId: string;
+  fromWarehouseId: string;
+  toWarehouseId: string;
+  itemId: string;
+  itemName: string;
+  quantity: number;
+  unit: MeasureUnit;
+  notes: string;
+  createdAt: string;
+}
+
+export interface TygosWasteLog {
+  id: string;
+  restaurantId: string;
+  itemId: string;
+  itemName: string;
+  warehouseId: string;
+  quantity: number;
+  unit: MeasureUnit;
+  estimatedValue: number;
+  reason: 'spoilage' | 'over_portion' | 'prep_trim' | 'kitchen_mistake' | 'expired';
+  notes: string;
+  recordedBy: string;
+  createdAt: string;
+}
+
+export interface TygosRecipeIngredient {
+  inventoryItemId: string;
+  quantity: number;
+  unit: MeasureUnit;
+  wastePercent: number;
+}
+
+export interface TygosRecipeVersion {
+  version: number;
+  createdAt: string;
+  trueUnitCost: number;
+  sellingPrice: number;
+  foodCostPercent: number;
+  notes: string;
+}
+
+export interface TygosRecipe {
+  id: string;
+  restaurantId: string;
+  menuItemId?: string;
+  nameAr: string;
+  nameEn: string;
+  yieldServings: number;
+  sellingPrice: number;
+  prepLaborPerUnit: number;
+  packagingPerUnit: number;
+  overheadPerUnit: number;
+  ingredients: TygosRecipeIngredient[];
+  versions: TygosRecipeVersion[];
+}
+
+export interface TygosSupplier {
+  id: string;
+  restaurantId: string;
+  nameAr: string;
+  nameEn: string;
+  category: string;
+  phone: string;
+  paymentTermsDays: number;
+  balancePayable: number;
+  rating: number;
+}
+
+export interface TygosPurchaseOrderLine {
+  inventoryItemId: string;
+  itemName: string;
+  quantity: number;
+  unit: MeasureUnit;
+  unitCost: number;
+  vatRate: number;
+}
+
+export interface TygosPurchaseOrder {
+  id: string;
+  restaurantId: string;
+  poNumber: string;
+  supplierId: string;
+  supplierName: string;
+  warehouseId: string;
+  status: 'draft' | 'ordered' | 'received' | 'paid';
+  lines: TygosPurchaseOrderLine[];
+  subtotal: number;
+  inputVat: number;
+  totalAmount: number;
+  createdAt: string;
+  receivedAt?: string;
+}
+
+// ---------- HESABATY: Chart of Accounts, Journal Entries, Treasuries, Cost Centers ----------
+export type AccountType = 'asset' | 'liability' | 'equity' | 'revenue' | 'cogs' | 'expense';
+
+export interface TygosAccount {
+  id: string;
+  restaurantId: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  type: AccountType;
+  balance: number;
+}
+
+export interface JournalLine {
+  accountCode: string;
+  accountNameAr: string;
+  accountNameEn: string;
+  debit: number;
+  credit: number;
+  costCenter?: string;
+}
+
+export interface TygosJournalEntry {
+  id: string;
+  restaurantId: string;
+  entryNumber: string;
+  sourceModule: 'salaty_pos' | 'soufra_qr' | 'taklefy_po' | 'taklefy_waste' | 'fareeqy_payroll' | 'manual';
+  referenceId?: string;
+  descriptionAr: string;
+  descriptionEn: string;
+  lines: JournalLine[];
+  totalAmount: number;
+  outputVatAmount?: number;
+  inputVatAmount?: number;
+  createdAt: string;
+}
+
+export interface TygosTreasury {
+  id: string;
+  restaurantId: string;
+  nameAr: string;
+  nameEn: string;
+  kind: 'cash_safe' | 'bank' | 'pos_clearing';
+  balance: number;
+}
+
+// ---------- FAREEQY: HR Employees, Direct vs Indirect Labor, Rosters, Payroll ----------
+export interface TygosHrProfile {
+  id: string;
+  restaurantId: string;
+  staffId?: string;
+  fullName: string;
+  role: StaffRole;
+  department: 'kitchen' | 'bar' | 'floor' | 'delivery' | 'management' | 'finance';
+  laborClass: 'direct' | 'indirect';
+  baseMonthlySalary: number;
+  hourlyRate: number;
+  scheduledHoursMonth: number;
+  actualHoursMonth: number;
+  advancesAmount: number;
+  serviceChargeShare: number;
+  allowances: number;
+  attendanceRate: number;
+  status: 'active' | 'on_leave';
+}
+
+export interface TygosPayrollRun {
+  id: string;
+  restaurantId: string;
+  monthLabel: string;
+  totalGross: number;
+  totalAdvances: number;
+  totalNetPaid: number;
+  directLaborTotal: number;
+  indirectLaborTotal: number;
+  postedToFinance: boolean;
+  createdAt: string;
+}
+
+// ---------- AMELAI: Loyalty, Coupons & Retention Campaigns ----------
+export interface TygosCrmCampaign {
+  id: string;
+  restaurantId: string;
+  nameAr: string;
+  nameEn: string;
+  channel: 'whatsapp' | 'qr_banner' | 'birthday';
+  targetTier: 'all' | 'platinum' | 'gold' | 'silver' | 'dormant';
+  discountPercent: number;
+  sentCount: number;
+  redeemedCount: number;
+  status: 'active' | 'paused';
+  createdAt: string;
+}
+
+// ---------- SECTION 12 & DIAGNOSTICS / SIMULATOR ----------
+export type DiagnosticQueryId =
+  | 'why_profit_decreased'
+  | 'cost_vs_revenue'
+  | 'higher_profit_item'
+  | 'food_cost_rose'
+  | 'which_cost_center_rose'
+  | 'why_inventory_missing'
+  | 'lowest_margin_item'
+  | 'waste_impact_profit'
+  | 'most_profitable_branch';
+
+export interface DiagnosticResult {
+  queryId: DiagnosticQueryId;
+  questionAr: string;
+  questionEn: string;
+  summaryAr: string;
+  summaryEn: string;
+  headlineMetricLabelAr: string;
+  headlineMetricLabelEn: string;
+  headlineMetricValue: string;
+  drivers: Array<{
+    labelAr: string;
+    labelEn: string;
+    impactAmount: number;
+    sharePercent: number;
+    direction: 'negative' | 'positive';
+  }>;
+  actionLabelAr: string;
+  actionLabelEn: string;
+  targetTab: string;
+}
+
+export interface CostSimulationScenario {
+  sellingPriceDeltaPct: number;
+  rawMaterialInflationPct: number;
+  wasteReductionPct: number;
+  laborChangePct: number;
+  utilityChangePct: number;
+  monthlyVolumeOrders: number;
+}
+
+export interface CostSimulationResult {
+  baselineRevenue: number;
+  projectedRevenue: number;
+  baselineCogs: number;
+  projectedCogs: number;
+  baselineOpex: number;
+  projectedOpex: number;
+  baselineNetProfit: number;
+  projectedNetProfit: number;
+  profitDelta: number;
+  projectedFoodCostPct: number;
+  projectedNetMarginPct: number;
+}
+
+export interface SmartBusinessRecommendation {
+  id: string;
+  unitId: TygosUnitId;
+  priority: 'high' | 'medium' | 'low';
+  confidence: number;
+  titleAr: string;
+  titleEn: string;
+  evidenceAr: string;
+  evidenceEn: string;
+  actionAr: string;
+  actionEn: string;
+  estimatedSavingsMonthly: number;
+  targetTab: string;
+}
+
+export interface TigoActionLink {
+  labelAr: string;
+  labelEn: string;
+  targetRoute: 'admin' | 'unit' | 'register';
+  targetTab?: string;
+  targetUnit?: TygosUnitId;
+}
+
+export interface TigoBrainContextInput {
+  lang: AppLang;
+  question: string;
+  establishmentName: string;
+  summary: {
+    revenue: number;
+    cogs: number;
+    netProfit: number;
+    foodCostPct: number;
+    laborCostPct: number;
+    outputVat: number;
+    inputVat: number;
+    netVat: number;
+    wasteTotal: number;
+  };
+  lowStockCount: number;
+  openOrdersCount: number;
+  wasteLogsCount: number;
+  staffCount: number;
+  subscribedUnits: TygosUnitId[];
+}
+
+export interface TigoAssistantReply {
+  answer: string;
+  actionLinks?: TigoActionLink[];
+  suggestedFollowUps?: string[];
+}

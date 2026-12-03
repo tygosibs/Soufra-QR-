@@ -8,8 +8,10 @@ import {
   Menu,
   Moon,
   QrCode,
+  Search,
   Settings,
   ShieldCheck,
+  Sliders,
   Store,
   Sun,
   UserCheck,
@@ -20,8 +22,10 @@ import { DEFAULT_LANDING_STUDIO } from '../data/landingSkins';
 import { buildBilingualFontCssVars } from '../data/typographyCatalog';
 import { resolvePolaritySafeThemeColors } from '../lib/contrastGuard';
 import { AppLang } from '../types/soufra';
+import type { TygosUnitId } from '../types/tygos';
+import { getTygosUnitSpec } from '../data/tygosUnits';
 
-export type MainRoute = 'landing' | 'admin' | 'kds' | 'menu' | 'superadmin';
+export type MainRoute = 'landing' | 'unit' | 'soufra_showcase' | 'admin' | 'kds' | 'menu' | 'superadmin';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -30,7 +34,9 @@ interface BeforeInstallPromptEvent extends Event {
 
 interface TopNavProps {
   currentRoute: MainRoute;
+  activeUnitId?: TygosUnitId;
   onNavigate: (route: MainRoute) => void;
+  onOpenUnit?: (unitId: TygosUnitId) => void;
   lang: AppLang;
   restaurantSlug: string;
   sidebarOpen?: boolean;
@@ -40,17 +46,27 @@ interface TopNavProps {
   activeSectionLabel?: string;
   onToggleLandingDrawer?: () => void;
   onOpenAuth?: (mode?: 'signin' | 'register_restaurant' | 'staff_portal') => void;
+  demoWorkspaceActive?: boolean;
+  onExitDemoWorkspace?: () => void;
+  onOpenGlobalSearch?: () => void;
+  onOpenCostSimulator?: () => void;
 }
 
 export function TopNav({
   currentRoute,
+  activeUnitId,
   onNavigate,
+  onOpenUnit,
   lang,
   onToggleSidebar,
   onGoWorkspaceHome,
   scrollProgress = 0,
   onToggleLandingDrawer,
   onOpenAuth,
+  demoWorkspaceActive = false,
+  onExitDemoWorkspace,
+  onOpenGlobalSearch,
+  onOpenCostSimulator,
 }: TopNavProps) {
   const {
     toggleLang,
@@ -142,7 +158,7 @@ export function TopNav({
   });
 
   const homeRoute: MainRoute = activeStaffUser
-    ? visibleLinks[0]?.id || 'kds'
+    ? (visibleLinks[0]?.id as MainRoute) || 'kds'
     : isAuthenticated
       ? isSuperAdmin
         ? 'superadmin'
@@ -150,6 +166,10 @@ export function TopNav({
       : 'landing';
 
   const handleHomeClick = () => {
+    if (currentRoute === 'landing' || currentRoute === 'unit' || currentRoute === 'soufra_showcase') {
+      onNavigate('landing');
+      return;
+    }
     if (onGoWorkspaceHome) {
       onGoWorkspaceHome();
     } else {
@@ -159,9 +179,10 @@ export function TopNav({
 
   const brandLogo = platformConfig.platformLogoUrl || '/assets/aistudio/soufra_QR_logo_218efa08.png';
 
-  // Authenticated unified workspace header (Dashboard / KDS / SuperAdmin)
-  if (isAuthenticated && currentRoute !== 'menu') {
+  // Authenticated or Live Demo unified workspace header (Dashboard / KDS / SuperAdmin)
+  if ((isAuthenticated || demoWorkspaceActive) && currentRoute !== 'menu') {
     const hasEstablishment = activeRestaurant.id !== 'empty_placeholder';
+    const isDemoSession = demoWorkspaceActive && !isAuthenticated;
 
     return (
       <>
@@ -226,9 +247,30 @@ export function TopNav({
                   </button>
                 )
               )}
+
+              {isDemoSession && (
+                <span className="hidden md:inline-flex items-center px-2.5 py-1 rounded-lg bg-[#E8833A]/15 border border-[#E8833A]/40 text-[#9A3412] dark:text-[#FDBA74] text-[11px] font-extrabold shrink-0">
+                  {isEn ? 'Interactive Demo Mode' : 'بيئة تجربة تفاعلية'}
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              {onOpenGlobalSearch && (
+                <button
+                  type="button"
+                  onClick={onOpenGlobalSearch}
+                  title={isEn ? 'Global Search (Ctrl+K)' : 'البحث الشامل والانتقال السريع (Ctrl+K)'}
+                  className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[#E6D9C3] dark:border-slate-800 bg-white/80 dark:bg-slate-900 text-[#0E1B3D] dark:text-slate-200 hover:bg-[#F3EBDD] dark:hover:bg-slate-800 text-xs font-bold transition-colors"
+                >
+                  <Search className="w-3.5 h-3.5 text-[#E8833A]" />
+                  <span className="hidden lg:inline">{isEn ? 'Search' : 'بحث'}</span>
+                  <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                    ⌘K
+                  </kbd>
+                </button>
+              )}
+
               {isSuperAdmin && currentRoute !== 'superadmin' && (
                 <button
                   type="button"
@@ -267,15 +309,26 @@ export function TopNav({
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={handleHomeClick}
-                title={isEn ? 'Dashboard Home' : 'الرئيسية'}
-                aria-label={isEn ? 'Home' : 'الرئيسية'}
-                className="p-2 rounded-xl border border-[#E6D9C3] dark:border-slate-800 text-[#0E1B3D] dark:text-slate-300 hover:bg-[#F3EBDD] dark:hover:bg-slate-800 transition-colors"
-              >
-                <Home className="w-4 h-4" />
-              </button>
+              {isDemoSession && onExitDemoWorkspace ? (
+                <button
+                  type="button"
+                  onClick={onExitDemoWorkspace}
+                  className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap hover:opacity-90 transition-opacity"
+                >
+                  <Home className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isEn ? 'Exit Demo' : 'دليل المنظومة'}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleHomeClick}
+                  title={isEn ? 'Dashboard Home' : 'الرئيسية'}
+                  aria-label={isEn ? 'Home' : 'الرئيسية'}
+                  className="p-2 rounded-xl border border-[#E6D9C3] dark:border-slate-800 text-[#0E1B3D] dark:text-slate-300 hover:bg-[#F3EBDD] dark:hover:bg-slate-800 transition-colors"
+                >
+                  <Home className="w-4 h-4" />
+                </button>
+              )}
 
               <button
                 type="button"
@@ -312,9 +365,59 @@ export function TopNav({
     { id: 'landing-contact', ar: 'التواصل', en: 'Contact' },
   ];
 
+  const tygosNavLinks: Array<{ key: string; ar: string; en: string; action: () => void }> = [
+    ...(currentRoute === 'unit'
+      ? [
+          {
+            key: 'hub_home',
+            ar: 'العودة لكل الباقات · TYGOS',
+            en: 'Back to TYGOS Home',
+            action: () => onNavigate('landing'),
+          },
+        ]
+      : [
+          {
+            key: 'story',
+            ar: 'فكرة المنظومة',
+            en: 'How It Works',
+            action: () => {
+              document.getElementById('tygos-story')?.scrollIntoView({ behavior: 'smooth' });
+            },
+          },
+          {
+            key: 'units',
+            ar: 'الباقات المجانية (8)',
+            en: '8 Free Packages',
+            action: () => {
+              document.getElementById('tygos-units')?.scrollIntoView({ behavior: 'smooth' });
+            },
+          },
+          {
+            key: 'preview',
+            ar: 'معاينة حية',
+            en: 'Live Preview',
+            action: () => {
+              document.getElementById('tygos-live-preview')?.scrollIntoView({ behavior: 'smooth' });
+            },
+          },
+        ]),
+    {
+      key: 'soufra',
+      ar: 'سفرة QR',
+      en: 'Soufra QR',
+      action: () => (onOpenUnit ? onOpenUnit('soufra') : onNavigate('soufra_showcase')),
+    },
+    {
+      key: 'salaty',
+      ar: 'صالتي POS',
+      en: 'Salaty POS',
+      action: () => (onOpenUnit ? onOpenUnit('salaty') : onNavigate('landing')),
+    },
+  ];
+
   const handleLandingJump = (sectionId: string) => {
-    if (currentRoute !== 'landing') {
-      onNavigate('landing');
+    if (currentRoute !== 'soufra_showcase') {
+      onNavigate('soufra_showcase');
       window.setTimeout(() => {
         document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 150);
@@ -324,15 +427,18 @@ export function TopNav({
   };
 
   const landingStudio = platformConfig.landingStudio || DEFAULT_LANDING_STUDIO;
-  const isLandingRoute = currentRoute === 'landing';
-  const navStyleVariant = isLandingRoute ? landingStudio.topNavStyle : 'classic-bar';
+  const isSoufraShowcase = currentRoute === 'soufra_showcase';
+  const isTygosPublic = currentRoute === 'landing' || currentRoute === 'unit';
+  const isPublicLandingRoute = isSoufraShowcase || isTygosPublic;
+  const navStyleVariant = isPublicLandingRoute ? landingStudio.topNavStyle : 'classic-bar';
   const landingCustomNavColors =
-    isLandingRoute && landingStudio.useCustomColors
+    isPublicLandingRoute && landingStudio.useCustomColors
       ? resolvePolaritySafeThemeColors(darkMode, landingStudio.lightColors, landingStudio.darkColors)
       : null;
-  const landingFontVars = isLandingRoute
+  const landingFontVars = isPublicLandingRoute
     ? buildBilingualFontCssVars(landingStudio.typography, lang)
     : undefined;
+  const activeUnitSpec = activeUnitId ? getTygosUnitSpec(activeUnitId) : null;
 
   const headerLayoutClass =
     navStyleVariant === 'floating-glass'
@@ -373,12 +479,12 @@ export function TopNav({
               navStyleVariant === 'centered-brand' ? 'md:order-2' : ''
             }`}
           >
-            {currentRoute === 'landing' && onToggleLandingDrawer && (
+            {(isTygosPublic || isSoufraShowcase) && onToggleLandingDrawer && (
               <button
                 type="button"
                 onClick={onToggleLandingDrawer}
-                title={isEn ? 'Feature Index Drawer' : 'فهرس أقسام المنصة'}
-                aria-label={isEn ? 'Open Feature Index' : 'فتح فهرس الأقسام'}
+                title={isEn ? 'Navigation Sidebar' : 'القائمة الجانبية وفهرس الوحدات'}
+                aria-label={isEn ? 'Open Navigation Sidebar' : 'فتح القائمة الجانبية'}
                 className="p-2 rounded-xl border border-[#E6D9C3] dark:border-slate-800 bg-[#F3EBDD] dark:bg-slate-900 text-[#14285A] dark:text-slate-100 hover:bg-[#E6D9C3]/70 dark:hover:bg-slate-800 transition-colors shrink-0"
               >
                 <Menu className="w-5 h-5" />
@@ -391,18 +497,31 @@ export function TopNav({
               className="flex items-center gap-2.5 whitespace-nowrap shrink-0 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8833A] rounded-xl"
             >
               <img
-                src={brandLogo}
-                alt="Soufra QR"
-                className="w-10 h-10 object-contain bg-transparent shrink-0"
+                src={
+                  isTygosPublic
+                    ? '/assets/aistudio/Tygos_icon_9e90f87f.png'
+                    : brandLogo
+                }
+                alt={isTygosPublic ? 'TYGOS' : 'Soufra QR'}
+                referrerPolicy="no-referrer"
+                className="w-9 h-9 object-contain bg-transparent shrink-0"
               />
               <span
                 className="text-base sm:text-lg font-extrabold tracking-tight text-[#0E1B3D] dark:text-white whitespace-nowrap shrink-0"
                 style={{
-                  fontFamily: isLandingRoute ? 'var(--soufra-heading-font)' : undefined,
+                  fontFamily: isPublicLandingRoute ? 'var(--soufra-heading-font)' : undefined,
                   color: landingCustomNavColors ? landingCustomNavColors.headingHex : undefined,
                 }}
               >
-                {isEn ? 'Soufra QR' : 'سفرة QR'}
+                {currentRoute === 'landing'
+                  ? 'TYGOS'
+                  : currentRoute === 'unit' && activeUnitSpec
+                    ? isEn
+                      ? `TYGOS · ${activeUnitSpec.nameEn}`
+                      : `TYGOS · ${activeUnitSpec.nameAr}`
+                    : isEn
+                      ? 'Soufra QR'
+                      : 'سفرة QR'}
               </span>
             </button>
           </div>
@@ -413,42 +532,64 @@ export function TopNav({
               navStyleVariant === 'centered-brand' ? 'md:order-1' : ''
             }`}
           >
-            {currentRoute === 'landing'
-              ? jumpSectionLinks.map((sec) => (
+            {isTygosPublic
+              ? tygosNavLinks.map((lnk) => (
                   <button
-                    key={sec.id}
+                    key={lnk.key}
                     type="button"
-                    onClick={() => handleLandingJump(sec.id)}
-                    className="whitespace-nowrap shrink-0 py-1 text-slate-600 dark:text-slate-300 hover:text-[#14285A] dark:hover:text-white hover:underline underline-offset-8 decoration-2 decoration-[#E8833A] transition-colors"
+                    onClick={lnk.action}
+                    className="whitespace-nowrap shrink-0 py-1 text-slate-600 dark:text-slate-300 hover:text-[#0E2356] dark:hover:text-white hover:underline underline-offset-8 decoration-2 decoration-[#F97316] transition-colors"
                   >
-                    {isEn ? sec.en : sec.ar}
+                    {isEn ? lnk.en : lnk.ar}
                   </button>
                 ))
-              : visibleLinks.map((link) => {
-                  const active = currentRoute === link.id;
-                  return (
+              : isSoufraShowcase
+                ? jumpSectionLinks.map((sec) => (
                     <button
-                      key={link.id}
+                      key={sec.id}
                       type="button"
-                      onClick={() => onNavigate(link.id)}
-                      className={`whitespace-nowrap shrink-0 py-1 transition-colors border-b-2 ${
-                        active
-                          ? 'border-[#E8833A] text-[#14285A] dark:text-white font-extrabold'
-                          : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-[#14285A] dark:hover:text-white'
-                      }`}
+                      onClick={() => handleLandingJump(sec.id)}
+                      className="whitespace-nowrap shrink-0 py-1 text-slate-600 dark:text-slate-300 hover:text-[#14285A] dark:hover:text-white hover:underline underline-offset-8 decoration-2 decoration-[#E8833A] transition-colors"
                     >
-                      {isEn ? link.labelEn : link.labelAr}
+                      {isEn ? sec.en : sec.ar}
                     </button>
-                  );
-                })}
+                  ))
+                : visibleLinks.map((link) => {
+                    const active = currentRoute === link.id;
+                    return (
+                      <button
+                        key={link.id}
+                        type="button"
+                        onClick={() => onNavigate(link.id as MainRoute)}
+                        className={`whitespace-nowrap shrink-0 py-1 transition-colors border-b-2 ${
+                          active
+                            ? 'border-[#E8833A] text-[#14285A] dark:text-white font-extrabold'
+                            : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-[#14285A] dark:hover:text-white'
+                        }`}
+                      >
+                        {isEn ? link.labelEn : link.labelAr}
+                      </button>
+                    );
+                  })}
           </nav>
 
-          {/* Zone 3: Settings Gear Popover + 1 Primary CTA */}
+          {/* Zone 3: Quick Search + Settings Gear Popover + 1 Primary CTA */}
           <div
             className={`flex items-center gap-2 shrink-0 ${
               navStyleVariant === 'centered-brand' ? 'md:order-3' : ''
             }`}
           >
+            {onOpenGlobalSearch && (
+              <button
+                type="button"
+                onClick={onOpenGlobalSearch}
+                title={isEn ? 'Global Search (Ctrl+K)' : 'البحث الشامل والانتقال السريع (Ctrl+K)'}
+                aria-label={isEn ? 'Global Search' : 'البحث الشامل'}
+                className="p-2.5 rounded-xl border border-[#E6D9C3] dark:border-slate-800 bg-white/80 dark:bg-slate-900 text-[#14285A] dark:text-slate-200 hover:bg-[#F3EBDD] dark:hover:bg-slate-800 transition-colors"
+              >
+                <Search className="w-4 h-4" />
+              </button>
+            )}
             <div ref={gearRef} className="relative">
               <button
                 type="button"
@@ -545,6 +686,37 @@ export function TopNav({
                     </>
                   )}
 
+                  {onOpenGlobalSearch && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGearOpen(false);
+                        onOpenGlobalSearch();
+                      }}
+                      className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#0E1B3D] dark:text-slate-100 flex items-center justify-between gap-2 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Search className="w-4 h-4 text-[#E8833A] shrink-0" />
+                        <span>{isEn ? 'Global Search' : 'البحث الشامل'}</span>
+                      </span>
+                      <kbd className="text-[10px] font-mono text-slate-400">⌘K</kbd>
+                    </button>
+                  )}
+
+                  {onOpenCostSimulator && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGearOpen(false);
+                        onOpenCostSimulator();
+                      }}
+                      className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#0E1B3D] dark:text-slate-100 flex items-center gap-2 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                    >
+                      <Sliders className="w-4 h-4 text-[#14285A] dark:text-[#E8833A] shrink-0" />
+                      <span>{isEn ? 'Price & Margin Simulator' : 'محاكي الأسعار والأرباح'}</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => void handleInstallPwa()}
@@ -572,6 +744,15 @@ export function TopNav({
                 <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
                 <span>{isEn ? 'Dashboard' : 'لوحة التحكم'}</span>
               </button>
+            ) : isTygosPublic && onOpenAuth ? (
+              <button
+                type="button"
+                onClick={() => onOpenAuth('signin')}
+                className="px-4 py-2 text-xs font-extrabold rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 hover:opacity-90 transition-opacity inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <LogIn className="w-3.5 h-3.5 shrink-0" />
+                <span>{isEn ? 'Sign In' : 'دخول المنصة'}</span>
+              </button>
             ) : (
               <button
                 type="button"
@@ -591,7 +772,7 @@ export function TopNav({
         </div>
 
         {/* Scroll Progress Indicator Bar */}
-        {currentRoute === 'landing' && (
+        {isSoufraShowcase && (
           <div
             className="h-1 w-full bg-[#E6D9C3]/70 dark:bg-slate-800 overflow-hidden"
             style={landingCustomNavColors ? { backgroundColor: `${landingCustomNavColors.borderHex}90` } : undefined}
@@ -610,7 +791,7 @@ export function TopNav({
       </header>
       <div
         className={
-          currentRoute === 'landing'
+          isPublicLandingRoute
             ? navStyleVariant === 'floating-glass'
               ? 'h-[82px] no-print'
               : 'h-[68px] no-print'
