@@ -93,7 +93,7 @@ interface AuthModalProps {
   initialPortalUsername?: string;
   onClose: () => void;
   onStaffAuthenticated?: (allowedScreens: string[], allowedStations: string[]) => void;
-  onOwnerRegistered?: () => void;
+  onOwnerRegistered?: (registeredUnits?: TygosUnitId[]) => void;
   onSuperAdminAuthenticated?: () => void;
 }
 
@@ -199,6 +199,7 @@ export function AuthModal({
   const [selectedUnits, setSelectedUnits] = useState<TygosUnitId[]>(() =>
     initialUnits && initialUnits.length > 0 ? initialUnits : ['soufra', 'salaty'],
   );
+  const [showAllUnitPicker, setShowAllUnitPicker] = useState(false);
 
   // Staff Portal Login (2 ways: QR/Invite URL OR Prefix + Serial Verify -> Name/Logo -> Username & Password)
   const [portalSlug, setPortalSlug] = useState(initialPortalSlug || '');
@@ -258,6 +259,8 @@ export function AuthModal({
   const userHasOwnedRestaurant = Boolean(ownedRestaurant);
   userHasOwnedRestaurantRef.current = userHasOwnedRestaurant;
 
+  const initialUnitsKey = (initialUnits || []).join(',');
+
   useEffect(() => {
     if (!open) {
       wasOpenRef.current = false;
@@ -268,12 +271,14 @@ export function AuthModal({
     wasOpenRef.current = true;
     prevInitialTabRef.current = initialTab;
 
+    if (initialUnits && initialUnits.length > 0) {
+      setSelectedUnits(initialUnits);
+    }
+
     if (justOpened || tabChanged) {
       setError(authError || '');
       setNotice('');
-      if (initialUnits && initialUnits.length > 0) {
-        setSelectedUnits(initialUnits);
-      }
+      setShowAllUnitPicker(!(initialUnits && initialUnits.length === 1));
       if (initialTab === 'staff_portal') {
         setPortalTab('staff_portal');
       } else {
@@ -344,6 +349,8 @@ export function AuthModal({
   }, [
     open,
     initialTab,
+    initialUnits,
+    initialUnitsKey,
     initialPortalSlug,
     initialPortalUsername,
     authError,
@@ -523,6 +530,9 @@ export function AuthModal({
   const saveOAuthIntent = (intent: 'signin' | 'register_restaurant') => {
     try {
       localStorage.setItem('soufra_oauth_intent', intent);
+      if (intent === 'register_restaurant' && selectedUnits.length > 0) {
+        localStorage.setItem('tygos_oauth_units', JSON.stringify(selectedUnits));
+      }
     } catch {
       // ignore storage errors
     }
@@ -665,6 +675,9 @@ export function AuthModal({
     const resolvedOwnerPhone = phone.trim();
     const resolvedFacilityPhone = restWhatsapp.trim() || resolvedOwnerPhone;
 
+    const finalUnits: TygosUnitId[] =
+      selectedUnits.length > 0 ? selectedUnits : ['soufra'];
+
     setLoading(true);
     setError('');
     setNotice('');
@@ -685,7 +698,7 @@ export function AuthModal({
         mainBranchNameEn: mainBranchNameAr.trim() || 'Main Branch',
         mainBranchAddress: mainBranchAddress.trim(),
         initialShifts: createDefaultWorkShifts(shiftCount),
-        subscribedUnits: selectedUnits.length > 0 ? selectedUnits : ['soufra'],
+        subscribedUnits: finalUnits,
         salatyUiStyle: 'navy_cream',
         useExistingSession: true,
       });
@@ -701,7 +714,12 @@ export function AuthModal({
         }
         return;
       }
-      onOwnerRegistered?.();
+      try {
+        localStorage.removeItem('tygos_oauth_units');
+      } catch {
+        // ignore
+      }
+      onOwnerRegistered?.(finalUnits);
       onClose();
     } finally {
       setLoading(false);
@@ -861,7 +879,7 @@ export function AuthModal({
         {/* Direct OAuth Fallback (top-level launch avoids iframe storage partitioning & Google 403 block) */}
         {inIframe ? (
           <a
-            href={`${window.location.origin}/?admin=1&auth_mode=${accountMode === 'signup' ? 'signup' : 'signin'}`}
+            href={`${window.location.origin}/?admin=1&auth_mode=${accountMode === 'signup' ? 'signup' : 'signin'}${selectedUnits.length === 1 ? `&unit=${selectedUnits[0]}` : ''}`}
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => saveOAuthIntent(intent)}
@@ -1254,42 +1272,73 @@ export function AuthModal({
                         </div>
                       </div>
 
-                      {/* TYGOS Units Selection */}
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
-                          {isEn ? 'Active TYGOS Modules (expandable anytime inside dashboard)' : 'وحدات TYGOS المفعلة على الحساب (يمكن تعديلها لاحقاً)'}
-                        </label>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                          {TYGOS_UNITS_CATALOG.map((u) => {
-                            const active = selectedUnits.includes(u.id);
-                            return (
-                              <button
-                                key={u.id}
-                                type="button"
-                                onClick={() =>
-                                  setSelectedUnits((prev) => {
-                                    if (u.id === 'kayan') {
-                                      return prev.includes('kayan')
-                                        ? ['soufra']
-                                        : TYGOS_UNITS_CATALOG.map((x) => x.id);
-                                    }
-                                    const next = prev.includes(u.id)
-                                      ? prev.filter((x) => x !== u.id && x !== 'kayan')
-                                      : [...prev, u.id];
-                                    return next.length > 0 ? next : [u.id];
-                                  })
-                                }
-                                className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold truncate transition-colors ${
-                                  active
-                                    ? 'border-amber-500 bg-amber-500/15 text-slate-900 dark:text-white'
-                                    : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
-                                }`}
-                              >
-                                {isEn ? u.nameEn : u.nameAr}
-                              </button>
-                            );
-                          })}
+                      {/* Focused TYGOS Unit Selection */}
+                      <div className="p-3 rounded-xl border border-emerald-500/35 bg-emerald-500/8 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="space-y-0.5 min-w-0">
+                            <div className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                              {selectedUnits.length === 1
+                                ? isEn
+                                  ? `Focused Single Package: ${TYGOS_UNITS_CATALOG.find((u) => u.id === selectedUnits[0])?.nameEn || selectedUnits[0]}`
+                                  : `الباقة المختارة للتشغيل الحصري: ${TYGOS_UNITS_CATALOG.find((u) => u.id === selectedUnits[0])?.nameAr || selectedUnits[0]}`
+                                : isEn
+                                  ? `Selected Modules (${selectedUnits.length})`
+                                  : `الباقات المختارة للتفعيل (${selectedUnits.length})`}
+                            </div>
+                            <p className="text-[10px] text-slate-600 dark:text-slate-300">
+                              {isEn
+                                ? 'You will work strictly inside your chosen package. Activate extra packages anytime from your dashboard with instant cloud sync.'
+                                : 'ستظهر لك شاشات هذه الباقة فقط للتركيز الكامل، ويمكنك تفعيل أي باقة أخرى لاحقاً في ثانية مع مزامنة فورية لبياناتك.'}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setShowAllUnitPicker((prev) => !prev)}
+                            className="px-2.5 py-1 rounded-lg border border-emerald-500/40 bg-white dark:bg-slate-900 text-[10px] font-bold text-slate-700 dark:text-slate-200 hover:border-amber-500 shrink-0"
+                          >
+                            {showAllUnitPicker
+                              ? isEn
+                                ? 'Hide Modules'
+                                : 'إخفاء باقي الباقات'
+                              : isEn
+                                ? 'Customize / Add More'
+                                : 'تغيير أو إضافة باقات'}
+                          </button>
                         </div>
+
+                        {showAllUnitPicker && (
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1">
+                            {TYGOS_UNITS_CATALOG.map((u) => {
+                              const active = selectedUnits.includes(u.id);
+                              return (
+                                <button
+                                  key={u.id}
+                                  type="button"
+                                  onClick={() =>
+                                    setSelectedUnits((prev) => {
+                                      if (u.id === 'kayan') {
+                                        return prev.includes('kayan')
+                                          ? ['soufra']
+                                          : TYGOS_UNITS_CATALOG.map((x) => x.id);
+                                      }
+                                      const next = prev.includes(u.id)
+                                        ? prev.filter((x) => x !== u.id && x !== 'kayan')
+                                        : [...prev, u.id];
+                                      return next.length > 0 ? next : [u.id];
+                                    })
+                                  }
+                                  className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold truncate transition-colors ${
+                                    active
+                                      ? 'border-amber-500 bg-amber-500/15 text-slate-900 dark:text-white'
+                                      : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
+                                  }`}
+                                >
+                                  {isEn ? u.nameEn : u.nameAr}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
 
                       {error && (
@@ -1423,6 +1472,26 @@ export function AuthModal({
                       {isEn ? 'Create New Account' : 'إنشاء حساب جديد'}
                     </button>
                   </div>
+
+                  {accountMode === 'signup' && selectedUnits.length === 1 && (
+                    <div className="p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 flex items-center justify-between gap-2">
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="text-[11px] font-extrabold text-[#0E2356] dark:text-[#FDBA74]">
+                          {isEn
+                            ? `Registering for: ${TYGOS_UNITS_CATALOG.find((u) => u.id === selectedUnits[0])?.nameEn}`
+                            : `التسجيل المباشر في باقة: ${TYGOS_UNITS_CATALOG.find((u) => u.id === selectedUnits[0])?.nameAr}`}
+                        </div>
+                        <p className="text-[10px] text-slate-600 dark:text-slate-300">
+                          {isEn
+                            ? 'Starts free with this package only. Expand anytime with instant live sync.'
+                            : 'تبدأ مجاناً على هذه الباقة فقط — ويمكنك إضافة باقي الباقات في أي وقت بمزامنة فورية.'}
+                        </p>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-500 text-white text-[10px] font-black shrink-0">
+                        {isEn ? 'FREE' : 'مجاني'}
+                      </span>
+                    </div>
+                  )}
 
                   <form onSubmit={handleAccountSubmit} className="space-y-3">
                     {accountMode === 'signup' && (

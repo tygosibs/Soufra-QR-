@@ -63,6 +63,16 @@ const AuditSecurityModal = lazy(() =>
 );
 
 const VALID_UNIT_IDS = new Set<string>(TYGOS_UNITS_CATALOG.map((u) => u.id));
+const UNIT_PRIMARY_TAB: Record<TygosUnitId, DashboardTab> = {
+  soufra: 'menu',
+  salaty: 'cashier_pos',
+  taklefy: 'taklefy_cost',
+  hesabaty: 'hesabaty_finance',
+  fareeqy: 'fareeqy_hr',
+  amelai: 'amelai_crm',
+  kayan: 'kayan_erp',
+  alqayed: 'alqayed_bi',
+};
 const SOUFRA_SANFOR_TABS = new Set<string>([
   'menu',
   'themes',
@@ -213,10 +223,18 @@ function AppShell() {
   const clearPortalQueryParams = useCallback(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
-    if (params.has('portal') || params.has('user') || params.has('admin')) {
+    if (
+      params.has('portal') ||
+      params.has('user') ||
+      params.has('admin') ||
+      params.has('signup') ||
+      params.has('auth_mode')
+    ) {
       params.delete('portal');
       params.delete('user');
       params.delete('admin');
+      params.delete('signup');
+      params.delete('auth_mode');
       const nextSearch = params.toString();
       window.history.replaceState(
         {},
@@ -250,12 +268,21 @@ function AppShell() {
         } else if (nextRoute !== 'menu' && nextRoute !== 'unit') {
           const hasPath = /^\/(m|u)\/[^/?#]+/i.test(window.location.pathname);
           const params = new URLSearchParams(window.location.search);
-          if (hasPath || params.has('menu') || params.has('unit') || params.has('view')) {
+          if (
+            hasPath ||
+            params.has('menu') ||
+            params.has('unit') ||
+            params.has('view') ||
+            params.has('signup') ||
+            params.has('auth_mode')
+          ) {
             params.delete('menu');
             params.delete('table');
             params.delete('hall');
             params.delete('unit');
             params.delete('view');
+            params.delete('signup');
+            params.delete('auth_mode');
             const nextSearch = params.toString();
             window.history.replaceState({}, '', nextSearch ? `/?${nextSearch}` : '/');
           }
@@ -356,15 +383,17 @@ function AppShell() {
     const portalSlug = params.get('portal');
     const portalUser = params.get('user');
     const adminAccess = params.get('admin');
+    const locUnit = getUnitIdFromLocation();
+    const wantsSignup = params.get('signup') === '1' || params.get('auth_mode') === 'signup';
 
     if (tbl) setTableParam(tbl);
     if (hall) setHallParam(hall);
 
-    if (urlBootHandledRef.current || isAuthenticated) {
+    if (urlBootHandledRef.current) {
       return;
     }
 
-    if (portalSlug) {
+    if (portalSlug && !isAuthenticated) {
       urlBootHandledRef.current = true;
       const found = restaurants.find(
         (r) =>
@@ -376,13 +405,19 @@ function AppShell() {
       if (portalUser) setPortalUserParam(portalUser);
       setAuthTab('staff_portal');
       setAuthOpen(true);
-    } else if (adminAccess === '1') {
+    } else if (locUnit && wantsSignup && (!isAuthenticated || activeRestaurant.id === 'empty_placeholder')) {
+      urlBootHandledRef.current = true;
+      setAuthInitialUnits([locUnit]);
+      setAuthTab('register_restaurant');
+      setAuthOpen(true);
+    } else if (adminAccess === '1' && !isAuthenticated) {
       urlBootHandledRef.current = true;
       const modeParam = params.get('auth_mode');
+      if (locUnit) setAuthInitialUnits([locUnit]);
       setAuthTab(modeParam === 'signup' ? 'register_restaurant' : 'signin');
       setAuthOpen(true);
     }
-  }, [isAuthenticated, restaurants, setActiveRestaurantId]);
+  }, [isAuthenticated, activeRestaurant.id, restaurants, setActiveRestaurantId]);
 
   useEffect(() => {
     const slug = getMenuSlugFromLocation();
@@ -456,12 +491,28 @@ function AppShell() {
 
     try {
       const intent = localStorage.getItem('soufra_oauth_intent');
+      const savedUnitsRaw = localStorage.getItem('tygos_oauth_units');
       if (intent === 'register_restaurant') {
         localStorage.removeItem('soufra_oauth_intent');
+        localStorage.removeItem('tygos_oauth_units');
+        if (savedUnitsRaw) {
+          try {
+            const parsed = JSON.parse(savedUnitsRaw);
+            if (Array.isArray(parsed)) {
+              const valid = parsed.filter(
+                (u): u is TygosUnitId => typeof u === 'string' && VALID_UNIT_IDS.has(u),
+              );
+              if (valid.length > 0) setAuthInitialUnits(valid);
+            }
+          } catch {
+            // ignore invalid stored units
+          }
+        }
         setAuthTab('register_restaurant');
         setAuthOpen(true);
       } else if (intent === 'signin') {
         localStorage.removeItem('soufra_oauth_intent');
+        localStorage.removeItem('tygos_oauth_units');
         setAuthOpen(false);
       }
     } catch {
@@ -623,7 +674,16 @@ function AppShell() {
               setPublicSidebarOpen((prev) => !prev);
             }
           }}
-          onOpenAuth={(mode) => openAuthModal(mode)}
+          onOpenAuth={(mode) =>
+            openAuthModal(
+              mode,
+              route === 'unit'
+                ? [activeUnitId]
+                : route === 'soufra_showcase'
+                  ? ['soufra']
+                  : undefined,
+            )
+          }
           demoWorkspaceActive={demoWorkspaceActive}
           onExitDemoWorkspace={exitDemoWorkspace}
           onOpenGlobalSearch={() => setGlobalSearchOpen(true)}
@@ -781,9 +841,24 @@ function AppShell() {
               clearPortalQueryParams();
               setAuthOpen(false);
             }}
-            onOwnerRegistered={() => {
+            onOwnerRegistered={(registeredUnits) => {
               clearPortalQueryParams();
-              setDashboardTab('analytics');
+              try {
+                sessionStorage.removeItem('soufra_dash_tab_v1');
+              } catch {
+                // ignore
+              }
+              const targetUnits =
+                registeredUnits && registeredUnits.length > 0
+                  ? registeredUnits
+                  : activeRestaurant.subscribedUnits || [];
+              const targetTab: DashboardTab =
+                targetUnits.length === 1
+                  ? UNIT_PRIMARY_TAB[targetUnits[0]] || 'analytics'
+                  : targetUnits.includes('kayan')
+                    ? 'kayan_erp'
+                    : 'analytics';
+              setDashboardTab(targetTab);
               navigateRoute('admin');
             }}
             onSuperAdminAuthenticated={() => {

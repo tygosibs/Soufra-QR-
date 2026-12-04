@@ -1471,8 +1471,8 @@ export function generateSanforReply(rawQuery: string, input: SanforBrainInput): 
     if (matchesAnyIntent(query, ['سريع', 'كلاود', 'دومين', 'تحميل', 'تثبيت', 'اكورديون', 'اعدادات', 'ترس', 'cloudflare', 'speed', 'domain', 'pwa', 'accordion', 'settings'])) {
       return {
         text: isEn
-          ? `Soufra QR runs at edge speed on Cloudflare (qr.soufra.workers.dev) with instant asset caching, installable PWA mode inside the top-bar Settings gear, and an interactive Accordion Feature Explorer with Single-Open Focus Mode!`
-          : `منصة سفرة QR شغالة بسرعة فائقة على شبكة Cloudflare Edge (qr.soufra.workers.dev) مع كاش ذكي للصور والأصول، وتقدر تثبّت التطبيق PWA أو تغيّر اللغة والمظهر أو تدخل كبوابة ملاك/موظفين من أيقونة الترس في الشريط العلوي الثابت، وتستكشف المميزات بأسلوب الفتح والغلق السلس (أكورديون)!`,
+          ? `Soufra QR runs at edge speed on Cloudflare (saas.tygos.workers.dev) with instant asset caching, installable PWA mode inside the top-bar Settings gear, and an interactive Accordion Feature Explorer with Single-Open Focus Mode!`
+          : `منصة سفرة QR شغالة بسرعة فائقة على شبكة Cloudflare Edge (saas.tygos.workers.dev) مع كاش ذكي للصور والأصول، وتقدر تثبّت التطبيق PWA أو تغيّر اللغة والمظهر أو تدخل كبوابة ملاك/موظفين من أيقونة الترس في الشريط العلوي الثابت، وتستكشف المميزات بأسلوب الفتح والغلق السلس (أكورديون)!`,
         quickReplies: isEn
           ? [
               { label: 'Launch Offers & Pricing', query: 'What offers and pricing are active?' },

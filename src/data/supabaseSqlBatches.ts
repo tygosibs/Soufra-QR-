@@ -1,7 +1,7 @@
 import { TYGOS_UNITS_CATALOG } from './tygosUnits';
 import type { Restaurant } from '../types/soufra';
 
-export const CLOUDFLARE_BASE_URL = 'https://qr.soufra.workers.dev';
+export const CLOUDFLARE_BASE_URL = 'https://saas.tygos.workers.dev';
 
 export interface SqlBatchSpec {
   id: string;
@@ -20,7 +20,7 @@ export function getSqlLineCount(sql: string): number {
 
 export interface CloudflareRouteItem {
   id: string;
-  category: 'hub' | 'units' | 'menus' | 'portals';
+  category: 'hub' | 'units' | 'unit_signups' | 'menus' | 'portals';
   labelAr: string;
   labelEn: string;
   path: string;
@@ -66,11 +66,23 @@ export function buildCloudflareRoutesDirectory(
     items.push({
       id: `unit-${unit.id}`,
       category: 'units',
-      labelAr: `صفحة باقة ${unit.nameAr}`,
-      labelEn: `${unit.nameEn} Landing Page`,
+      labelAr: `صفحة هبوط وتجربة باقة ${unit.nameAr}`,
+      labelEn: `${unit.nameEn} Landing & Sandbox`,
       path: `/u/${unit.slug}`,
       fullUrl: `${base}/u/${unit.slug}`,
       badge: unit.code,
+    });
+  }
+
+  for (const unit of TYGOS_UNITS_CATALOG) {
+    items.push({
+      id: `unit-signup-${unit.id}`,
+      category: 'unit_signups',
+      labelAr: `رابط إعلان / تسجيل مباشر في باقة ${unit.nameAr} (فقط)`,
+      labelEn: `Direct Signup Link — ${unit.nameEn} Only`,
+      path: `/u/${unit.slug}?signup=1`,
+      fullUrl: `${base}/u/${unit.slug}?signup=1`,
+      badge: `${unit.code} · SIGNUP`,
     });
   }
 

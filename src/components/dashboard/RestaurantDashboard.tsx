@@ -217,10 +217,13 @@ export function RestaurantDashboard({
         if (!tab.visible) return false;
         if (isDemoSession) return true;
 
-        // Check TYGOS unit subscription eligibility
+        // Check TYGOS unit subscription eligibility (strict single-package isolation)
         const unitAllowed = (() => {
           if (tab.id === 'analytics' || tab.id === 'staff' || tab.id === 'team_chat') return true;
-          if (tab.id === 'menu' || tab.id === 'themes' || tab.id === 'tables_qr' || tab.id === 'whatsapp' || tab.id === 'printer' || tab.id === 'stations') {
+          if (tab.id === 'themes' || tab.id === 'whatsapp') {
+            return hasUnitAccess('soufra');
+          }
+          if (tab.id === 'menu' || tab.id === 'tables_qr' || tab.id === 'printer' || tab.id === 'stations') {
             return hasUnitAccess('soufra') || hasUnitAccess('salaty');
           }
           if (tab.id === 'cashier_pos' || tab.id === 'captain_floor' || tab.id === 'host_floor') {
@@ -228,7 +231,7 @@ export function RestaurantDashboard({
           }
           if (tab.id === 'taklefy_cost') return hasUnitAccess('taklefy');
           if (tab.id === 'hesabaty_finance' || tab.id === 'accountant_audit') {
-            return hasUnitAccess('hesabaty') || (hasUnitAccess('soufra') && tab.id === 'accountant_audit');
+            return hasUnitAccess('hesabaty');
           }
           if (tab.id === 'fareeqy_hr') return hasUnitAccess('fareeqy');
           if (tab.id === 'amelai_crm') return hasUnitAccess('amelai');
@@ -685,13 +688,15 @@ export function RestaurantDashboard({
           <button
             type="button"
             onClick={() => setUnitModalOpen(true)}
-            className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-extrabold bg-[#0E1B3D] text-[#FBF7EF] border border-[#E8833A]/40 hover:bg-[#10224E] transition-colors text-start"
+            className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-extrabold bg-[#0E1B3D] text-[#FBF7EF] border border-[#E8833A]/50 hover:bg-[#10224E] transition-colors text-start"
           >
-            <span className="inline-flex items-center gap-2">
+            <span className="inline-flex items-center gap-2 min-w-0">
               <Sparkles className="w-4 h-4 shrink-0 text-[#E8833A]" />
-              <span>{isEn ? 'TYGOS Units' : 'تفعيل وحدات TYGOS'}</span>
+              <span className="truncate">
+                {isEn ? 'Expand Units (Live Sync)' : 'إضافة باقات (مزامنة فورية)'}
+              </span>
             </span>
-            <span className="text-[11px] font-mono text-[#FDBA74] tabular-nums">
+            <span className="text-[11px] font-mono text-[#FDBA74] tabular-nums shrink-0">
               {subscribedUnits.length}/8
             </span>
           </button>
@@ -895,14 +900,30 @@ export function RestaurantDashboard({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => navigateTab('smart_guide')}
-              className="px-3 py-1.5 rounded-xl bg-[#14285A]/10 dark:bg-[#E8833A]/15 text-[#14285A] dark:text-[#FDBA74] text-xs font-extrabold inline-flex items-center gap-1.5 hover:opacity-85 shrink-0"
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span>{isEn ? 'Guide' : 'شرح سريع'}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {canAccessSettings && (
+                <button
+                  type="button"
+                  onClick={() => setUnitModalOpen(true)}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-500/12 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold inline-flex items-center gap-1.5 hover:border-emerald-500"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-300" />
+                  <span>
+                    {isEn
+                      ? `Packages (${subscribedUnits.length}/8) + Sync`
+                      : `الباقات (${subscribedUnits.length}/8) · أضف وتزامن فوراً`}
+                  </span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => navigateTab('smart_guide')}
+                className="px-3 py-1.5 rounded-xl bg-[#14285A]/10 dark:bg-[#E8833A]/15 text-[#14285A] dark:text-[#FDBA74] text-xs font-extrabold inline-flex items-center gap-1.5 hover:opacity-85 shrink-0"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>{isEn ? 'Guide' : 'شرح سريع'}</span>
+              </button>
+            </div>
           </div>
         )}
 

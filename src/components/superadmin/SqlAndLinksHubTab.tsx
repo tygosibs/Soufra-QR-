@@ -100,9 +100,10 @@ export function SqlAndLinksHubTab() {
   const formattedAllLinksText = useMemo(() => {
     const groups: Array<{ key: CloudflareRouteItem['category']; titleAr: string; titleEn: string }> = [
       { key: 'hub', titleAr: '١) المنظومة الأم وواجهة سفرة', titleEn: '1) Core TYGOS Hub & Soufra Showcase' },
-      { key: 'units', titleAr: '٢) روابط الباقات الـ ٨ المستقلة', titleEn: '2) All 8 Standalone Unit Pages' },
-      { key: 'menus', titleAr: '٣) روابط منيوهات المنشآت والفروع', titleEn: '3) Active Menus & Branches' },
-      { key: 'portals', titleAr: '٤) روابط الإدارة وبوابات الموظفين', titleEn: '4) Owner Auth & Staff Portals' },
+      { key: 'units', titleAr: '٢) صفحات الهبوط للباقات الـ ٨ (شاشات القراءة والتجربة)', titleEn: '2) All 8 Unit Landing Pages' },
+      { key: 'unit_signups', titleAr: '٣) روابط الحملات والتسجيل المباشر (باقة محددة فقط)', titleEn: '3) Direct Ad & Single-Unit Signup Links' },
+      { key: 'menus', titleAr: '٤) روابط منيوهات المنشآت والفروع', titleEn: '4) Active Menus & Branches' },
+      { key: 'portals', titleAr: '٥) روابط الإدارة وبوابات الموظفين', titleEn: '5) Owner Auth & Staff Portals' },
     ];
     return groups
       .map((g) => {
@@ -390,7 +391,7 @@ export function SqlAndLinksHubTab() {
               onClick={() => setCfBaseInput(CLOUDFLARE_BASE_URL)}
               className="px-2 py-1 rounded bg-slate-200/80 dark:bg-slate-800 text-[10px] font-bold text-slate-700 dark:text-slate-300 hover:opacity-80"
             >
-              workers.dev
+              saas.tygos.workers.dev
             </button>
             {typeof window !== 'undefined' && (
               <button
@@ -408,7 +409,8 @@ export function SqlAndLinksHubTab() {
               [
                 { id: 'all', ar: `الكل (${allRoutes.length})`, en: `All (${allRoutes.length})` },
                 { id: 'hub', ar: 'المنظومة الأم', en: 'Core Hub' },
-                { id: 'units', ar: 'الباقات الـ ٨', en: '8 Units' },
+                { id: 'units', ar: 'صفحات الهبوط الـ ٨', en: '8 Landings' },
+                { id: 'unit_signups', ar: 'تسجيل مباشر للباقات', en: 'Direct Signups' },
                 { id: 'menus', ar: 'المنيوهات والفروع', en: 'Menus' },
                 { id: 'portals', ar: 'بوابات الدخول', en: 'Portals' },
               ] as const
@@ -426,6 +428,68 @@ export function SqlAndLinksHubTab() {
                 {isEn ? tab.en : tab.ar}
               </button>
             ))}
+          </div>
+        </div>
+
+        {/* Supabase Auth URL Configuration Quick-Copy */}
+        <div className="rounded-xl border border-indigo-500/30 bg-indigo-50/70 dark:bg-indigo-950/20 p-3.5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-black text-indigo-900 dark:text-indigo-200">
+              {isEn
+                ? 'Supabase Authentication → URL Configuration'
+                : 'إعدادات روابط الدخول في Supabase (Authentication → URL Configuration)'}
+            </div>
+            <a
+              href={(() => {
+                const raw = (import.meta.env.VITE_SUPABASE_URL as string | undefined) || '';
+                const m = raw.match(/https?:\/\/([a-z0-9-]+)\.supabase\.co/i);
+                return m?.[1]
+                  ? `https://supabase.com/dashboard/project/${m[1]}/auth/url-configuration`
+                  : 'https://supabase.com/dashboard/project/_/auth/url-configuration';
+              })()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold transition"
+            >
+              <span>{isEn ? 'Open in Supabase' : 'فتح صفحة الإعداد في Supabase'}</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-indigo-200 dark:border-indigo-900/60 bg-white dark:bg-slate-900 px-3 py-2">
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                  {isEn ? '1) Site URL (no wildcard)' : '١) Site URL (بدون نجمة)'}
+                </div>
+                <div dir="ltr" className="text-[11px] font-mono text-slate-900 dark:text-white truncate">
+                  {normalizedCfBase}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void copyText(normalizedCfBase, 'sb-site-url')}
+                className="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-bold shrink-0"
+              >
+                {copiedKey === 'sb-site-url' ? '✓' : isEn ? 'Copy' : 'نسخ'}
+              </button>
+            </div>
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-indigo-200 dark:border-indigo-900/60 bg-white dark:bg-slate-900 px-3 py-2">
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                  {isEn ? '2) Redirect URLs (with wildcard /**)' : '٢) Redirect URLs (بنجمة /**)'}
+                </div>
+                <div dir="ltr" className="text-[11px] font-mono text-slate-900 dark:text-white truncate">
+                  {`${normalizedCfBase}/**`}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void copyText(`${normalizedCfBase}/**`, 'sb-redirect-url')}
+                className="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-bold shrink-0"
+              >
+                {copiedKey === 'sb-redirect-url' ? '✓' : isEn ? 'Copy' : 'نسخ'}
+              </button>
+            </div>
           </div>
         </div>
 
