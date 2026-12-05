@@ -31,7 +31,7 @@ export function isPermissionDeniedError(message?: string | null, code?: string |
   return code === '42501' || m.includes('permission denied');
 }
 
-export const SUPABASE_QUICK_GRANT_SQL = `-- Soufra QR: Safe Self-Healing Permissions & Branch Table Fix
+export const SUPABASE_QUICK_GRANT_SQL = `-- TYGOS (تايجوس): Safe Self-Healing Permissions & Branch Table Fix
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
 GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
 GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;

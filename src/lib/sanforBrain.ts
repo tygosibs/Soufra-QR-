@@ -1310,8 +1310,8 @@ export function generateSanforReply(rawQuery: string, input: SanforBrainInput): 
     ) {
       return {
         text: isEn
-          ? `Soufra QR is part of the TYGOS Hospitality OS designed and engineered by Eng. Hossam Bassiouny and Tygos Studio. Alongside Soufra QR (/?view=soufra and /u/soufra with 75+ interactive & 3D menu themes), TYGOS includes Salaty POS (/u/salaty), Taklefy Stock & BOM (/u/taklefy), Hesabaty Finance (/u/hesabaty), Fareeqy HR (/u/fareeqy), Amelai CRM (/u/amelai), Kayan Unified ERP (/u/kayan), and Al Qayed BI (/u/alqayed) — all synced under one account!`
-          : `منصة سفرة QR (Soufra QR) هي إحدى وحدات منظومة TYGOS للضيافة من تصميم وتطوير المهندس حسام بسيوني وشركة تايجوس (TYGOS)!\nتقدر تفتح معارض سفرة التفاعلية (أكتر من ٧٥ ثيم و3D) من /u/soufra أو /?view=soufra، وكمان تستكشف باقي الوحدات المترابطة بحساب واحد: صالتي (/u/salaty)، تكاليفي (/u/taklefy)، حساباتي (/u/hesabaty)، فريقي (/u/fareeqy)، عملائي (/u/amelai)، كيان (/u/kayan)، والقائد (/u/alqayed).`,
+          ? `Soufra QR is part of the TYGOS Hospitality OS designed and engineered by Eng. Hossam Bassiouny and Tygos Studio. Alongside Soufra QR (/soufra-qr and /u/soufra-qr with 75+ interactive & 3D menu themes), TYGOS includes Salaty POS (/u/salaty), Taklefy Stock & BOM (/u/taklefy), Hesabaty Finance (/u/hesabaty), Fareeqy HR (/u/fareeqy), Amelai CRM (/u/amelai), Kayan Unified ERP (/u/kayan), and Al Qayed BI (/u/alqayed) — all synced under one account!`
+          : `وحدة سفرة كيو آر (Soufra QR) هي إحدى وحدات منظومة TYGOS (تايجوس) للضيافة من تصميم وتطوير المهندس حسام بسيوني وشركة تايجوس (TYGOS)!\nتقدر تفتح معارض سفرة التفاعلية (أكتر من ٧٥ ثيم و3D) من /u/soufra-qr أو /soufra-qr، وكمان تستكشف باقي الوحدات المترابطة بحساب واحد: صالتي (/u/salaty)، تكاليفي (/u/taklefy)، حساباتي (/u/hesabaty)، فريقي (/u/fareeqy)، عملائي (/u/amelai)، كيان (/u/kayan)، والقائد (/u/alqayed).`,
         quickReplies: isEn
           ? [
               { label: 'Explore 75+ Menu Themes', query: 'Tell me about Menu Themes and 3D studio' },

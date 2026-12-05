@@ -4,6 +4,12 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
+import { injectOgMetaIntoHtml } from './src/lib/routeSeoMeta';
+import {
+  handleTelegramConfigRequest,
+  handleTelegramDispatchRequest,
+  handleTelegramWebhookRequest,
+} from './src/lib/telegramServer';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -13,6 +19,22 @@ const PORT = Number(process.env.PORT || 3000);
 
 app.use(express.json({ limit: '1mb' }));
 
+function getServerTelegramEnv(req: express.Request) {
+  const host = req.get('host');
+  const origin = host ? `${req.protocol}://${host}` : process.env.APP_URL;
+  return {
+    supabaseUrl: process.env.VITE_SUPABASE_URL,
+    supabaseAnonKey: process.env.VITE_SUPABASE_ANON_KEY,
+    supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    origin,
+  };
+}
+
+function getBearerFromReq(req: express.Request): string | undefined {
+  const authHeader = req.get('authorization') || '';
+  return authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : undefined;
+}
+
 // Health & integration status check (never leaks secret values)
 app.get('/api/health', (_req, res) => {
   const supabaseConfigured = Boolean(
@@ -21,11 +43,41 @@ app.get('/api/health', (_req, res) => {
 
   res.json({
     ok: true,
-    app: 'Soufra QR',
+    app: 'TYGOS',
     supabaseConfigured,
+    telegramReady: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
     whatsappMode: 'free_wa_link',
     timestamp: new Date().toISOString(),
   });
+});
+
+app.post('/api/telegram/config', async (req, res) => {
+  const out = await handleTelegramConfigRequest(
+    getServerTelegramEnv(req),
+    req.body,
+    getBearerFromReq(req),
+  );
+  res.status(out.status).json(out.body);
+});
+
+app.post('/api/telegram/dispatch', async (req, res) => {
+  const out = await handleTelegramDispatchRequest(
+    getServerTelegramEnv(req),
+    req.body,
+    getBearerFromReq(req),
+  );
+  res.status(out.status).json(out.body);
+});
+
+app.post('/api/telegram/webhook/:restaurantId', async (req, res) => {
+  const secretHeader = req.get('x-telegram-bot-api-secret-token') || null;
+  const out = await handleTelegramWebhookRequest(
+    getServerTelegramEnv(req),
+    String(req.params.restaurantId || ''),
+    secretHeader,
+    req.body,
+  );
+  res.status(out.status).json(out.body);
 });
 
 // Resolve public Google OAuth Client ID dynamically from Supabase Auth redirect header
@@ -57,7 +109,7 @@ app.get('/api/schema', (req, res) => {
   const sql = fs.readFileSync(schemaPath, 'utf-8');
   if (req.query.download === '1') {
     res.setHeader('Content-Type', 'application/sql; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="soufra_qr_supabase_schema.sql"');
+    res.setHeader('Content-Disposition', 'attachment; filename="tygos_supabase_schema.sql"');
     res.send(sql);
     return;
   }
@@ -85,13 +137,18 @@ async function startServer() {
         },
       }),
     );
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+    app.get('*', (req, res) => {
+      const indexHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf-8');
+      const host = req.get('host');
+      const origin = host ? `${req.protocol}://${host}` : undefined;
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+      res.send(injectOgMetaIntoHtml(indexHtml, req.path, origin));
     });
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Soufra QR server listening on http://localhost:${PORT}`);
+    console.log(`TYGOS server listening on http://localhost:${PORT}`);
   });
 }
 

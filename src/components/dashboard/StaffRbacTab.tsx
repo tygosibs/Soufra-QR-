@@ -185,7 +185,7 @@ export function StaffRbacTab() {
   const portalIdentifier = activeRestaurant.facilityCode || activeRestaurant.slug;
 
   const buildStaffPortalUrl = (member: StaffMember) =>
-    `${window.location.origin}/?portal=${encodeURIComponent(portalIdentifier)}&user=${encodeURIComponent(member.username)}`;
+    `${window.location.origin}/portal/${encodeURIComponent(portalIdentifier)}/${encodeURIComponent(member.username)}`;
 
   const buildStaffWaUrl = (member: StaffMember) =>
     buildWhatsAppShareUrl(

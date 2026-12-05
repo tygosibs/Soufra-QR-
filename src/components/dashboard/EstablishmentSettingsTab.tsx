@@ -20,6 +20,7 @@ import {
 import { createDefaultWorkShifts, normalizeMenuSlug, useApp } from '../../contexts/AppContext';
 import { uploadImageToSupabaseStorage } from '../../lib/supabaseStorage';
 import { WorkShiftConfig } from '../../types/soufra';
+import { TelegramBotSettingsCard } from './TelegramBotSettingsCard';
 
 export function EstablishmentSettingsTab() {
   const {
@@ -1002,6 +1003,9 @@ export function EstablishmentSettingsTab() {
           </button>
         </div>
       </form>
+
+      {/* Private Per-Restaurant Shift-Scoped Telegram Bot */}
+      <TelegramBotSettingsCard />
 
       {/* Reset Test Data Section (Go Live Cleanly After Testing) */}
       <div className="p-5 sm:p-6 rounded-2xl border border-rose-500/30 bg-rose-500/5 space-y-4">

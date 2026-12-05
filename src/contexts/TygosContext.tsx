@@ -18,7 +18,10 @@ import {
   hydrateTygosTenantFromSupabase,
   isRealTenantUuid,
   syncTygosTenantSnapshotToSupabase,
+  type TygosCloudSnapshot,
 } from '../lib/tygosCloudSync';
+import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
+import { dispatchTelegramEvent } from '../lib/telegramClient';
 import type {
   MeasureUnit,
   SalatyUiStyle,
@@ -215,6 +218,7 @@ export const TygosProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   storeMapRef.current = storeMap;
   const cloudSyncTimerRef = useRef<number | null>(null);
   const hydratedCloudTenantsRef = useRef<Set<string>>(new Set());
+  const lastLocalCommitAtRef = useRef<number>(0);
 
   const restId =
     activeRestaurant?.id && activeRestaurant.id !== 'empty_placeholder'
@@ -228,6 +232,27 @@ export const TygosProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return buildInitialTenantState(restId);
   }, [storeMap, restId]);
 
+  const applyCloudPatchToState = useCallback(
+    (targetId: string, cloudPatch: Partial<TygosCloudSnapshot> | null) => {
+      if (!cloudPatch) return;
+      setStoreMap((prevMap) => {
+        const base = prevMap[targetId] || buildInitialTenantState(targetId);
+        const merged: TenantTygosState = {
+          ...base,
+          ...cloudPatch,
+        };
+        const nextMap = { ...prevMap, [targetId]: merged };
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(nextMap));
+        } catch {
+          // ignore storage quota errors
+        }
+        return nextMap;
+      });
+    },
+    [],
+  );
+
   // Hydrate TYGOS ERP data from Supabase when opening an authenticated real UUID establishment
   useEffect(() => {
     if (!isAuthenticated || !isRealTenantUuid(restId)) return;
@@ -237,29 +262,72 @@ export const TygosProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     let cancelled = false;
     void hydrateTygosTenantFromSupabase(restId).then((cloudPatch) => {
       if (cancelled || !cloudPatch) return;
-      setStoreMap((prevMap) => {
-        const base = prevMap[restId] || buildInitialTenantState(restId);
-        const merged: TenantTygosState = {
-          ...base,
-          ...cloudPatch,
-        };
-        const nextMap = { ...prevMap, [restId]: merged };
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(nextMap));
-        } catch {
-          // ignore storage quota errors
-        }
-        return nextMap;
-      });
+      applyCloudPatchToState(restId, cloudPatch);
     });
 
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, restId]);
+  }, [isAuthenticated, restId, applyCloudPatchToState]);
+
+  // Live Realtime subscription for TYGOS ERP inventory, POs, accounts & HR updates across devices
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !isAuthenticated || !isRealTenantUuid(restId)) return;
+
+    let debounceTimer: number | null = null;
+    const scheduleRefresh = () => {
+      if (Date.now() - lastLocalCommitAtRef.current < 1500) return;
+      if (debounceTimer) window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        void hydrateTygosTenantFromSupabase(restId).then((patch) => {
+          applyCloudPatchToState(restId, patch);
+        });
+      }, 300);
+    };
+
+    const channel = supabase
+      .channel(`tygos_erp_live_${restId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'tygos_inventory_items', filter: `restaurant_id=eq.${restId}` },
+        scheduleRefresh,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'tygos_journal_entries', filter: `restaurant_id=eq.${restId}` },
+        scheduleRefresh,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'tygos_purchase_orders', filter: `restaurant_id=eq.${restId}` },
+        scheduleRefresh,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'tygos_warehouses', filter: `restaurant_id=eq.${restId}` },
+        scheduleRefresh,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'tygos_accounts', filter: `restaurant_id=eq.${restId}` },
+        scheduleRefresh,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'tygos_hr_profiles', filter: `restaurant_id=eq.${restId}` },
+        scheduleRefresh,
+      )
+      .subscribe();
+
+    return () => {
+      if (debounceTimer) window.clearTimeout(debounceTimer);
+      void supabase?.removeChannel(channel);
+    };
+  }, [isAuthenticated, restId, applyCloudPatchToState]);
 
   const commitTenantState = useCallback(
     (updater: (prev: TenantTygosState) => TenantTygosState, targetRestId = restId) => {
+      lastLocalCommitAtRef.current = Date.now();
       setStoreMap((prevMap) => {
         const base = prevMap[targetRestId] || buildInitialTenantState(targetRestId);
         const updated = updater(base);
@@ -419,7 +487,59 @@ export const TygosProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         syncedOrderIds: nextSynced,
       };
     });
-  }, [orders, restId, currentState.syncedOrderIds, commitTenantState]);
+
+    // Notify Telegram low-stock alert only for items that just dropped to/below minLevel on this sale
+    if (isRealTenantUuid(restId)) {
+      const crossedItems: TygosInventoryItem[] = [];
+      for (const item of currentState.inventoryItems) {
+        let deducted = 0;
+        for (const ord of pendingToSync) {
+          for (const line of ord.items) {
+            const matchedRecipe = currentState.recipes.find(
+              (r) =>
+                r.menuItemId === line.menuItemId ||
+                r.nameAr.toLowerCase() === line.nameAr.toLowerCase(),
+            );
+            const ing = matchedRecipe?.ingredients.find((g) => g.inventoryItemId === item.id);
+            if (ing) {
+              const rawBaseQty = convertUnitQuantity(
+                ing.quantity * line.quantity,
+                ing.unit,
+                item.baseUnit,
+              );
+              deducted += rawBaseQty * (1 + (ing.wastePercent || 0) / 100);
+            }
+          }
+        }
+        const nextStock = Math.max(0, Number((item.currentStock - deducted).toFixed(3)));
+        if (item.currentStock > item.minStockAlert && nextStock <= item.minStockAlert) {
+          crossedItems.push({ ...item, currentStock: nextStock });
+        }
+      }
+      if (crossedItems.length > 0) {
+        const hourBucket = new Date().toISOString().slice(0, 13);
+        void dispatchTelegramEvent({
+          restaurantId: restId,
+          eventType: 'low_stock',
+          branchId: activeRestaurant?.activeBranchId || '',
+          titleAr: `تنبيه نواقص مخزون (${crossedItems.length} أصناف وصلت لحد الأمان)`,
+          bodyAr: 'يرجى مراجعة قسم المشتريات والمخزن (تكاليفي).',
+          extraLines: crossedItems.slice(0, 6).map(
+            (i) => `${i.nameAr}: المتاح ${i.currentStock} ${i.baseUnit} (الحد الأدنى ${i.minStockAlert})`,
+          ),
+          dedupeKey: `tg_low_stock_${restId}_${hourBucket}_${crossedItems.map((i) => i.id).join('_').slice(0, 40)}`,
+        });
+      }
+    }
+  }, [
+    orders,
+    restId,
+    activeRestaurant?.activeBranchId,
+    currentState.inventoryItems,
+    currentState.recipes,
+    currentState.syncedOrderIds,
+    commitTenantState,
+  ]);
 
   const subscribedUnits = useMemo<TygosUnitId[]>(() => {
     const raw = activeRestaurant?.subscribedUnits;

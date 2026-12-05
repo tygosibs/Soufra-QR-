@@ -1778,14 +1778,14 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <img
-                    src={platformConfig.platformLogoUrl || '/assets/aistudio/soufra_QR_logo_218efa08.png'}
-                    alt="Soufra QR System Logo"
+                    src={platformConfig.platformLogoUrl || '/assets/aistudio/Tygos_program_logo_5b286131.png'}
+                    alt="TYGOS System Logo"
                     className="w-14 h-14 rounded-2xl object-cover border border-amber-500/40 shrink-0"
                   />
                   <div>
                     <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                       <ImageIcon className="w-4 h-4 text-amber-500" />
-                      <span>{isEn ? 'Platform System Logo' : 'لوجو المنظومة ككل (شعار سفرة QR)'}</span>
+                      <span>{isEn ? 'Platform System Logo' : 'لوجو منظومة TYGOS (تايجوس) الرسمي'}</span>
                     </h2>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
                       {isEn
@@ -1835,7 +1835,7 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                     type="button"
                     onClick={() => {
                       updatePlatformConfig({
-                        platformLogoUrl: '/assets/aistudio/soufra_QR_logo_218efa08.png',
+                        platformLogoUrl: '/assets/aistudio/Tygos_program_logo_5b286131.png',
                       });
                       setPlatformLogoNotice('');
                     }}
@@ -1855,7 +1855,7 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                     dir="ltr"
                     value={platformConfig.platformLogoUrl || ''}
                     onChange={(e) => updatePlatformConfig({ platformLogoUrl: e.target.value })}
-                    placeholder="/assets/aistudio/soufra_QR_logo_218efa08.png"
+                    placeholder="/assets/aistudio/Tygos_program_logo_5b286131.png"
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono text-slate-900 dark:text-white"
                   />
                 </div>
@@ -3888,8 +3888,8 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                           href={buildWhatsAppShareUrl(
                             r.whatsappNumber,
                             isEn
-                              ? `Happy Birthday! Warm wishes from Soufra QR to the owner of *${r.nameEn}*!`
-                              : `كل عام وحضرتك بخير! خالص التهاني من فريق منصة سفرة QR لمالك منشأة *${r.nameAr}*!`,
+                              ? `Happy Birthday! Warm wishes from TYGOS to the owner of *${r.nameEn}*!`
+                              : `كل عام وحضرتك بخير! خالص التهاني من فريق منظومة TYGOS (تايجوس) لمالك منشأة *${r.nameAr}*!`,
                           )}
                           target="_blank"
                           rel="noopener noreferrer"
@@ -3983,7 +3983,7 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                             </td>
                             <td className="px-4 py-3 font-mono text-slate-600 dark:text-slate-300">
                               <div>{rest.ownerEmail}</div>
-                              <div className="text-slate-400">?portal={rest.facilityCode || rest.slug}</div>
+                              <div className="text-slate-400">/portal/{rest.facilityCode || rest.slug}</div>
                             </td>
                             <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
                               <div className="font-mono text-[11px]">

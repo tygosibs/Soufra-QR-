@@ -1302,7 +1302,7 @@ export const INITIAL_DRAWER_EXPENSES: DrawerExpense[] = [
 ];
 
 export const INITIAL_PLATFORM_CONFIG: PlatformLayoutConfig = {
-  platformLogoUrl: '/assets/aistudio/soufra_QR_logo_218efa08.png',
+  platformLogoUrl: '/assets/aistudio/Tygos_program_logo_5b286131.png',
   heroTitleAr: 'منظومة تشغيل كاملة لمطعمك وكافيهك: منيو QR ذكي، كاشير، كابتن، وشاشات مطبخ في مكان واحد',
   heroTitleEn: 'Complete Restaurant & Cafe OS: Interactive QR Menus, Cashier POS, Captain Floor & Kitchen KDS',
   heroSubtitleAr:

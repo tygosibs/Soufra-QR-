@@ -1418,11 +1418,12 @@ export function PublicQrMenuView({
                         nextBr?.menuSlug &&
                         /^\/m\/[^/?#]+/i.test(window.location.pathname)
                       ) {
-                        const search = window.location.search || '';
+                        const tailMatch = window.location.pathname.match(/^\/m\/[^/?#]+(\/table\/[^?#]*)?/i);
+                        const tableTail = tailMatch?.[1] || '';
                         window.history.replaceState(
                           {},
                           '',
-                          `/m/${encodeURIComponent(nextBr.menuSlug)}${search}`,
+                          `/m/${encodeURIComponent(nextBr.menuSlug)}${tableTail}`,
                         );
                       }
                     }}

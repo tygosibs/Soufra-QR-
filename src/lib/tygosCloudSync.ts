@@ -569,8 +569,18 @@ export async function syncTygosTenantSnapshotToSupabase(
       );
     }
 
-    await Promise.allSettled(ops);
-  } catch {
-    // Graceful no-op when offline or SQL batches pending
+    const results = await Promise.allSettled(ops);
+    for (const r of results) {
+      if (r.status === 'rejected') {
+        console.warn('[TYGOS Sync] Snapshot upsert rejected:', r.reason);
+      } else if (r.value && typeof r.value === 'object' && 'error' in r.value) {
+        const err = (r.value as { error?: { code?: string; message?: string } | null }).error;
+        if (err && !isMissingRelationError(err)) {
+          console.warn('[TYGOS Sync] Table upsert warning:', err.code, err.message);
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[TYGOS Sync] Snapshot sync failed:', err);
   }
 }

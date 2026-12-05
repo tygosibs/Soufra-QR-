@@ -490,8 +490,8 @@ export function queryTigoBrain(
   if (q.includes('رابط') || q.includes('روابط') || q.includes('لينك') || q.includes('link') || q.includes('url') || q.includes('route') || q.includes('cloudflare')) {
     return {
       answer: isEn
-        ? `Every TYGOS package has its own dedicated route ready for Cloudflare: Hub (/), Soufra QR (/u/soufra & /?view=soufra), Salaty POS (/u/salaty), Taklefy Stock & BOM (/u/taklefy), Hesabaty Finance (/u/hesabaty), Fareeqy HR (/u/fareeqy), Amelai CRM (/u/amelai), Kayan ERP (/u/kayan), Al Qayed BI (/u/alqayed), plus Live Guest Menu (/m/:slug) & Staff Portal (/?portal=:slug).`
-        : `كل باقة في TYGOS ليها رابط مستقل وجاهز للنشر على Cloudflare:\n• المنظومة الأم: /\n• سفرة QR: /u/soufra أو /?view=soufra\n• صالتي POS: /u/salaty\n• تكاليفي (المخزون والوصفات): /u/taklefy\n• حساباتي (المالية والضرائب): /u/hesabaty\n• فريقي (الموارد البشرية): /u/fareeqy\n• عملائي CRM: /u/amelai\n• كيان ERP الشامل: /u/kayan\n• القائد BI: /u/alqayed\n• منيو الضيف: /m/:slug وبوابة الموظفين: /?portal=:slug`,
+        ? `Every TYGOS package has its own dedicated clean URL ready for Cloudflare: Hub (/), Soufra QR (/soufra-qr & /u/soufra-qr), Salaty POS (/u/salaty), Taklefy Stock & BOM (/u/taklefy), Hesabaty Finance (/u/hesabaty), Fareeqy HR (/u/fareeqy), Amelai CRM (/u/amelai), Kayan ERP (/u/kayan), Al Qayed BI (/u/alqayed), plus Live Guest Menu (/m/:slug) & Staff Portal (/portal/:code).`
+        : `كل باقة في منظومة TYGOS (تايجوس) ليها رابط مستقل ونظيف وجاهز للإعلانات على Cloudflare:\n• المنظومة الأم: /\n• سفرة كيو آر: /soufra-qr أو /u/soufra-qr\n• صالتي POS: /u/salaty\n• تكاليفي (المخزون والوصفات): /u/taklefy\n• حساباتي (المالية والضرائب): /u/hesabaty\n• فريقي (الموارد البشرية): /u/fareeqy\n• عملائي CRM: /u/amelai\n• كيان ERP الشامل: /u/kayan\n• القائد BI: /u/alqayed\n• منيو الضيف: /m/:slug وبوابة الموظفين: /portal/:code`,
       actionLinks: [
         { labelAr: 'استعراض سفرة QR', labelEn: 'Explore Soufra QR', targetRoute: 'unit', targetUnit: 'soufra' },
         { labelAr: 'كيان ERP الشامل', labelEn: 'Open Kayan ERP', targetRoute: 'admin', targetTab: 'kayan_erp' },

@@ -21,6 +21,7 @@ import {
   INITIAL_WHATSAPP_MESSAGES,
 } from '../data/seedStore';
 import { isPermissionDeniedError, isSupabaseConfigured, isSuperAdminEmail, supabase } from '../lib/supabaseClient';
+import { dispatchTelegramEvent } from '../lib/telegramClient';
 import {
   buildWhatsAppReceiptText,
   buildWhatsAppShareUrl,
@@ -102,10 +103,19 @@ import type { SalatyUiStyle, TigoKnowledgeEntry, TygosCmsConfig, TygosUnitId } f
 
 const LEGACY_PLACEHOLDER_LOGO = '/assets/aistudio/soufra_QR_logo_3920b39d.png';
 const BRAND_LOGO_URL = '/assets/aistudio/soufra_QR_logo_218efa08.png';
+const PLATFORM_BRAND_LOGO_URL = '/assets/aistudio/Tygos_program_logo_5b286131.png';
 
 function normalizeLogoUrl(url?: string | null): string {
   const clean = (url || '').trim();
   if (!clean || clean === LEGACY_PLACEHOLDER_LOGO) return BRAND_LOGO_URL;
+  return clean;
+}
+
+function normalizePlatformLogoUrl(url?: string | null): string {
+  const clean = (url || '').trim();
+  if (!clean || clean === LEGACY_PLACEHOLDER_LOGO || clean === BRAND_LOGO_URL) {
+    return PLATFORM_BRAND_LOGO_URL;
+  }
   return clean;
 }
 
@@ -1101,8 +1111,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
   const liveChannelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
   const liveChannelRestIdRef = useRef<string>('');
+  const liveChannelSubscribedRef = useRef<boolean>(false);
   const isFlushingOutboxRef = useRef<boolean>(false);
   const locallyEmittedIdsRef = useRef<Map<string, number>>(new Map());
+  const dismissedNotifKeysRef = useRef<Map<string, Set<string>>>(new Map());
   const liveSnapshotCacheRef = useRef<
     Record<
       string,
@@ -1754,20 +1766,99 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const mergeNotificationsIntoState = useCallback((incoming: OperationalNotification[]) => {
+    if (!incoming || incoming.length === 0) return;
+    const cutoffMs = Date.now() - 24 * 60 * 60 * 1000;
+    setAllNotifications((prev) => {
+      const byId = new Map<string, OperationalNotification>();
+      for (const n of prev) {
+        const ts = Date.parse(n.createdAt || '');
+        if (!Number.isFinite(ts) || ts >= cutoffMs) {
+          const localDismiss = Array.from(dismissedNotifKeysRef.current.get(n.id) || []);
+          byId.set(n.id, {
+            ...n,
+            dismissedByIds: Array.from(new Set([...(n.dismissedByIds || []), ...localDismiss])),
+          });
+        }
+      }
+      for (const n of incoming) {
+        const ts = Date.parse(n.createdAt || '');
+        if (Number.isFinite(ts) && ts < cutoffMs) continue;
+        const existing = byId.get(n.id);
+        const localDismiss = Array.from(dismissedNotifKeysRef.current.get(n.id) || []);
+        byId.set(n.id, {
+          ...n,
+          dismissedByIds: Array.from(
+            new Set([
+              ...(existing?.dismissedByIds || []),
+              ...(n.dismissedByIds || []),
+              ...localDismiss,
+            ]),
+          ),
+        });
+      }
+      return Array.from(byId.values())
+        .sort((a, b) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || ''))
+        .slice(0, 60);
+    });
+  }, []);
+
   const emitNotification = useCallback(
-    (input: Omit<OperationalNotification, 'id' | 'createdAt' | 'dismissedByIds'>) => {
+    (
+      input: Omit<OperationalNotification, 'id' | 'createdAt' | 'dismissedByIds'>,
+      options?: { skipRemoteBroadcast?: boolean; id?: string; createdAt?: string },
+    ) => {
+      const genId =
+        options?.id ||
+        (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `ntf_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
       const notif: OperationalNotification = {
         ...input,
-        id: `ntf_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        createdAt: new Date().toISOString(),
+        id: genId,
+        createdAt: options?.createdAt || new Date().toISOString(),
         dismissedByIds: [],
       };
-      setAllNotifications((prev) => [notif, ...prev].slice(0, 60));
+      mergeNotificationsIntoState([notif]);
+
+      if (
+        !options?.skipRemoteBroadcast &&
+        supabase &&
+        isUuid(notif.restaurantId)
+      ) {
+        if (
+          liveChannelRef.current &&
+          liveChannelRestIdRef.current === notif.restaurantId &&
+          liveChannelSubscribedRef.current
+        ) {
+          void liveChannelRef.current
+            .send({
+              type: 'broadcast',
+              event: 'operational_alert',
+              payload: {
+                restId: notif.restaurantId,
+                senderId: instanceIdRef.current,
+                notif,
+              },
+            })
+            .catch(() => {});
+        }
+        // Best-effort durable persistence in Supabase (no-op if Batch 12 is pending)
+        void Promise.resolve(
+          supabase.rpc('emit_operational_notification', {
+            p_rest_id: notif.restaurantId,
+            p_notif: notif,
+          }),
+        ).catch(() => {});
+      }
     },
-    [],
+    [mergeNotificationsIntoState],
   );
 
   const dismissNotification = useCallback((notificationId: string, actorKey: string) => {
+    const existingSet = dismissedNotifKeysRef.current.get(notificationId) || new Set<string>();
+    existingSet.add(actorKey);
+    dismissedNotifKeysRef.current.set(notificationId, existingSet);
     setAllNotifications((prev) =>
       prev.map((n) =>
         n.id === notificationId
@@ -1778,15 +1869,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           : n,
       ),
     );
+    const restId = activeRestaurantIdRef.current;
+    if (supabase && isUuid(restId) && isUuid(notificationId)) {
+      void Promise.resolve(
+        supabase.rpc('staff_ack_notification', {
+          p_rest_id: restId,
+          p_notif_id: notificationId,
+          p_actor_key: actorKey,
+        }),
+      ).catch(() => {});
+    }
   }, []);
 
   const clearAllNotificationsForActor = useCallback((actorKey: string) => {
-    setAllNotifications((prev) =>
-      prev.map((n) => ({
+    setAllNotifications((prev) => {
+      const restId = activeRestaurantIdRef.current;
+      for (const n of prev) {
+        const s = dismissedNotifKeysRef.current.get(n.id) || new Set<string>();
+        s.add(actorKey);
+        dismissedNotifKeysRef.current.set(n.id, s);
+        if (supabase && isUuid(restId) && isUuid(n.id)) {
+          void Promise.resolve(
+            supabase.rpc('staff_ack_notification', {
+              p_rest_id: restId,
+              p_notif_id: n.id,
+              p_actor_key: actorKey,
+            }),
+          ).catch(() => {});
+        }
+      }
+      return prev.map((n) => ({
         ...n,
         dismissedByIds: Array.from(new Set([...(n.dismissedByIds || []), actorKey])),
-      })),
-    );
+      }));
+    });
   }, []);
 
   const markLocallyEmitted = useCallback((key: string) => {
@@ -1812,7 +1928,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const broadcastCloudPulse = useCallback((restId: string, eventLabel: string) => {
     broadcastStateSync(instanceIdRef.current, restId);
     if (!supabase || !isUuid(restId)) return;
-    if (liveChannelRef.current && liveChannelRestIdRef.current === restId) {
+    if (
+      liveChannelRef.current &&
+      liveChannelRestIdRef.current === restId &&
+      liveChannelSubscribedRef.current
+    ) {
       void liveChannelRef.current
         .send({
           type: 'broadcast',
@@ -1838,6 +1958,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         expenses?: DrawerExpense[];
         orders?: Order[];
         serviceCalls?: ServiceCall[];
+        notifications?: OperationalNotification[];
       },
     ) => {
       const pendingOps = getSyncOutbox().filter((op) => op.restaurantId === restId);
@@ -1926,6 +2047,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setAllServiceCalls((prev) => [...prev.filter((s) => s.restaurantId !== restId), ...mergedCalls]);
       }
 
+      if (snapshot.notifications && snapshot.notifications.length > 0) {
+        mergeNotificationsIntoState(snapshot.notifications);
+      }
+
       // Cross-device diff alerts (after first snapshot hydration for this restaurant)
       let cache = liveSnapshotCacheRef.current[restId];
       if (!cache) {
@@ -1939,7 +2064,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         liveSnapshotCacheRef.current[restId] = cache;
       }
 
-      const nextOrderIds = new Set((mergedOrders || []).map((o) => o.id));
+      // Only track active orders once their order_items are populated (prevents race-condition alert loss)
+      const nextOrderIds = new Set(
+        (mergedOrders || [])
+          .filter((o) => o.items.length > 0 || o.status === 'completed' || o.status === 'cancelled')
+          .map((o) => o.id),
+      );
       const nextReadyIds = new Set<string>();
       for (const o of mergedOrders || []) {
         for (const item of o.items) {
@@ -1957,23 +2087,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         for (const o of mergedOrders || []) {
           if (
             !cache.orderIds.has(o.id) &&
+            o.items.length > 0 &&
             o.status !== 'completed' &&
             o.status !== 'cancelled' &&
             !wasLocallyEmitted(`ord_${o.id}`)
           ) {
             const uniqueStations = Array.from(new Set(o.items.map((i) => i.stationKey)));
-            emitNotification({
-              restaurantId: restId,
-              category: 'new_order',
-              targetRoles: ['kitchen', 'bar', 'pastry', 'station_staff', 'cashier', 'general_manager', 'manager', 'owner'],
-              targetStations: uniqueStations.length > 0 ? uniqueStations : undefined,
-              targetTableNumbers: o.tableNumber ? [o.tableNumber] : undefined,
-              titleAr: `طلب جديد #${o.orderNumber}${o.tableNumber ? ` · طاولة ${o.tableNumber}` : ''}`,
-              titleEn: `New Order #${o.orderNumber}${o.tableNumber ? ` · Table ${o.tableNumber}` : ''}`,
-              bodyAr: `${o.items.length} أصناف · ${o.customerName}`,
-              bodyEn: `${o.items.length} items · ${o.customerName}`,
-              severity: 'urgent',
-            });
+            emitNotification(
+              {
+                restaurantId: restId,
+                category: 'new_order',
+                targetRoles: ['kitchen', 'bar', 'pastry', 'station_staff', 'cashier', 'general_manager', 'manager', 'owner'],
+                targetStations: uniqueStations.length > 0 ? uniqueStations : undefined,
+                targetTableNumbers: o.tableNumber ? [o.tableNumber] : undefined,
+                titleAr: `طلب جديد #${o.orderNumber}${o.tableNumber ? ` · طاولة ${o.tableNumber}` : ''}`,
+                titleEn: `New Order #${o.orderNumber}${o.tableNumber ? ` · Table ${o.tableNumber}` : ''}`,
+                bodyAr: `${o.items.length} أصناف · ${o.customerName}`,
+                bodyEn: `${o.items.length} items · ${o.customerName}`,
+                severity: 'urgent',
+              },
+              { skipRemoteBroadcast: true, id: `snap_ord_${o.id}` },
+            );
           }
           for (const item of o.items) {
             if (
@@ -1981,17 +2115,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               !cache.readyItemIds.has(item.id) &&
               !wasLocallyEmitted(`ready_${item.id}`)
             ) {
-              emitNotification({
-                restaurantId: restId,
-                category: 'dish_ready',
-                targetRoles: ['captain', 'hall_manager'],
-                targetTableNumbers: o.tableNumber ? [o.tableNumber] : undefined,
-                titleAr: `صنف جاهز للتقديم${o.tableNumber ? ` · طاولة ${o.tableNumber}` : ''}`,
-                titleEn: `Dish Ready${o.tableNumber ? ` · Table ${o.tableNumber}` : ''}`,
-                bodyAr: `${item.nameAr} (#${o.orderNumber}) جاهز الآن${item.updatedByName ? ` من ${item.updatedByName}` : ''}`,
-                bodyEn: `${item.nameEn} (#${o.orderNumber}) ready${item.updatedByName ? ` from ${item.updatedByName}` : ''}`,
-                severity: 'warning',
-              });
+              emitNotification(
+                {
+                  restaurantId: restId,
+                  category: 'dish_ready',
+                  targetRoles: ['captain', 'hall_manager'],
+                  targetTableNumbers: o.tableNumber ? [o.tableNumber] : undefined,
+                  titleAr: `صنف جاهز للتقديم${o.tableNumber ? ` · طاولة ${o.tableNumber}` : ''}`,
+                  titleEn: `Dish Ready${o.tableNumber ? ` · Table ${o.tableNumber}` : ''}`,
+                  bodyAr: `${item.nameAr} (#${o.orderNumber}) جاهز الآن${item.updatedByName ? ` من ${item.updatedByName}` : ''}`,
+                  bodyEn: `${item.nameEn} (#${o.orderNumber}) ready${item.updatedByName ? ` from ${item.updatedByName}` : ''}`,
+                  severity: 'warning',
+                },
+                { skipRemoteBroadcast: true, id: `snap_rdy_${item.id}` },
+              );
             }
           }
         }
@@ -2003,23 +2140,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             !wasLocallyEmitted(`sc_${sc.id}`)
           ) {
             const isBill = sc.callType === 'request_bill_cash' || sc.callType === 'request_bill_card';
-            emitNotification({
-              restaurantId: restId,
-              category: isBill ? 'bill_requested' : 'service_call',
-              targetRoles: isBill
-                ? ['cashier', 'general_manager', 'manager', 'owner']
-                : ['captain', 'hall_manager'],
-              targetTableNumbers: sc.tableNumber ? [sc.tableNumber] : undefined,
-              titleAr: isBill
-                ? `طلب شيك (${sc.callType === 'request_bill_card' ? 'فيزا' : 'كاش'}) · طاولة ${sc.tableNumber}`
-                : `نداء خدمة · طاولة ${sc.tableNumber}`,
-              titleEn: isBill
-                ? `Check Requested (${sc.callType === 'request_bill_card' ? 'Card' : 'Cash'}) · Table ${sc.tableNumber}`
-                : `Service Call · Table ${sc.tableNumber}`,
-              bodyAr: `${sc.guestName} (${sc.hallName})`,
-              bodyEn: `${sc.guestName} (${sc.hallName})`,
-              severity: 'urgent',
-            });
+            emitNotification(
+              {
+                restaurantId: restId,
+                category: isBill ? 'bill_requested' : 'service_call',
+                targetRoles: isBill
+                  ? ['cashier', 'general_manager', 'manager', 'owner']
+                  : ['captain', 'hall_manager'],
+                targetTableNumbers: sc.tableNumber ? [sc.tableNumber] : undefined,
+                titleAr: isBill
+                  ? `طلب شيك (${sc.callType === 'request_bill_card' ? 'فيزا' : 'كاش'}) · طاولة ${sc.tableNumber}`
+                  : `نداء خدمة · طاولة ${sc.tableNumber}`,
+                titleEn: isBill
+                  ? `Check Requested (${sc.callType === 'request_bill_card' ? 'Card' : 'Cash'}) · Table ${sc.tableNumber}`
+                  : `Service Call · Table ${sc.tableNumber}`,
+                bodyAr: `${sc.guestName} (${sc.hallName})`,
+                bodyEn: `${sc.guestName} (${sc.hallName})`,
+                severity: 'urgent',
+              },
+              { skipRemoteBroadcast: true, id: `snap_sc_${sc.id}` },
+            );
           }
         }
 
@@ -2031,18 +2171,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             tbl.status === 'empty' &&
             !wasLocallyEmitted(`tbl_empty_${tbl.id}`)
           ) {
-            emitNotification({
-              restaurantId: restId,
-              category: 'table_freed',
-              targetRoles: ['host', 'hall_manager'],
-              targetHallIds: tbl.hallId ? [tbl.hallId] : undefined,
-              targetTableNumbers: [tbl.tableNumber],
-              titleAr: `طاولة ${tbl.tableNumber} أصبحت متاحة`,
-              titleEn: `Table ${tbl.tableNumber} Now Available`,
-              bodyAr: `الطاولة جاهزة لاستقبال ضيوف جدد (${tbl.hallNameAr}).`,
-              bodyEn: `Table ready for new guests (${tbl.hallNameEn}).`,
-              severity: 'info',
-            });
+            emitNotification(
+              {
+                restaurantId: restId,
+                category: 'table_freed',
+                targetRoles: ['host', 'hall_manager'],
+                targetHallIds: tbl.hallId ? [tbl.hallId] : undefined,
+                targetTableNumbers: [tbl.tableNumber],
+                titleAr: `طاولة ${tbl.tableNumber} أصبحت متاحة`,
+                titleEn: `Table ${tbl.tableNumber} Now Available`,
+                bodyAr: `الطاولة جاهزة لاستقبال ضيوف جدد (${tbl.hallNameAr}).`,
+                bodyEn: `Table ready for new guests (${tbl.hallNameEn}).`,
+                severity: 'info',
+              },
+              { skipRemoteBroadcast: true, id: `snap_tbl_${tbl.id}_${tbl.status}` },
+            );
           }
         }
       }
@@ -2055,7 +2198,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (mergedTables) cache.tableStatuses = nextTableMap;
       cache.initialized = true;
     },
-    [emitNotification, wasLocallyEmitted],
+    [emitNotification, mergeNotificationsIntoState, wasLocallyEmitted],
   );
 
   const hydrateStaffWorkspaceRpc = useCallback(
@@ -2221,6 +2364,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             }))
           : undefined;
 
+        const mappedNotifs: OperationalNotification[] | undefined = Array.isArray(payload.notifications)
+          ? payload.notifications.map((n: Record<string, any>) => ({
+              id: String(n.id),
+              restaurantId: String(n.restaurant_id || restId),
+              category: (n.category || 'new_order') as OperationalNotification['category'],
+              targetRoles: Array.isArray(n.target_roles) ? n.target_roles : ['owner'],
+              targetStations: Array.isArray(n.target_stations) && n.target_stations.length > 0 ? n.target_stations : undefined,
+              targetHallIds: Array.isArray(n.target_hall_ids) && n.target_hall_ids.length > 0 ? n.target_hall_ids : undefined,
+              targetTableNumbers: Array.isArray(n.target_table_numbers) && n.target_table_numbers.length > 0 ? n.target_table_numbers : undefined,
+              titleAr: String(n.title_ar || ''),
+              titleEn: String(n.title_en || ''),
+              bodyAr: String(n.body_ar || ''),
+              bodyEn: String(n.body_en || ''),
+              severity: (n.severity || 'urgent') as OperationalNotification['severity'],
+              createdAt: String(n.created_at || new Date().toISOString()),
+              dismissedByIds: Array.isArray(n.dismissed_by_ids) ? n.dismissed_by_ids : [],
+            }))
+          : undefined;
+
         applyOperationalSnapshotWithAlerts(restId, {
           halls: mappedH,
           tables: mappedT,
@@ -2228,6 +2390,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           expenses: mappedEx,
           orders: mappedO,
           serviceCalls: mappedSc,
+          notifications: mappedNotifs,
         });
         return true;
       } catch {
@@ -2241,15 +2404,45 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (restId: string) => {
       if (!supabase || !isUuid(restId) || !authUserIdRef.current) return false;
       try {
-        const [hallRes, tblRes, shiftRes, expRes, ordRes, oiRes, scRes] = await Promise.all([
+        const [hallRes, tblRes, shiftRes, expRes, openOrdRes, recentOrdRes, scRes, ntfRes] = await Promise.all([
           supabase.from('halls').select('*').eq('restaurant_id', restId),
           supabase.from('restaurant_tables').select('*').eq('restaurant_id', restId),
-          supabase.from('shifts').select('*').eq('restaurant_id', restId).order('started_at', { ascending: false }),
-          supabase.from('drawer_expenses').select('*').eq('restaurant_id', restId).order('created_at', { ascending: false }),
+          supabase.from('shifts').select('*').eq('restaurant_id', restId).order('started_at', { ascending: false }).limit(80),
+          supabase.from('drawer_expenses').select('*').eq('restaurant_id', restId).order('created_at', { ascending: false }).limit(120),
+          supabase
+            .from('orders')
+            .select('*')
+            .eq('restaurant_id', restId)
+            .not('status', 'in', '(completed,cancelled)')
+            .order('created_at', { ascending: false }),
           supabase.from('orders').select('*').eq('restaurant_id', restId).order('created_at', { ascending: false }).limit(200),
-          supabase.from('order_items').select('*').eq('restaurant_id', restId),
-          supabase.from('service_calls').select('*').eq('restaurant_id', restId).order('created_at', { ascending: false }),
+          supabase.from('service_calls').select('*').eq('restaurant_id', restId).order('created_at', { ascending: false }).limit(100),
+          supabase.from('operational_notifications').select('*').eq('restaurant_id', restId).order('created_at', { ascending: false }).limit(45),
         ]);
+
+        // Deduplicate open + latest 200 orders cleanly so active tickets are never dropped
+        const rawOrderMap = new Map<string, Record<string, any>>();
+        for (const o of openOrdRes.data || []) {
+          rawOrderMap.set(o.id, o);
+        }
+        for (const o of recentOrdRes.data || []) {
+          if (!rawOrderMap.has(o.id)) rawOrderMap.set(o.id, o);
+        }
+        const combinedOrders = Array.from(rawOrderMap.values());
+        const orderIds = combinedOrders.map((o) => o.id).filter(Boolean);
+
+        // Fetch order_items strictly scoped to loaded orders (avoids PostgREST 1000-row silent truncation)
+        const orderItemRows: Record<string, any>[] = [];
+        for (let i = 0; i < orderIds.length; i += 120) {
+          const chunk = orderIds.slice(i, i + 120);
+          const { data: chunkRows } = await supabase
+            .from('order_items')
+            .select('*')
+            .in('order_id', chunk);
+          if (Array.isArray(chunkRows)) {
+            orderItemRows.push(...chunkRows);
+          }
+        }
 
         const hallMap = new Map<string, { nameAr: string; nameEn: string }>();
         const mappedH: Hall[] = (hallRes.data || []).map((h: Record<string, any>) => {
@@ -2319,7 +2512,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           createdAt: ex.created_at,
         }));
         const oiByOrder = new Map<string, OrderItem[]>();
-        for (const oi of oiRes.data || []) {
+        for (const oi of orderItemRows) {
           const list = oiByOrder.get(oi.order_id) || [];
           list.push({
             id: oi.id,
@@ -2342,7 +2535,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           });
           oiByOrder.set(oi.order_id, list);
         }
-        const mappedO: Order[] = (ordRes.data || []).map((o: Record<string, any>) => ({
+        const mappedO: Order[] = combinedOrders.map((o: Record<string, any>) => ({
           id: o.id,
           restaurantId: o.restaurant_id,
           orderNumber: o.order_number,
@@ -2387,6 +2580,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           status: sc.status || 'pending',
           createdAt: sc.created_at,
         }));
+        const mappedNotifs: OperationalNotification[] | undefined =
+          !ntfRes.error && Array.isArray(ntfRes.data)
+            ? ntfRes.data.map((n: Record<string, any>) => ({
+                id: String(n.id),
+                restaurantId: String(n.restaurant_id || restId),
+                category: (n.category || 'new_order') as OperationalNotification['category'],
+                targetRoles: Array.isArray(n.target_roles) ? n.target_roles : ['owner'],
+                targetStations: Array.isArray(n.target_stations) && n.target_stations.length > 0 ? n.target_stations : undefined,
+                targetHallIds: Array.isArray(n.target_hall_ids) && n.target_hall_ids.length > 0 ? n.target_hall_ids : undefined,
+                targetTableNumbers: Array.isArray(n.target_table_numbers) && n.target_table_numbers.length > 0 ? n.target_table_numbers : undefined,
+                titleAr: String(n.title_ar || ''),
+                titleEn: String(n.title_en || ''),
+                bodyAr: String(n.body_ar || ''),
+                bodyEn: String(n.body_en || ''),
+                severity: (n.severity || 'urgent') as OperationalNotification['severity'],
+                createdAt: String(n.created_at || new Date().toISOString()),
+                dismissedByIds: Array.isArray(n.dismissed_by_ids) ? n.dismissed_by_ids : [],
+              }))
+            : undefined;
 
         applyOperationalSnapshotWithAlerts(restId, {
           halls: mappedH,
@@ -2395,6 +2607,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           expenses: mappedEx,
           orders: mappedO,
           serviceCalls: mappedSc,
+          notifications: mappedNotifs,
         });
         return true;
       } catch {
@@ -2470,28 +2683,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             };
           }
           if (Array.isArray(order.items) && order.items.length > 0) {
-            await supabase.from('order_items').insert(
-              order.items
-                .filter((oi) => isUuid(oi.id))
-                .map((oi) => ({
-                  id: oi.id,
-                  order_id: order.id,
-                  restaurant_id: op.restaurantId,
-                  menu_item_id: isUuid(oi.menuItemId) ? oi.menuItemId : null,
-                  station_key: oi.stationKey,
-                  station_name: oi.stationNameAr,
-                  item_name: oi.nameAr,
-                  item_name_en: oi.nameEn,
-                  size_name: oi.sizeName || '',
-                  addon_names: oi.addonNames,
-                  quantity: oi.quantity,
-                  unit_price: oi.unitPrice,
-                  line_total: oi.lineTotal,
-                  notes: oi.notes || '',
-                  guest_name: oi.guestName || '',
-                  prep_state: 'pending',
-                })),
-            );
+            const validItems = order.items
+              .filter((oi) => isUuid(oi.id))
+              .map((oi) => ({
+                id: oi.id,
+                order_id: order.id,
+                restaurant_id: op.restaurantId,
+                menu_item_id: isUuid(oi.menuItemId) ? oi.menuItemId : null,
+                station_key: oi.stationKey,
+                station_name: oi.stationNameAr,
+                item_name: oi.nameAr,
+                item_name_en: oi.nameEn,
+                size_name: oi.sizeName || '',
+                addon_names: oi.addonNames,
+                quantity: oi.quantity,
+                unit_price: oi.unitPrice,
+                line_total: oi.lineTotal,
+                notes: oi.notes || '',
+                guest_name: oi.guestName || '',
+                prep_state: 'pending',
+              }));
+            if (validItems.length > 0) {
+              const itemsIns = await supabase.from('order_items').upsert(validItems, { onConflict: 'id' });
+              if (itemsIns.error) {
+                return {
+                  ok: false,
+                  permanent: isPermanentSyncFailure(itemsIns.error.code, itemsIns.error.message),
+                  errorMsg: itemsIns.error.message,
+                };
+              }
+            }
           }
           return { ok: true };
         }
@@ -2578,7 +2799,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               errorMsg: error.message,
             };
           }
-          await supabase.from('orders').update({ status: nextOrderStatus }).eq('id', orderId);
+          const ordUpd = await supabase.from('orders').update({ status: nextOrderStatus }).eq('id', orderId);
+          if (ordUpd.error) {
+            return {
+              ok: false,
+              permanent: isPermanentSyncFailure(ordUpd.error.code, ordUpd.error.message),
+              errorMsg: ordUpd.error.message,
+            };
+          }
           return { ok: true };
         }
 
@@ -2653,29 +2881,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             };
           }
           if (Array.isArray(order.items) && order.items.length > 0) {
-            await supabase.from('order_items').upsert(
-              order.items
-                .filter((oi) => isUuid(oi.id))
-                .map((oi) => ({
-                  id: oi.id,
-                  order_id: order.id,
-                  restaurant_id: op.restaurantId,
-                  menu_item_id: isUuid(oi.menuItemId) ? oi.menuItemId : null,
-                  station_key: oi.stationKey,
-                  station_name: oi.stationNameAr,
-                  item_name: oi.nameAr,
-                  item_name_en: oi.nameEn,
-                  size_name: oi.sizeName || '',
-                  addon_names: oi.addonNames,
-                  quantity: oi.quantity,
-                  unit_price: oi.unitPrice,
-                  line_total: oi.lineTotal,
-                  notes: oi.notes || '',
-                  guest_name: oi.guestName || '',
-                  prep_state: oi.prepState,
-                  updated_by_name: oi.updatedByName || '',
-                })),
-            );
+            const validUpsertItems = order.items
+              .filter((oi) => isUuid(oi.id))
+              .map((oi) => ({
+                id: oi.id,
+                order_id: order.id,
+                restaurant_id: op.restaurantId,
+                menu_item_id: isUuid(oi.menuItemId) ? oi.menuItemId : null,
+                station_key: oi.stationKey,
+                station_name: oi.stationNameAr,
+                item_name: oi.nameAr,
+                item_name_en: oi.nameEn,
+                size_name: oi.sizeName || '',
+                addon_names: oi.addonNames,
+                quantity: oi.quantity,
+                unit_price: oi.unitPrice,
+                line_total: oi.lineTotal,
+                notes: oi.notes || '',
+                guest_name: oi.guestName || '',
+                prep_state: oi.prepState,
+                updated_by_name: oi.updatedByName || '',
+              }));
+            if (validUpsertItems.length > 0) {
+              const itemsUpsert = await supabase
+                .from('order_items')
+                .upsert(validUpsertItems, { onConflict: 'id' });
+              if (itemsUpsert.error) {
+                return {
+                  ok: false,
+                  permanent: isPermanentSyncFailure(itemsUpsert.error.code, itemsUpsert.error.message),
+                  errorMsg: itemsUpsert.error.message,
+                };
+              }
+            }
           }
           return { ok: true };
         }
@@ -2762,7 +3000,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             };
           }
           if (expense && isUuid(expense.id)) {
-            await supabase.from('drawer_expenses').upsert({
+            const expUpsert = await supabase.from('drawer_expenses').upsert({
               id: expense.id,
               restaurant_id: op.restaurantId,
               branch_id: expense.branchId || '',
@@ -2772,6 +3010,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               description: expense.description,
               note: expense.note || '',
             });
+            if (expUpsert.error) {
+              return {
+                ok: false,
+                permanent: isPermanentSyncFailure(expUpsert.error.code, expUpsert.error.message),
+                errorMsg: expUpsert.error.message,
+              };
+            }
           }
           return { ok: true };
         }
@@ -2856,13 +3101,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         const nextAttempts = (op.attempts || 0) + 1;
         const msgLower = (res.errorMsg || '').toLowerCase();
-        const isNetworkIssue =
+        const isTransientIssue =
           msgLower.includes('failed to fetch') ||
           msgLower.includes('network') ||
           msgLower.includes('timeout') ||
-          msgLower.includes('abort');
-        // Drop permanent SQL/permission failures or items failing repeatedly when not a network issue
-        if (res.permanent || (!isNetworkIssue && nextAttempts >= 3)) {
+          msgLower.includes('abort') ||
+          msgLower.includes('429') ||
+          msgLower.includes('502') ||
+          msgLower.includes('503') ||
+          msgLower.includes('504') ||
+          msgLower.includes('rate limit');
+        const isAuthDenied = msgLower.includes('42501') || msgLower.includes('permission denied');
+        // Drop only confirmed permanent SQL errors or after 8 retries (never drop live orders prematurely)
+        if (res.permanent || isAuthDenied || (!isTransientIssue && nextAttempts >= 8)) {
           continue;
         }
         remaining.push({
@@ -3198,7 +3449,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ...migrated,
             ...INITIAL_PLATFORM_CONFIG.dashboardTabs.filter((t) => !existingIds.has(t.id)),
           ];
-          const resolvedPlatformLogo = normalizeLogoUrl(
+          const resolvedPlatformLogo = normalizePlatformLogoUrl(
             data.platform_logo_url ||
               (typeof data.landing_config?.platformLogoUrl === 'string'
                 ? data.landing_config.platformLogoUrl
@@ -7944,8 +8195,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       allShiftsRef.current = allShiftsRef.current.map((sh) => (sh.id === shiftId ? updatedShift : sh));
       setAllShifts((prev) => prev.map((sh) => (sh.id === shiftId ? updatedShift : sh)));
       queueAndSync('manage_shift', updatedShift.restaurantId, { shift: updatedShift, expense: null }, updatedShift.id);
+
+      const restCur =
+        restaurants.find((r) => r.id === updatedShift.restaurantId)?.currency || activeRestaurant.currency || 'ج.م';
+      void dispatchTelegramEvent({
+        restaurantId: updatedShift.restaurantId,
+        staffId: activeStaffUserIdRef.current,
+        eventType: 'shift_closed_variance',
+        branchId: updatedShift.branchId || '',
+        refId: updatedShift.id,
+        titleAr: `تقفيل وردية: ${updatedShift.slotName}`,
+        bodyAr: `الكاشير: ${updatedShift.cashierName}`,
+        extraLines: [
+          `مبيعات الكاش: ${updatedShift.cashSales.toFixed(2)} ${restCur}`,
+          `مبيعات الفيزا: ${updatedShift.visaSales.toFixed(2)} ${restCur}`,
+          `المتوقع بالدرج: ${expected.toFixed(2)} ${restCur}`,
+          `الفعلي المعدود: ${cleanActual.toFixed(2)} ${restCur}`,
+          `الفارق (العجز/الزيادة): ${variance >= 0 ? '+' : ''}${variance.toFixed(2)} ${restCur}`,
+        ],
+        dedupeKey: `shift_close_${updatedShift.id}`,
+      });
     },
-    [queueAndSync],
+    [activeRestaurant.currency, queueAndSync, restaurants],
   );
 
   const updateShiftOpeningFloat = useCallback(
@@ -8265,6 +8536,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
       }
 
+      void dispatchTelegramEvent({
+        restaurantId: rest.id,
+        staffId: activeStaffUserIdRef.current,
+        eventType: 'new_order',
+        branchId: resolvedBranchId || '',
+        refId: newOrder.id,
+        titleAr: `طلب جديد #${newOrder.orderNumber}${newOrder.tableNumber ? ` · طاولة ${newOrder.tableNumber}` : ''}`,
+        bodyAr: `${newOrder.customerName} · ${orderItems.length} أصناف · الإجمالي: ${newOrder.total.toFixed(2)} ${rest.currency}`,
+        extraLines: newOrder.notes ? [`ملاحظات: ${newOrder.notes}`] : [],
+        dedupeKey: `tg_new_order_${newOrder.id}`,
+      });
+
       return newOrder;
     },
     [activeRestaurant, allShifts, allStations, emitNotification, enqueueThermalPrintJob, lang, markLocallyEmitted, queueAndSync, restaurants, sendWhatsAppMessage],
@@ -8432,6 +8715,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         severity: 'warning',
       });
 
+      void dispatchTelegramEvent({
+        restaurantId: rest.id,
+        staffId: activeStaffUserIdRef.current,
+        eventType: 'order_edited',
+        branchId: updatedOrder.branchId || '',
+        refId: updatedOrder.id,
+        titleAr: `${nextStatus === 'cancelled' ? 'إلغاء' : 'تعديل'} شيك #${updatedOrder.orderNumber}`,
+        bodyAr: `بواسطة: ${patch.actorName} · السبب: ${cleanReason}`,
+        extraLines: [`الإجمالي بعد التعديل: ${updatedOrder.total.toFixed(2)} ${rest.currency}`],
+        dedupeKey: `tg_edit_${updatedOrder.id}_${auditEntry.at}`,
+      });
+
       return true;
     },
     [activeRestaurant, emitNotification, queueAndSync, restaurants, updateTableStatus],
@@ -8471,6 +8766,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           bodyAr: `${targetItem.nameAr} (#${targetOrder.orderNumber}) جاهز الآن من ${actorName}`,
           bodyEn: `${targetItem.nameEn} (#${targetOrder.orderNumber}) ready from ${actorName}`,
           severity: 'warning',
+        });
+        void dispatchTelegramEvent({
+          restaurantId: targetOrder.restaurantId,
+          staffId: activeStaffUserIdRef.current,
+          eventType: 'dish_ready',
+          branchId: targetOrder.branchId || '',
+          refId: orderItemId,
+          titleAr: `صنف جاهز للتقديم${targetOrder.tableNumber ? ` · طاولة ${targetOrder.tableNumber}` : ''}`,
+          bodyAr: `${targetItem.nameAr} (#${targetOrder.orderNumber}) — جاهز من ${actorName}`,
+          dedupeKey: `tg_ready_${orderItemId}`,
         });
       }
 
@@ -8695,6 +9000,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         severity: 'urgent',
       });
 
+      void dispatchTelegramEvent({
+        restaurantId: targetOrder.restaurantId,
+        staffId: activeStaffUserIdRef.current,
+        eventType: 'order_edited',
+        branchId: targetOrder.branchId || '',
+        refId: targetOrder.id,
+        titleAr: `إعادة فتح شيك مغلق #${targetOrder.orderNumber}`,
+        bodyAr: `بواسطة: ${actorName} · السبب: ${cleanReason}`,
+        dedupeKey: `tg_reopen_${targetOrder.id}_${auditEntry.at}`,
+      });
+
       return true;
     },
     [activeStaffUser, emitNotification, isSuperAdmin, queueAndSync, updateTableStatus],
@@ -8753,6 +9069,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           bodyEn: `${call.guestName} (${call.hallName}) requested the check.`,
           severity: 'urgent',
         });
+        void dispatchTelegramEvent({
+          restaurantId: call.restaurantId,
+          staffId: activeStaffUserIdRef.current,
+          eventType: 'bill_requested',
+          refId: id,
+          titleAr: `طلب شيك (${call.callType === 'request_bill_card' ? 'فيزا' : 'كاش'}) · طاولة ${call.tableNumber}`,
+          bodyAr: `${call.guestName} (${call.hallName}) يطلب تحصيل الفاتورة.`,
+          dedupeKey: `tg_bill_${id}`,
+        });
       } else {
         emitNotification({
           restaurantId: call.restaurantId,
@@ -8764,6 +9089,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           bodyAr: `${call.guestName} (${call.hallName}): ${call.callType}`,
           bodyEn: `${call.guestName} (${call.hallName}): ${call.callType}`,
           severity: 'urgent',
+        });
+        void dispatchTelegramEvent({
+          restaurantId: call.restaurantId,
+          staffId: activeStaffUserIdRef.current,
+          eventType: 'service_call',
+          refId: id,
+          titleAr: `نداء خدمة · طاولة ${call.tableNumber}`,
+          bodyAr: `${call.guestName} (${call.hallName}) — ${call.callType}`,
+          dedupeKey: `tg_call_${id}`,
         });
       }
 
@@ -8803,21 +9137,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
   }, []);
 
-  // Live multi-device Supabase Realtime subscription (Broadcast + Postgres Changes + 4s Fallback Sync)
+  // Live multi-device Supabase Realtime subscription (Broadcast + Postgres Changes + Wake/Focus + 4s Fallback Sync)
   useEffect(() => {
     const restId = activeRestaurant.id;
     if (!supabase || !isUuid(restId)) return;
 
     let debounceTimer: number | null = null;
+    const runWorkspaceRefreshNow = () => {
+      if (activeStaffUserIdRef.current) {
+        void hydrateStaffWorkspaceRpc(restId, activeStaffUserIdRef.current);
+      } else if (authUserIdRef.current) {
+        void refreshOwnerOperationalWorkspace(restId);
+      }
+    };
     const triggerWorkspaceRefresh = () => {
       if (debounceTimer) window.clearTimeout(debounceTimer);
-      debounceTimer = window.setTimeout(() => {
-        if (activeStaffUserIdRef.current) {
-          void hydrateStaffWorkspaceRpc(restId, activeStaffUserIdRef.current);
-        } else if (authUserIdRef.current) {
-          void refreshOwnerOperationalWorkspace(restId);
-        }
-      }, 120);
+      debounceTimer = window.setTimeout(runWorkspaceRefreshNow, 90);
     };
 
     const channel = supabase
@@ -8829,6 +9164,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       .on('broadcast', { event: 'workspace_pulse' }, ({ payload }) => {
         if (payload && payload.senderId === instanceIdRef.current) return;
         triggerWorkspaceRefresh();
+      })
+      .on('broadcast', { event: 'operational_alert' }, ({ payload }) => {
+        if (!payload || payload.senderId === instanceIdRef.current) return;
+        if (payload.restId === restId && payload.notif) {
+          mergeNotificationsIntoState([payload.notif as OperationalNotification]);
+        }
       })
       .on(
         'postgres_changes',
@@ -8860,32 +9201,63 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         { event: '*', schema: 'public', table: 'drawer_expenses', filter: `restaurant_id=eq.${restId}` },
         triggerWorkspaceRefresh,
       )
-      .subscribe();
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'operational_notifications', filter: `restaurant_id=eq.${restId}` },
+        triggerWorkspaceRefresh,
+      )
+      .subscribe((status) => {
+        const subscribed = status === 'SUBSCRIBED';
+        if (liveChannelRef.current === channel) {
+          liveChannelSubscribedRef.current = subscribed;
+        }
+        if (subscribed) {
+          runWorkspaceRefreshNow();
+          void flushSyncOutbox();
+        }
+      });
 
     liveChannelRef.current = channel;
     liveChannelRestIdRef.current = restId;
+    liveChannelSubscribedRef.current = false;
+
+    const handleWakeSync = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      runWorkspaceRefreshNow();
+      void flushSyncOutbox();
+    };
+    window.addEventListener('focus', handleWakeSync);
+    window.addEventListener('online', handleWakeSync);
+    document.addEventListener('visibilitychange', handleWakeSync);
 
     // 4-second visibility-aware background sync safety net for instant cross-screen reliability
     const fastSyncTimer = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-      if (activeStaffUserIdRef.current) {
-        void hydrateStaffWorkspaceRpc(restId, activeStaffUserIdRef.current);
-      } else if (authUserIdRef.current) {
-        void refreshOwnerOperationalWorkspace(restId);
-      }
+      runWorkspaceRefreshNow();
     }, 4000);
 
     return () => {
       if (debounceTimer) window.clearTimeout(debounceTimer);
       window.clearInterval(fastSyncTimer);
+      window.removeEventListener('focus', handleWakeSync);
+      window.removeEventListener('online', handleWakeSync);
+      document.removeEventListener('visibilitychange', handleWakeSync);
       if (liveChannelRef.current === channel) {
         liveChannelRef.current = null;
         liveChannelRestIdRef.current = '';
+        liveChannelSubscribedRef.current = false;
       }
       void supabase?.removeChannel(channel);
     };
-  }, [activeRestaurant.id, hydrateStaffWorkspaceRpc, refreshOwnerOperationalWorkspace]);
+  }, [
+    activeRestaurant.id,
+    flushSyncOutbox,
+    hydrateStaffWorkspaceRpc,
+    mergeNotificationsIntoState,
+    refreshOwnerOperationalWorkspace,
+  ]);
 
   const notifications = useMemo(
     () => allNotifications.filter((n) => n.restaurantId === activeRestaurant.id),

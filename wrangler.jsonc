@@ -1,9 +1,21 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "saas",
+  "main": "worker.ts",
   "compatibility_date": "2026-02-01",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/",
+      "/soufra-qr",
+      "/u/*",
+      "/m/*",
+      "/login",
+      "/signup",
+      "/portal/*",
+      "/api/*"
+    ]
   }
 }

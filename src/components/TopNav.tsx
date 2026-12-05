@@ -177,7 +177,7 @@ export function TopNav({
     }
   };
 
-  const brandLogo = platformConfig.platformLogoUrl || '/assets/aistudio/soufra_QR_logo_218efa08.png';
+  const brandLogo = platformConfig.platformLogoUrl || '/assets/aistudio/Tygos_program_logo_5b286131.png';
 
   // Authenticated or Live Demo unified workspace header (Dashboard / KDS / SuperAdmin)
   if ((isAuthenticated || demoWorkspaceActive) && currentRoute !== 'menu') {
@@ -205,13 +205,13 @@ export function TopNav({
                 <button
                   type="button"
                   onClick={handleHomeClick}
-                  title={isEn ? 'Soufra QR — Home' : 'سفرة QR — الرئيسية'}
-                  aria-label="Soufra QR"
+                  title={isEn ? 'TYGOS — Home' : 'TYGOS تايجوس — الرئيسية'}
+                  aria-label="TYGOS"
                   className="shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8833A]"
                 >
                   <img
                     src={brandLogo}
-                    alt="Soufra QR"
+                    alt="TYGOS"
                     className="w-9 h-9 object-contain bg-transparent"
                   />
                 </button>
@@ -403,7 +403,7 @@ export function TopNav({
         ]),
     {
       key: 'soufra',
-      ar: 'سفرة QR',
+      ar: 'سفرة كيو آر',
       en: 'Soufra QR',
       action: () => (onOpenUnit ? onOpenUnit('soufra') : onNavigate('soufra_showcase')),
     },
@@ -500,9 +500,11 @@ export function TopNav({
                 src={
                   isTygosPublic
                     ? '/assets/aistudio/Tygos_icon_9e90f87f.png'
-                    : brandLogo
+                    : isSoufraShowcase
+                      ? '/assets/aistudio/soufra_QR_logo_218efa08.png'
+                      : brandLogo
                 }
-                alt={isTygosPublic ? 'TYGOS' : 'Soufra QR'}
+                alt={isSoufraShowcase ? 'Soufra QR' : 'TYGOS'}
                 referrerPolicy="no-referrer"
                 className="w-9 h-9 object-contain bg-transparent shrink-0"
               />
@@ -514,14 +516,14 @@ export function TopNav({
                 }}
               >
                 {currentRoute === 'landing'
-                  ? 'TYGOS'
+                  ? 'TYGOS · تايجوس'
                   : currentRoute === 'unit' && activeUnitSpec
                     ? isEn
                       ? `TYGOS · ${activeUnitSpec.nameEn}`
                       : `TYGOS · ${activeUnitSpec.nameAr}`
                     : isEn
                       ? 'Soufra QR'
-                      : 'سفرة QR'}
+                      : 'سفرة كيو آر'}
               </span>
             </button>
           </div>
@@ -723,7 +725,7 @@ export function TopNav({
                     className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#0E1B3D] dark:text-slate-100 flex items-center gap-2 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
                   >
                     <Download className="w-4 h-4 text-[#2F8F5B] shrink-0" />
-                    <span>{isEn ? 'Install App (PWA)' : 'تثبيت تطبيق سفرة QR'}</span>
+                    <span>{isEn ? 'Install TYGOS App (PWA)' : 'تثبيت تطبيق تايجوس (TYGOS)'}</span>
                   </button>
 
                   {installFeedback && (

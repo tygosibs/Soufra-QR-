@@ -942,3 +942,81 @@ export interface OperationalNotification {
   createdAt: string;
   dismissedByIds?: string[];
 }
+
+export type BranchChatThreadType = 'management' | 'branch_general' | 'direct';
+
+export interface BranchChatThread {
+  id: string;
+  restaurantId: string;
+  branchId: string;
+  threadType: BranchChatThreadType;
+  titleAr: string;
+  titleEn: string;
+  directPairKey?: string;
+  participantKeys: string[];
+  createdByKey: string;
+  lastMessagePreview: string;
+  lastMessageAt: string;
+  createdAt: string;
+}
+
+export interface BranchChatMessage {
+  id: string;
+  threadId: string;
+  restaurantId: string;
+  branchId: string;
+  senderKey: string;
+  senderName: string;
+  senderRole: string;
+  content: string;
+  attachmentUrl?: string;
+  refLabel?: string;
+  reactions: Record<string, string[]>;
+  createdAt: string;
+  expiresAt?: string;
+}
+
+export interface BranchColleague {
+  key: string;
+  name: string;
+  role: string;
+  jobTitleAr: string;
+  branchId: string;
+}
+
+export interface TelegramOwnerAlertPrefs {
+  shiftCloseVariance: boolean;
+  cancellationsEdits: boolean;
+  lowStock: boolean;
+  overdueBills: boolean;
+  newOrders: boolean;
+}
+
+export interface TelegramBindingSummary {
+  id: string;
+  actorKey: string;
+  actorName: string;
+  actorRole: string;
+  branchId: string;
+  telegramUsername: string;
+  isVerified: boolean;
+  pairingCode?: string | null;
+  pairingExpiresAt?: string | null;
+}
+
+export interface TelegramBotStatusView {
+  isConfigured: boolean;
+  botUsername: string;
+  maskedToken: string;
+  isEnabled: boolean;
+  ownerAlertPrefs: TelegramOwnerAlertPrefs;
+  activeCashierAlerts: boolean;
+  captainShiftAlerts: boolean;
+  myBinding?: {
+    isVerified: boolean;
+    telegramUsername: string;
+    pairingCode?: string | null;
+    pairingExpiresAt?: string | null;
+  } | null;
+  bindings: TelegramBindingSummary[];
+}

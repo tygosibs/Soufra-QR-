@@ -247,7 +247,8 @@ export const TygosLandingHub: React.FC<TygosLandingHubProps> = ({
 
   const handleCopyUnitLink = async (unitId: TygosUnitId) => {
     if (typeof window === 'undefined') return;
-    const url = `${window.location.origin}/u/${unitId}`;
+    const unitSlug = unitId === 'soufra' ? 'soufra-qr' : unitId;
+    const url = `${window.location.origin}/u/${unitSlug}`;
     try {
       await navigator.clipboard.writeText(url);
       setCopiedUnitId(unitId);

@@ -12,7 +12,8 @@ export interface MediaUploadOptions {
     | 'platform'
     | 'backdrops'
     | 'booklets'
-    | 'themes';
+    | 'themes'
+    | 'chat';
   restaurantId?: string;
   maxDimension?: number;
   quality?: number;

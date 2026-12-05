@@ -1,13 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, BellRing, Check, RefreshCw, Volume2, Wifi, WifiOff, X } from 'lucide-react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Bell, BellRing, Check, MessageSquare, RefreshCw, Volume2, Wifi, WifiOff, X } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import {
+  installGlobalAlertAudioUnlocker,
   isAlertAudioUnlocked,
+  onAudioUnlockChange,
   playLoudOperationalAlert,
   triggerSystemPushNotification,
   unlockAlertAudioAndPermissions,
 } from '../lib/alertSound';
 import { OperationalNotification, StaffRole } from '../types/soufra';
+import { TelegramPairingQuickButton } from './dashboard/TelegramPairingQuickButton';
+
+const TeamChatWorkspace = lazy(() =>
+  import('./tygos/TeamChatWorkspace').then((m) => ({ default: m.TeamChatWorkspace })),
+);
 
 interface NotificationCenterBarProps {
   actorRole: StaffRole | 'superadmin';
@@ -36,6 +43,7 @@ export function NotificationCenterBar({
   const isEn = lang === 'en';
   const [audioUnlocked, setAudioUnlocked] = useState<boolean>(() => isAlertAudioUnlocked());
   const [syncingNow, setSyncingNow] = useState(false);
+  const [chatDrawerOpen, setChatDrawerOpen] = useState(false);
   const seenIdsRef = useRef<Set<string>>(new Set());
   const initializedRef = useRef(false);
 
@@ -101,13 +109,38 @@ export function NotificationCenterBar({
     });
   }, [notifications, actorKey, actorRole, allowedStations, assignedHallIds, assignedTableNumbers]);
 
+  useEffect(() => {
+    installGlobalAlertAudioUnlocker();
+    return onAudioUnlockChange(setAudioUnlocked);
+  }, []);
+
   // Play loud chime + system push notification whenever a NEW unseen notification arrives
   useEffect(() => {
     if (!initializedRef.current) {
+      const nowMs = Date.now();
+      let recentUrgent: OperationalNotification | null = null;
       for (const n of scopedNotifications) {
         seenIdsRef.current.add(n.id);
+        const ageMs = nowMs - Date.parse(n.createdAt || '');
+        if (
+          !recentUrgent &&
+          Number.isFinite(ageMs) &&
+          ageMs >= -5000 &&
+          ageMs < 45000 &&
+          (n.severity === 'urgent' || n.severity === 'warning')
+        ) {
+          recentUrgent = n;
+        }
       }
       initializedRef.current = true;
+      if (recentUrgent) {
+        void playLoudOperationalAlert(recentUrgent.severity);
+        triggerSystemPushNotification(
+          isEn ? recentUrgent.titleEn : recentUrgent.titleAr,
+          isEn ? recentUrgent.bodyEn : recentUrgent.bodyAr,
+          recentUrgent.id,
+        );
+      }
       return;
     }
 
@@ -117,7 +150,7 @@ export function NotificationCenterBar({
         seenIdsRef.current.add(n.id);
       }
       const latest = unseen[0];
-      playLoudOperationalAlert(latest.severity);
+      void playLoudOperationalAlert(latest.severity);
       triggerSystemPushNotification(
         isEn ? latest.titleEn : latest.titleAr,
         isEn ? latest.bodyEn : latest.bodyAr,
@@ -130,7 +163,7 @@ export function NotificationCenterBar({
     const res = await unlockAlertAudioAndPermissions();
     setAudioUnlocked(res.audioOk);
     if (res.audioOk) {
-      playLoudOperationalAlert('info');
+      void playLoudOperationalAlert('info');
     }
   };
 
@@ -155,7 +188,7 @@ export function NotificationCenterBar({
 
   return (
     <div className="space-y-2.5">
-      {/* Compact Status + Sound Unlock Strip */}
+      {/* Compact Status + Sound Unlock + Team Chat + Shift Telegram Strip */}
       <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-3">
           <span
@@ -194,7 +227,18 @@ export function NotificationCenterBar({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setChatDrawerOpen(true)}
+            className="px-2.5 py-1.5 rounded-lg border border-[#0E2356]/25 dark:border-amber-500/40 bg-[#0E2356]/5 dark:bg-amber-500/10 text-[#0E2356] dark:text-amber-300 font-bold hover:opacity-90 inline-flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <MessageSquare className="w-3.5 h-3.5" />
+            <span>{isEn ? 'Team Chat' : 'شات الفريق'}</span>
+          </button>
+
+          <TelegramPairingQuickButton />
+
           {!audioUnlocked ? (
             <button
               type="button"
@@ -222,6 +266,37 @@ export function NotificationCenterBar({
           )}
         </div>
       </div>
+
+      {/* Staff Portal Slide-Over Branch Team Chat Drawer */}
+      {chatDrawerOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+          onClick={() => setChatDrawerOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-4xl relative"
+          >
+            <button
+              type="button"
+              onClick={() => setChatDrawerOpen(false)}
+              aria-label={isEn ? 'Close Team Chat' : 'إغلاق شات الفريق'}
+              className="absolute top-2.5 end-2.5 z-20 p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 shadow-sm"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <Suspense
+              fallback={
+                <div className="p-10 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center text-xs font-bold">
+                  {isEn ? 'Opening branch team chat...' : 'جاري فتح شات فريق الفرع...'}
+                </div>
+              }
+            >
+              <TeamChatWorkspace compact />
+            </Suspense>
+          </div>
+        </div>
+      )}
 
       {/* Live Role-Scoped Operational Alerts */}
       {scopedNotifications.length > 0 && (

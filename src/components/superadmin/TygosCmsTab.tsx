@@ -802,7 +802,9 @@ export function TygosCmsTab() {
           <div className="lg:col-span-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
               <div className="text-sm font-extrabold text-slate-900 dark:text-white">
-                {isEn ? `Editing /u/${selectedUnitId}` : `تخصيص صفحة /u/${selectedUnitId}`}
+                {isEn
+                  ? `Editing /u/${selectedUnitId === 'soufra' ? 'soufra-qr' : selectedUnitId}`
+                  : `تخصيص صفحة /u/${selectedUnitId === 'soufra' ? 'soufra-qr' : selectedUnitId}`}
               </div>
               <div className="flex items-center gap-2">
                 <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-bold text-[11px]">

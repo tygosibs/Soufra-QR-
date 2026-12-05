@@ -7,6 +7,7 @@ import { SanforChatbotWidget } from './components/SanforChatbotWidget';
 import { TygosLandingHub } from './components/tygos/TygosLandingHub';
 import { TygosMiniFooter } from './components/tygos/TygosMiniFooter';
 import { getTygosUnitSpec, TYGOS_UNITS_CATALOG } from './data/tygosUnits';
+import { getRouteSeoMeta, toAbsoluteMediaUrl } from './lib/routeSeoMeta';
 import type { DashboardTab } from './components/dashboard/RestaurantDashboard';
 import type { ThemeId } from './types/soufra';
 import type { TygosUnitId } from './types/tygos';
@@ -118,31 +119,104 @@ class AppErrorBoundary extends React.Component<
   }
 }
 
-function getMenuSlugFromLocation(): string {
-  if (typeof window === 'undefined') return '';
-  const pathMatch = window.location.pathname.match(/^\/m\/([^/?#]+)/i);
+function getMenuLocationFromWindow(): { slug: string; table?: string; hall?: string } {
+  if (typeof window === 'undefined') return { slug: '' };
+  const pathMatch = window.location.pathname.match(
+    /^\/m\/([^/?#]+)(?:\/table\/([^/?#]+))?(?:\/hall\/([^/?#]+))?/i,
+  );
   if (pathMatch?.[1]) {
-    try {
-      return decodeURIComponent(pathMatch[1]).trim();
-    } catch {
-      return pathMatch[1].trim();
+    const safeDecode = (v?: string) => {
+      if (!v) return undefined;
+      try {
+        return decodeURIComponent(v).trim();
+      } catch {
+        return v.trim();
+      }
+    };
+    const params = new URLSearchParams(window.location.search);
+    return {
+      slug: safeDecode(pathMatch[1]) || '',
+      table: safeDecode(pathMatch[2]) || (params.get('table') || '').trim() || undefined,
+      hall: safeDecode(pathMatch[3]) || (params.get('hall') || '').trim() || undefined,
+    };
+  }
+  const params = new URLSearchParams(window.location.search);
+  return {
+    slug: (params.get('menu') || '').trim(),
+    table: (params.get('table') || '').trim() || undefined,
+    hall: (params.get('hall') || '').trim() || undefined,
+  };
+}
+
+function getMenuSlugFromLocation(): string {
+  return getMenuLocationFromWindow().slug;
+}
+
+function resolveUnitAlias(rawSlug: string): TygosUnitId | null {
+  const clean = rawSlug.trim().toLowerCase();
+  if (clean === 'soufra-qr' || clean === 'soufra') return 'soufra';
+  if (VALID_UNIT_IDS.has(clean)) return clean as TygosUnitId;
+  return null;
+}
+
+function getUnitRouteFromLocation(): { unitId: TygosUnitId | null; wantsSignup: boolean } {
+  if (typeof window === 'undefined') return { unitId: null, wantsSignup: false };
+  const pathMatch = window.location.pathname.match(/^\/u\/([^/?#]+)(\/signup)?\/?$/i);
+  if (pathMatch?.[1]) {
+    const resolved = resolveUnitAlias(pathMatch[1]);
+    if (resolved) {
+      const params = new URLSearchParams(window.location.search);
+      const wantsSignup =
+        Boolean(pathMatch[2]) || params.get('signup') === '1' || params.get('auth_mode') === 'signup';
+      return { unitId: resolved, wantsSignup };
     }
   }
   const params = new URLSearchParams(window.location.search);
-  return (params.get('menu') || '').trim();
+  const qUnit = resolveUnitAlias(params.get('unit') || '');
+  const wantsSignup = params.get('signup') === '1' || params.get('auth_mode') === 'signup';
+  return { unitId: qUnit, wantsSignup };
 }
 
 function getUnitIdFromLocation(): TygosUnitId | null {
-  if (typeof window === 'undefined') return null;
-  const pathMatch = window.location.pathname.match(/^\/u\/([^/?#]+)/i);
-  if (pathMatch?.[1]) {
-    const raw = pathMatch[1].trim().toLowerCase();
-    if (VALID_UNIT_IDS.has(raw)) return raw as TygosUnitId;
+  return getUnitRouteFromLocation().unitId;
+}
+
+function getAuthPortalFromLocation(): {
+  mode?: 'signin' | 'register_restaurant' | 'staff_portal';
+  portalSlug?: string;
+  portalUser?: string;
+} {
+  if (typeof window === 'undefined') return {};
+  const pathname = window.location.pathname.replace(/\/+$/, '').toLowerCase() || '/';
+  const portalMatch = window.location.pathname.match(/^\/portal\/([^/?#]+)(?:\/([^/?#]+))?\/?$/i);
+  const safeDecode = (v?: string) => {
+    if (!v) return '';
+    try {
+      return decodeURIComponent(v).trim();
+    } catch {
+      return v.trim();
+    }
+  };
+  if (portalMatch?.[1]) {
+    return {
+      mode: 'staff_portal',
+      portalSlug: safeDecode(portalMatch[1]),
+      portalUser: safeDecode(portalMatch[2]) || undefined,
+    };
   }
+  if (pathname === '/login') return { mode: 'signin' };
+  if (pathname === '/signup') return { mode: 'register_restaurant' };
+
   const params = new URLSearchParams(window.location.search);
-  const qUnit = (params.get('unit') || '').trim().toLowerCase();
-  if (VALID_UNIT_IDS.has(qUnit)) return qUnit as TygosUnitId;
-  return null;
+  const portalSlug = (params.get('portal') || '').trim();
+  const portalUser = (params.get('user') || '').trim();
+  if (portalSlug) {
+    return { mode: 'staff_portal', portalSlug, portalUser: portalUser || undefined };
+  }
+  if (params.get('admin') === '1') {
+    return { mode: params.get('auth_mode') === 'signup' ? 'register_restaurant' : 'signin' };
+  }
+  return {};
 }
 
 function getInitialRoute(): { route: MainRoute; unitId: TygosUnitId } {
@@ -150,8 +224,11 @@ function getInitialRoute(): { route: MainRoute; unitId: TygosUnitId } {
   const locUnit = getUnitIdFromLocation();
   if (locUnit) return { route: 'unit', unitId: locUnit };
   if (typeof window !== 'undefined') {
+    const cleanPath = window.location.pathname.replace(/\/+$/, '').toLowerCase();
     const params = new URLSearchParams(window.location.search);
-    if (params.get('view') === 'soufra') return { route: 'soufra_showcase', unitId: 'soufra' };
+    if (cleanPath === '/soufra-qr' || params.get('view') === 'soufra') {
+      return { route: 'soufra_showcase', unitId: 'soufra' };
+    }
   }
   return { route: 'landing', unitId: 'soufra' };
 }
@@ -222,25 +299,14 @@ function AppShell() {
 
   const clearPortalQueryParams = useCallback(() => {
     if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    if (
-      params.has('portal') ||
-      params.has('user') ||
-      params.has('admin') ||
-      params.has('signup') ||
-      params.has('auth_mode')
-    ) {
-      params.delete('portal');
-      params.delete('user');
-      params.delete('admin');
-      params.delete('signup');
-      params.delete('auth_mode');
-      const nextSearch = params.toString();
-      window.history.replaceState(
-        {},
-        '',
-        `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}`,
-      );
+    let nextPath = window.location.pathname;
+    if (/^\/(login|signup|portal\/.+)$/i.test(nextPath.replace(/\/+$/, ''))) {
+      nextPath = '/';
+    } else if (/^\/u\/[^/?#]+\/signup\/?$/i.test(nextPath)) {
+      nextPath = nextPath.replace(/\/signup\/?$/i, '');
+    }
+    if (nextPath !== window.location.pathname || window.location.search) {
+      window.history.replaceState({}, '', nextPath || '/');
     }
   }, []);
 
@@ -264,28 +330,9 @@ function AppShell() {
         if (nextRoute === 'landing') {
           window.history.replaceState({}, '', '/');
         } else if (nextRoute === 'soufra_showcase') {
-          window.history.replaceState({}, '', '/?view=soufra');
+          window.history.replaceState({}, '', '/soufra-qr');
         } else if (nextRoute !== 'menu' && nextRoute !== 'unit') {
-          const hasPath = /^\/(m|u)\/[^/?#]+/i.test(window.location.pathname);
-          const params = new URLSearchParams(window.location.search);
-          if (
-            hasPath ||
-            params.has('menu') ||
-            params.has('unit') ||
-            params.has('view') ||
-            params.has('signup') ||
-            params.has('auth_mode')
-          ) {
-            params.delete('menu');
-            params.delete('table');
-            params.delete('hall');
-            params.delete('unit');
-            params.delete('view');
-            params.delete('signup');
-            params.delete('auth_mode');
-            const nextSearch = params.toString();
-            window.history.replaceState({}, '', nextSearch ? `/?${nextSearch}` : '/');
-          }
+          window.history.replaceState({}, '', '/');
         }
       }
       setRoute(nextRoute);
@@ -305,7 +352,8 @@ function AppShell() {
       setActiveUnitId(unitId);
       setRoute('unit');
       if (typeof window !== 'undefined') {
-        window.history.replaceState({}, '', `/u/${unitId}`);
+        const unitSlug = unitId === 'soufra' ? 'soufra-qr' : unitId;
+        window.history.replaceState({}, '', `/u/${unitSlug}`);
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     },
@@ -336,73 +384,75 @@ function AppShell() {
 
   // Dynamic <title> and social share metadata per TYGOS route / unit / menu
   useEffect(() => {
-    if (typeof document === 'undefined') return;
-    let title = 'TYGOS — منظومة إدارة المطاعم والكافيهات والقرى السياحية';
-    let desc =
-      'منظومة TYGOS المعيارية للضيافة: سفرة QR، صالتي للكاشير والصالة، تكاليفي، حساباتي، فريقي، عملائي، كيان، والقائد BI بحساب واحد.';
-    let img = '/assets/aistudio/Tygos_program_logo_5b286131.png';
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    const origin = window.location.origin;
+    const unitSlug = activeUnitId === 'soufra' ? 'soufra-qr' : activeUnitId;
+    const routePath =
+      route === 'unit'
+        ? `/u/${unitSlug}`
+        : route === 'soufra_showcase'
+          ? '/soufra-qr'
+          : window.location.pathname || '/';
 
+    let override: Partial<{ title: string; description: string; imageUrl: string }> | undefined;
     if (route === 'unit') {
       const spec = getTygosUnitSpec(activeUnitId);
-      title =
-        lang === 'en'
-          ? `TYGOS · ${spec.nameEn} — ${spec.taglineEn}`
-          : `TYGOS · ${spec.nameAr} (${spec.nameEn}) — ${spec.taglineAr}`;
-      desc = lang === 'en' ? spec.taglineEn : spec.taglineAr;
-      if (activeUnitId === 'soufra') {
-        img = '/assets/aistudio/soufra_QR_logo_218efa08.png';
-      }
-    } else if (route === 'soufra_showcase') {
-      title = lang === 'en' ? 'Soufra QR — Smart Digital Menu & Ordering' : 'سفرة QR | نظام المنيو الذكي والضيافة';
-      desc =
-        lang === 'en'
-          ? 'Digital QR Menu with 75+ designs, live ordering, thermal printing, and Sanfor assistant.'
-          : 'منظومة سفرة QR للضيافة الرقمية: أكثر من 75 تصميماً للمنيو، طلبات الطاولات، شاشات المطبخ، وسنفور الشطور.';
-      img = '/assets/aistudio/soufra_QR_logo_218efa08.png';
+      override = {
+        title:
+          lang === 'en'
+            ? `TYGOS · ${spec.nameEn} — ${spec.taglineEn}`
+            : `TYGOS · ${spec.nameAr} — ${spec.taglineAr}`,
+        description: lang === 'en' ? spec.taglineEn : spec.taglineAr,
+      };
     } else if (route === 'menu') {
       const name = lang === 'en' ? activeRestaurant.nameEn : activeRestaurant.nameAr;
-      title = `${name} — ${lang === 'en' ? 'Digital Menu | Soufra QR' : 'المنيو الإلكتروني | سفرة QR'}`;
-      desc = lang === 'en' ? activeRestaurant.taglineEn : activeRestaurant.taglineAr;
-      img = activeRestaurant.logoUrl || '/assets/aistudio/soufra_QR_logo_218efa08.png';
+      override = {
+        title: `${name} — ${lang === 'en' ? 'Digital Menu | Soufra QR by TYGOS' : 'المنيو الإلكتروني | سفرة كيو آر'}`,
+        description: lang === 'en' ? activeRestaurant.taglineEn : activeRestaurant.taglineAr,
+        imageUrl: toAbsoluteMediaUrl(
+          activeRestaurant.logoUrl && !activeRestaurant.logoUrl.startsWith('data:')
+            ? activeRestaurant.logoUrl
+            : '/assets/aistudio/soufra_QR_logo_218efa08.png',
+          origin,
+        ),
+      };
     }
 
-    document.title = title;
-    setMetaContent('meta[name="description"]', desc);
-    setMetaContent('meta[property="og:title"]', title);
-    setMetaContent('meta[property="og:description"]', desc);
-    setMetaContent('meta[property="og:image"]', img);
-    setMetaContent('meta[name="twitter:title"]', title);
-    setMetaContent('meta[name="twitter:description"]', desc);
-    setMetaContent('meta[name="twitter:image"]', img);
+    const seo = getRouteSeoMeta(routePath, origin, lang, override);
+    document.title = seo.title;
+    setMetaContent('meta[name="description"]', seo.description);
+    setMetaContent('meta[property="og:title"]', seo.title);
+    setMetaContent('meta[property="og:description"]', seo.description);
+    setMetaContent('meta[property="og:url"]', seo.canonicalUrl);
+    setMetaContent('meta[property="og:image"]', seo.imageUrl);
+    setMetaContent('meta[name="twitter:title"]', seo.title);
+    setMetaContent('meta[name="twitter:description"]', seo.description);
+    setMetaContent('meta[name="twitter:image"]', seo.imageUrl);
   }, [route, activeUnitId, activeRestaurant, lang]);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const tbl = params.get('table');
-    const hall = params.get('hall');
-    const portalSlug = params.get('portal');
-    const portalUser = params.get('user');
-    const adminAccess = params.get('admin');
-    const locUnit = getUnitIdFromLocation();
-    const wantsSignup = params.get('signup') === '1' || params.get('auth_mode') === 'signup';
+    const menuLoc = getMenuLocationFromWindow();
+    const { unitId: locUnit, wantsSignup } = getUnitRouteFromLocation();
+    const portalAuth = getAuthPortalFromLocation();
 
-    if (tbl) setTableParam(tbl);
-    if (hall) setHallParam(hall);
+    if (menuLoc.table) setTableParam(menuLoc.table);
+    if (menuLoc.hall) setHallParam(menuLoc.hall);
 
     if (urlBootHandledRef.current) {
       return;
     }
 
-    if (portalSlug && !isAuthenticated) {
+    if (portalAuth.mode === 'staff_portal' && portalAuth.portalSlug && !isAuthenticated) {
       urlBootHandledRef.current = true;
+      const slugKey = portalAuth.portalSlug.toLowerCase();
       const found = restaurants.find(
         (r) =>
-          r.slug.toLowerCase() === portalSlug.toLowerCase() ||
-          (r.facilityCode && r.facilityCode.toLowerCase() === portalSlug.toLowerCase()),
+          r.slug.toLowerCase() === slugKey ||
+          (r.facilityCode && r.facilityCode.toLowerCase() === slugKey),
       );
       if (found) setActiveRestaurantId(found.id);
-      setPortalSlugParam(portalSlug);
-      if (portalUser) setPortalUserParam(portalUser);
+      setPortalSlugParam(portalAuth.portalSlug);
+      if (portalAuth.portalUser) setPortalUserParam(portalAuth.portalUser);
       setAuthTab('staff_portal');
       setAuthOpen(true);
     } else if (locUnit && wantsSignup && (!isAuthenticated || activeRestaurant.id === 'empty_placeholder')) {
@@ -410,28 +460,25 @@ function AppShell() {
       setAuthInitialUnits([locUnit]);
       setAuthTab('register_restaurant');
       setAuthOpen(true);
-    } else if (adminAccess === '1' && !isAuthenticated) {
+    } else if (portalAuth.mode && !isAuthenticated) {
       urlBootHandledRef.current = true;
-      const modeParam = params.get('auth_mode');
       if (locUnit) setAuthInitialUnits([locUnit]);
-      setAuthTab(modeParam === 'signup' ? 'register_restaurant' : 'signin');
+      setAuthTab(portalAuth.mode);
       setAuthOpen(true);
     }
   }, [isAuthenticated, activeRestaurant.id, restaurants, setActiveRestaurantId]);
 
   useEffect(() => {
-    const slug = getMenuSlugFromLocation();
+    const menuLoc = getMenuLocationFromWindow();
+    const slug = menuLoc.slug;
     if (!slug) {
       setResolvingMenu(false);
       setMenuNotFoundSlug('');
       return;
     }
     let cancelled = false;
-    const params = new URLSearchParams(window.location.search);
-    const tbl = params.get('table');
-    const hall = params.get('hall');
-    if (tbl) setTableParam(tbl);
-    if (hall) setHallParam(hall);
+    if (menuLoc.table) setTableParam(menuLoc.table);
+    if (menuLoc.hall) setHallParam(menuLoc.hall);
     setRoute('menu');
     setResolvingMenu(true);
     setMenuNotFoundSlug('');
@@ -616,13 +663,13 @@ function AppShell() {
 
   const activeUnitLabel = (() => {
     if (route === 'soufra_showcase' || route === 'menu') {
-      return { ar: 'سفرة | Soufra QR', en: 'Soufra QR' };
+      return { ar: 'سفرة كيو آر | Soufra QR', en: 'Soufra QR' };
     }
     if (route === 'kds') {
       return { ar: 'صالتي KDS | المطبخ', en: 'Salaty KDS' };
     }
     if (route === 'superadmin') {
-      return { ar: 'إدارة منظومة TYGOS', en: 'TYGOS Super Admin' };
+      return { ar: 'إدارة منظومة TYGOS (تايجوس)', en: 'TYGOS Super Admin' };
     }
     if (route === 'admin') {
       if (dashboardTab === 'taklefy_cost') return { ar: 'تكاليفي | Taklefy', en: 'Taklefy Cost & Stock' };
@@ -634,9 +681,9 @@ function AppShell() {
       if (dashboardTab === 'cashier_pos' || dashboardTab === 'captain_floor' || dashboardTab === 'host_floor') {
         return { ar: 'صالتي | Salaty POS', en: 'Salaty POS & Floor' };
       }
-      return { ar: 'سفرة | Soufra QR', en: 'Soufra QR' };
+      return { ar: 'سفرة كيو آر | Soufra QR', en: 'Soufra QR' };
     }
-    return { ar: 'سفرة | Soufra QR', en: 'Soufra QR' };
+    return { ar: 'سفرة كيو آر | Soufra QR', en: 'Soufra QR' };
   })();
 
   const routeSuspenseFallback = (

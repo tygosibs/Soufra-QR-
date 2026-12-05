@@ -2,6 +2,27 @@
 
 let sharedAudioCtx: AudioContext | null = null;
 let audioUnlocked = false;
+let globalUnlockerInstalled = false;
+const unlockListeners = new Set<(unlocked: boolean) => void>();
+
+function notifyUnlockChange(unlocked: boolean) {
+  audioUnlocked = unlocked;
+  for (const cb of unlockListeners) {
+    try {
+      cb(unlocked);
+    } catch {
+      // ignore listener errors
+    }
+  }
+}
+
+export function onAudioUnlockChange(cb: (unlocked: boolean) => void): () => void {
+  unlockListeners.add(cb);
+  cb(isAlertAudioUnlocked());
+  return () => {
+    unlockListeners.delete(cb);
+  };
+}
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -13,6 +34,37 @@ function getAudioContext(): AudioContext | null {
     sharedAudioCtx = new AudioCtx();
   }
   return sharedAudioCtx;
+}
+
+export function installGlobalAlertAudioUnlocker(): void {
+  if (typeof window === 'undefined' || globalUnlockerInstalled) return;
+  globalUnlockerInstalled = true;
+
+  const trySilentUnlock = async () => {
+    try {
+      const ctx = getAudioContext();
+      if (!ctx) return;
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
+      }
+      if (ctx.state === 'running') {
+        notifyUnlockChange(true);
+        window.removeEventListener('pointerdown', handler, true);
+        window.removeEventListener('keydown', handler, true);
+        window.removeEventListener('touchstart', handler, true);
+      }
+    } catch {
+      // keep listeners until browser permits audio resume on user gesture
+    }
+  };
+
+  const handler = () => {
+    void trySilentUnlock();
+  };
+
+  window.addEventListener('pointerdown', handler, { capture: true, passive: true });
+  window.addEventListener('keydown', handler, { capture: true, passive: true });
+  window.addEventListener('touchstart', handler, { capture: true, passive: true });
 }
 
 export async function unlockAlertAudioAndPermissions(): Promise<{
@@ -34,7 +86,7 @@ export async function unlockAlertAudioAndPermissions(): Promise<{
       gain.connect(ctx.destination);
       osc.start();
       osc.stop(ctx.currentTime + 0.02);
-      audioUnlocked = true;
+      notifyUnlockChange(true);
       audioOk = true;
     }
   } catch {
@@ -57,10 +109,12 @@ export async function unlockAlertAudioAndPermissions(): Promise<{
 }
 
 export function isAlertAudioUnlocked(): boolean {
-  return audioUnlocked || (sharedAudioCtx?.state === 'running');
+  return audioUnlocked || sharedAudioCtx?.state === 'running';
 }
 
-export function playLoudOperationalAlert(severity: 'info' | 'warning' | 'urgent' = 'urgent'): void {
+export async function playLoudOperationalAlert(
+  severity: 'info' | 'warning' | 'urgent' = 'urgent',
+): Promise<void> {
   if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
     try {
       if (severity === 'urgent') {
@@ -79,7 +133,10 @@ export function playLoudOperationalAlert(severity: 'info' | 'warning' | 'urgent'
     const ctx = getAudioContext();
     if (!ctx) return;
     if (ctx.state === 'suspended') {
-      void ctx.resume().catch(() => {});
+      await ctx.resume().catch(() => {});
+    }
+    if (ctx.state === 'running' && !audioUnlocked) {
+      notifyUnlockChange(true);
     }
 
     const now = ctx.currentTime;

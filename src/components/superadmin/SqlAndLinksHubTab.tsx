@@ -188,7 +188,7 @@ export function SqlAndLinksHubTab() {
           onClick={() => setActiveDialogBatch(SUPABASE_SQL_BATCHES[SUPABASE_SQL_BATCHES.length - 1])}
           className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0 transition"
         >
-          {isEn ? 'Open Storage & RLS Batch #11' : 'فتح دفعة الـ Storage (#11)'}
+          {isEn ? 'Open Realtime & Alerts Batch #12' : 'فتح دفعة البث اللحظي والتنبيهات (#12)'}
         </button>
       </div>
 
@@ -198,8 +198,8 @@ export function SqlAndLinksHubTab() {
           <div>
             <h3 className="text-base font-black text-slate-900 dark:text-white">
               {isEn
-                ? '1. Sequential Supabase SQL Batches (Copy in Order 1 → 11)'
-                : '١. دفعات أوامر الـ SQL المقسمة لـ Supabase (تُنسخ وتُنفذ بالترتيب من ١ إلى ١١)'}
+                ? `1. Sequential Supabase SQL Batches (Copy in Order 1 → ${SUPABASE_SQL_BATCHES.length})`
+                : `١. دفعات أوامر الـ SQL المقسمة لـ Supabase (تُنسخ وتُنفذ بالترتيب من ١ إلى ${SUPABASE_SQL_BATCHES.length})`}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {isEn
@@ -359,8 +359,8 @@ export function SqlAndLinksHubTab() {
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {isEn
-                ? 'All deep links (/u/:unit, /m/:slug, /?portal=...) work natively on Cloudflare with zero 404 errors.'
-                : 'كل الروابط الفرعية (/u/:unit و /m/:slug و /?portal=...) مضبوطة للعمل مباشرةً على Cloudflare Workers بدون أخطاء 404.'}
+                ? 'All clean campaign & portal links (/soufra-qr, /u/:unit, /m/:slug, /portal/:code) have zero "?" or "#" parameters so WhatsApp and Facebook show full link previews cleanly.'
+                : 'جميع الروابط نظيفة تماماً بدون علامات استفهام (?) أو شباك (#) مثل (/soufra-qr و /u/:unit و /m/:slug و /portal/:code) لتظهر بصورتها المصغرة كاملة في فيسبوك وواتساب.'}
             </p>
           </div>
 
@@ -697,8 +697,8 @@ export function SqlAndLinksHubTab() {
               <div>
                 <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
                   {isEn
-                    ? 'Complete TYGOS & Soufra QR URLs List'
-                    : 'كافة روابط منظومة TYGOS وسفرة QR على Cloudflare'}
+                    ? 'Complete TYGOS URLs List (Including Soufra QR)'
+                    : 'كافة روابط منظومة TYGOS (تايجوس) وبوابة سفرة كيو آر على Cloudflare'}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   {normalizedCfBase}

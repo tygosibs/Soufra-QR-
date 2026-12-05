@@ -194,7 +194,8 @@ export const TygosUnitLandingPage: React.FC<TygosUnitLandingPageProps> = ({
 
   const handleCopyShareLink = async () => {
     if (typeof window === 'undefined') return;
-    const shareUrl = `${window.location.origin}/u/${unitId}`;
+    const unitSlug = unitId === 'soufra' ? 'soufra-qr' : unitId;
+    const shareUrl = `${window.location.origin}/u/${unitSlug}`;
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopiedLink(true);

@@ -166,9 +166,9 @@ export function TablesQrTab({ onOpenTableMenu }: TablesQrTabProps) {
 
   const targetMenuSlug = activeBranch?.menuSlug || activeRestaurant.slug;
   const qrTargetUrl = selectedTable
-    ? `${window.location.origin}/m/${encodeURIComponent(targetMenuSlug)}?table=${encodeURIComponent(
+    ? `${window.location.origin}/m/${encodeURIComponent(targetMenuSlug)}/table/${encodeURIComponent(
         selectedTable.tableNumber,
-      )}&hall=${encodeURIComponent(selectedTable.hallNameEn)}`
+      )}`
     : `${window.location.origin}/m/${encodeURIComponent(targetMenuSlug)}`;
 
   return (

@@ -45,7 +45,7 @@ export function buildCloudflareRoutesDirectory(
     {
       id: 'hub-main',
       category: 'hub',
-      labelAr: 'الصفحة الرئيسية لمنظومة TYGOS الأم',
+      labelAr: 'الصفحة الرئيسية لمنظومة تايجوس (TYGOS) الأم',
       labelEn: 'TYGOS Parent Ecosystem Hub',
       path: '/',
       fullUrl: `${base}/`,
@@ -54,11 +54,11 @@ export function buildCloudflareRoutesDirectory(
     {
       id: 'hub-soufra',
       category: 'hub',
-      labelAr: 'واجهة سفرة QR التفاعلية والسمات',
+      labelAr: 'بوابة سفرة كيو آر والسمات التفاعلية',
       labelEn: 'Soufra QR Showcase & Theme Library',
-      path: '/?view=soufra',
-      fullUrl: `${base}/?view=soufra`,
-      badge: 'SOUFRA',
+      path: '/soufra-qr',
+      fullUrl: `${base}/soufra-qr`,
+      badge: 'SOUFRA QR',
     },
   ];
 
@@ -80,8 +80,8 @@ export function buildCloudflareRoutesDirectory(
       category: 'unit_signups',
       labelAr: `رابط إعلان / تسجيل مباشر في باقة ${unit.nameAr} (فقط)`,
       labelEn: `Direct Signup Link — ${unit.nameEn} Only`,
-      path: `/u/${unit.slug}?signup=1`,
-      fullUrl: `${base}/u/${unit.slug}?signup=1`,
+      path: `/u/${unit.slug}/signup`,
+      fullUrl: `${base}/u/${unit.slug}/signup`,
       badge: `${unit.code} · SIGNUP`,
     });
   }
@@ -123,8 +123,8 @@ export function buildCloudflareRoutesDirectory(
       category: 'portals',
       labelAr: 'دخول الملاك والإدارة والمنشآت',
       labelEn: 'Owners & Management Sign-In',
-      path: '/?admin=1',
-      fullUrl: `${base}/?admin=1`,
+      path: '/login',
+      fullUrl: `${base}/login`,
       badge: 'AUTH',
     },
     {
@@ -132,8 +132,8 @@ export function buildCloudflareRoutesDirectory(
       category: 'portals',
       labelAr: 'تسجيل مطعم / منشأة جديدة (مجاناً)',
       labelEn: 'New Restaurant Registration (Free Trial)',
-      path: '/?admin=1&auth_mode=signup',
-      fullUrl: `${base}/?admin=1&auth_mode=signup`,
+      path: '/signup',
+      fullUrl: `${base}/signup`,
       badge: 'SIGNUP',
     },
   );
@@ -146,8 +146,8 @@ export function buildCloudflareRoutesDirectory(
       category: 'portals',
       labelAr: `بوابة الموظفين: ${rest.nameAr} (${portalKey})`,
       labelEn: `Staff Portal: ${rest.nameEn || rest.nameAr} (${portalKey})`,
-      path: `/?portal=${encodeURIComponent(portalKey)}`,
-      fullUrl: `${base}/?portal=${encodeURIComponent(portalKey)}`,
+      path: `/portal/${encodeURIComponent(portalKey)}`,
+      fullUrl: `${base}/portal/${encodeURIComponent(portalKey)}`,
       badge: portalKey,
     });
   }
@@ -235,8 +235,8 @@ CREATE TABLE IF NOT EXISTS public.profiles (
 
 CREATE TABLE IF NOT EXISTS public.platform_settings (
   id text PRIMARY KEY DEFAULT 'global',
-  platform_name text NOT NULL DEFAULT 'Soufra QR',
-  platform_name_ar text NOT NULL DEFAULT 'سفرة QR',
+  platform_name text NOT NULL DEFAULT 'TYGOS',
+  platform_name_ar text NOT NULL DEFAULT 'تايجوس',
   support_whatsapp text NOT NULL DEFAULT '',
   hero_title_ar text NOT NULL DEFAULT 'حوّل مسح كود الطاولة إلى طلب فوري، توزيع دقيق على المطبخ، وإيصال واتساب',
   hero_title_en text NOT NULL DEFAULT 'Turn Every Table Scan Into Instant Orders, Kitchen Precision & WhatsApp Receipts',
@@ -2709,7 +2709,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
   GRANT USAGE, SELECT ON SEQUENCES TO anon, authenticated;
 
 INSERT INTO public.platform_settings (id, platform_name, platform_name_ar)
-VALUES ('global', 'Soufra QR', 'سفرة QR')
+VALUES ('global', 'TYGOS', 'تايجوس')
 ON CONFLICT (id) DO NOTHING;
 
 -- Supabase Realtime Publication
@@ -2778,5 +2778,955 @@ CREATE POLICY "tygos_media_owner_delete"
 SELECT
   (SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public') AS public_tables_count,
   (SELECT id FROM storage.buckets WHERE id = 'tygos-media') AS media_bucket_ready;`,
+  },
+  {
+    id: 'batch-12-realtime-notifications-fixes',
+    order: 12,
+    titleAr: 'الدفعة ١٢: إصلاح اللحظية (Realtime) والإشعارات الدائمة وتسريع الطلبات',
+    titleEn: 'Batch 12: Realtime REPLICA IDENTITY FULL, Persistent Alerts & Hotfix',
+    summaryAr:
+      'تفعيل REPLICA IDENTITY FULL لكل جداول التشغيل وTYGOS لضمان عدم سقوط أي تحديثات، إنشاء جدول الإشعارات التشغيلية operational_notifications، معالجة تضخم حمولات الطلبات في بوابة الموظفين، وتحديث علامة المنصة إلى تايجوس (TYGOS).',
+    summaryEn:
+      'Enables REPLICA IDENTITY FULL on all live operational & TYGOS tables, adds durable operational_notifications table + RPCs, optimizes staff_load_workspace to keep all open orders + latest 200 history, and sets TYGOS platform defaults.',
+    highlightsAr: [
+      'REPLICA IDENTITY FULL (15 جدول)',
+      'operational_notifications',
+      'emit_operational_notification',
+      'staff_load_workspace المحسّنة',
+      'TYGOS Branding Update',
+    ],
+    sql: `-- ============================================================================
+-- TYGOS (تايجوس) — BATCH 12/12: REALTIME HOTFIX, PERSISTENT ALERTS & PERFORMANCE
+-- Idempotent & safe for repeated execution (<= 400 lines)
+-- ============================================================================
+
+-- 1. Persistent Operational Notifications Table (prevents alert loss across reloads)
+CREATE TABLE IF NOT EXISTS public.operational_notifications (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  category text NOT NULL DEFAULT 'new_order',
+  target_roles jsonb NOT NULL DEFAULT '["owner"]'::jsonb,
+  target_stations jsonb NOT NULL DEFAULT '[]'::jsonb,
+  target_hall_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
+  target_table_numbers jsonb NOT NULL DEFAULT '[]'::jsonb,
+  title_ar text NOT NULL DEFAULT '',
+  title_en text NOT NULL DEFAULT '',
+  body_ar text NOT NULL DEFAULT '',
+  body_en text NOT NULL DEFAULT '',
+  severity text NOT NULL DEFAULT 'urgent' CHECK (severity IN ('info', 'warning', 'urgent')),
+  dismissed_by_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_op_notif_rest_created
+  ON public.operational_notifications (restaurant_id, created_at DESC);
+
+-- 2. Performance Indexes for Instant Order Dispatch & KDS Lookups
+CREATE INDEX IF NOT EXISTS idx_orders_rest_status_created
+  ON public.orders (restaurant_id, status, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_order_items_order_id
+  ON public.order_items (order_id);
+
+CREATE INDEX IF NOT EXISTS idx_order_items_rest_id
+  ON public.order_items (restaurant_id);
+
+CREATE INDEX IF NOT EXISTS idx_service_calls_rest_created
+  ON public.service_calls (restaurant_id, created_at DESC);
+
+-- 3. Enable RLS & Tenant Policies on Operational Notifications
+ALTER TABLE public.operational_notifications ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "op_notif_tenant_access" ON public.operational_notifications;
+CREATE POLICY "op_notif_tenant_access" ON public.operational_notifications
+  FOR ALL USING (public.has_restaurant_access(restaurant_id))
+  WITH CHECK (public.has_restaurant_access(restaurant_id));
+
+GRANT SELECT, INSERT, UPDATE ON public.operational_notifications TO authenticated;
+
+-- 4. REPLICA IDENTITY FULL + Complete Realtime Publication Coverage
+DO $$
+DECLARE
+  rt text;
+BEGIN
+  FOREACH rt IN ARRAY ARRAY[
+    'orders',
+    'order_items',
+    'restaurant_tables',
+    'service_calls',
+    'shifts',
+    'drawer_expenses',
+    'restaurants',
+    'operational_notifications',
+    'tygos_warehouses',
+    'tygos_inventory_items',
+    'tygos_purchase_orders',
+    'tygos_accounts',
+    'tygos_journal_entries',
+    'tygos_hr_profiles'
+  ]
+  LOOP
+    BEGIN
+      EXECUTE format('ALTER TABLE public.%I REPLICA IDENTITY FULL;', rt);
+    EXCEPTION WHEN undefined_table THEN
+      NULL;
+    END;
+
+    IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
+      BEGIN
+        EXECUTE format('ALTER PUBLICATION supabase_realtime ADD TABLE public.%I;', rt);
+      EXCEPTION WHEN duplicate_object OR undefined_table THEN
+        NULL;
+      END;
+    END IF;
+  END LOOP;
+END;
+$$;
+
+-- 5. Notification RPCs (Works seamlessly for Guests, Portal Staff & Owners)
+CREATE OR REPLACE FUNCTION public.emit_operational_notification(
+  p_rest_id uuid,
+  p_notif jsonb
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_id uuid;
+  v_sev text;
+BEGIN
+  IF p_rest_id IS NULL OR NOT EXISTS (
+    SELECT 1 FROM public.restaurants r
+    WHERE r.id = p_rest_id AND (r.is_suspended = false OR public.has_restaurant_access(p_rest_id))
+  ) THEN
+    RETURN false;
+  END IF;
+
+  v_id := coalesce(public.safe_uuid(p_notif ->> 'id'), gen_random_uuid());
+  v_sev := CASE WHEN (p_notif ->> 'severity') IN ('info', 'warning', 'urgent') THEN (p_notif ->> 'severity') ELSE 'urgent' END;
+
+  INSERT INTO public.operational_notifications (
+    id, restaurant_id, category, target_roles, target_stations,
+    target_hall_ids, target_table_numbers, title_ar, title_en,
+    body_ar, body_en, severity, dismissed_by_ids, created_at
+  ) VALUES (
+    v_id,
+    p_rest_id,
+    coalesce(nullif(p_notif ->> 'category', ''), 'new_order'),
+    coalesce(p_notif -> 'targetRoles', '["owner"]'::jsonb),
+    coalesce(p_notif -> 'targetStations', '[]'::jsonb),
+    coalesce(p_notif -> 'targetHallIds', '[]'::jsonb),
+    coalesce(p_notif -> 'targetTableNumbers', '[]'::jsonb),
+    coalesce(p_notif ->> 'titleAr', ''),
+    coalesce(p_notif ->> 'titleEn', ''),
+    coalesce(p_notif ->> 'bodyAr', ''),
+    coalesce(p_notif ->> 'bodyEn', ''),
+    v_sev,
+    '[]'::jsonb,
+    coalesce(NULLIF(p_notif ->> 'createdAt', '')::timestamptz, now())
+  )
+  ON CONFLICT (id) DO NOTHING;
+
+  RETURN true;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.staff_ack_notification(
+  p_rest_id uuid,
+  p_notif_id uuid,
+  p_actor_key text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_actor text := trim(coalesce(p_actor_key, ''));
+BEGIN
+  IF p_rest_id IS NULL OR p_notif_id IS NULL OR v_actor = '' THEN
+    RETURN false;
+  END IF;
+
+  UPDATE public.operational_notifications
+  SET dismissed_by_ids = CASE
+    WHEN dismissed_by_ids ? v_actor THEN dismissed_by_ids
+    ELSE dismissed_by_ids || jsonb_build_array(v_actor)
+  END
+  WHERE id = p_notif_id AND restaurant_id = p_rest_id;
+
+  RETURN FOUND;
+END;
+$$;
+
+-- 6. Optimized staff_load_workspace (keeps ALL open orders + latest 200 completed + live alerts)
+CREATE OR REPLACE FUNCTION public.staff_load_workspace(p_rest_id uuid, p_staff_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_result jsonb;
+BEGIN
+  IF NOT public.is_verified_portal_staff(p_rest_id, p_staff_id) THEN
+    RETURN NULL;
+  END IF;
+
+  WITH target_orders AS (
+    SELECT o.*
+    FROM public.orders o
+    WHERE o.restaurant_id = p_rest_id
+      AND o.status NOT IN ('completed', 'cancelled')
+    UNION
+    (
+      SELECT o.*
+      FROM public.orders o
+      WHERE o.restaurant_id = p_rest_id
+      ORDER BY o.created_at DESC
+      LIMIT 200
+    )
+  )
+  SELECT jsonb_build_object(
+    'tables', coalesce((SELECT jsonb_agg(to_jsonb(t)) FROM public.restaurant_tables t WHERE t.restaurant_id = p_rest_id), '[]'::jsonb),
+    'halls', coalesce((SELECT jsonb_agg(to_jsonb(h)) FROM public.halls h WHERE h.restaurant_id = p_rest_id), '[]'::jsonb),
+    'shifts', coalesce((
+      SELECT jsonb_agg(to_jsonb(sh) ORDER BY sh.started_at DESC)
+      FROM (SELECT * FROM public.shifts WHERE restaurant_id = p_rest_id ORDER BY started_at DESC LIMIT 60) sh
+    ), '[]'::jsonb),
+    'expenses', coalesce((
+      SELECT jsonb_agg(to_jsonb(ex) ORDER BY ex.created_at DESC)
+      FROM (SELECT * FROM public.drawer_expenses WHERE restaurant_id = p_rest_id ORDER BY created_at DESC LIMIT 100) ex
+    ), '[]'::jsonb),
+    'orders', coalesce((
+      SELECT jsonb_agg(
+        to_jsonb(o) || jsonb_build_object(
+          'items', coalesce((SELECT jsonb_agg(to_jsonb(oi)) FROM public.order_items oi WHERE oi.order_id = o.id), '[]'::jsonb)
+        )
+        ORDER BY o.created_at DESC
+      )
+      FROM target_orders o
+    ), '[]'::jsonb),
+    'serviceCalls', coalesce((
+      SELECT jsonb_agg(to_jsonb(sc) ORDER BY sc.created_at DESC)
+      FROM (SELECT * FROM public.service_calls WHERE restaurant_id = p_rest_id ORDER BY created_at DESC LIMIT 80) sc
+    ), '[]'::jsonb),
+    'notifications', coalesce((
+      SELECT jsonb_agg(to_jsonb(nf) ORDER BY nf.created_at DESC)
+      FROM (
+        SELECT * FROM public.operational_notifications
+        WHERE restaurant_id = p_rest_id AND created_at > now() - interval '24 hours'
+        ORDER BY created_at DESC
+        LIMIT 45
+      ) nf
+    ), '[]'::jsonb)
+  ) INTO v_result;
+
+  RETURN v_result;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.emit_operational_notification(uuid, jsonb) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.staff_ack_notification(uuid, uuid, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.staff_load_workspace(uuid, uuid) TO anon, authenticated;
+
+-- 7. Update Global Platform Brand from Legacy Name to TYGOS (تايجوس)
+UPDATE public.platform_settings
+SET platform_name = 'TYGOS',
+    platform_name_ar = 'تايجوس',
+    platform_logo_url = CASE
+      WHEN coalesce(platform_logo_url, '') IN ('', '/assets/aistudio/soufra_QR_logo_3920b39d.png', '/assets/aistudio/soufra_QR_logo_218efa08.png')
+        THEN '/assets/aistudio/Tygos_program_logo_5b286131.png'
+      ELSE platform_logo_url
+    END,
+    updated_at = now()
+WHERE id = 'global';
+
+-- Verification Output
+SELECT
+  'ok' AS batch12_status,
+  (SELECT count(*) FROM pg_publication_tables WHERE pubname = 'supabase_realtime' AND schemaname = 'public') AS realtime_tables_count,
+  (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relreplident = 'f') AS replica_identity_full_count,
+  (SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'operational_notifications') AS notifications_table_ready;`,
+  },
+  {
+    id: 'batch-13-branch-team-chat-30d',
+    order: 13,
+    titleAr: 'الدفعة ١٣: شات الفروع الداخلي (٣ أنواع وحذف بعد ٣٠ يوماً)',
+    titleEn: 'Batch 13: Branch-Scoped 30-Day Team Chat (Management, General, Direct)',
+    summaryAr:
+      'إنشاء جداول ودوال الشات الداخلي المعزول لكل فرع بأنواعه الثلاثة (جروب الإدارة، الجروب العام للفرع، والمحادثة الخاصة بين موظفي نفس الفرع) مع حفظ الرسائل لمدة ٣٠ يوماً فقط وحذف تلقائي للمنتهي صلاحيته وتفعيل البث اللحظي.',
+    summaryEn:
+      'Adds branch-isolated internal team chat (Management Group, Branch General, 1-on-1 Direct) with 30-day automatic message retention, Realtime publication, and secure staff/owner RPCs.',
+    highlightsAr: [
+      'branch_chat_threads',
+      'branch_chat_messages (30d TTL)',
+      'Management / General / Private DM',
+      'Realtime REPLICA IDENTITY FULL',
+    ],
+    sql: `-- ============================================================================
+-- TYGOS (تايجوس) — BATCH 13: BRANCH-SCOPED TEAM CHAT (30-DAY RETENTION)
+-- Idempotent & safe for repeated execution (<= 400 lines)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.branch_chat_threads (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  branch_id text NOT NULL DEFAULT 'main',
+  thread_type text NOT NULL CHECK (thread_type IN ('management', 'branch_general', 'direct')),
+  title_ar text NOT NULL DEFAULT '',
+  title_en text NOT NULL DEFAULT '',
+  direct_pair_key text NOT NULL DEFAULT '',
+  participant_keys jsonb NOT NULL DEFAULT '[]'::jsonb,
+  created_by_key text NOT NULL DEFAULT '',
+  last_message_preview text NOT NULL DEFAULT '',
+  last_message_at timestamptz NOT NULL DEFAULT now(),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_chat_threads_direct_pair
+  ON public.branch_chat_threads (restaurant_id, branch_id, direct_pair_key)
+  WHERE thread_type = 'direct' AND direct_pair_key <> '';
+CREATE INDEX IF NOT EXISTS idx_chat_threads_rest_branch
+  ON public.branch_chat_threads (restaurant_id, branch_id, last_message_at DESC);
+
+CREATE TABLE IF NOT EXISTS public.branch_chat_messages (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  thread_id uuid NOT NULL REFERENCES public.branch_chat_threads(id) ON DELETE CASCADE,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  branch_id text NOT NULL DEFAULT 'main',
+  sender_key text NOT NULL,
+  sender_name text NOT NULL DEFAULT '',
+  sender_role text NOT NULL DEFAULT 'owner',
+  content text NOT NULL DEFAULT '',
+  attachment_url text NOT NULL DEFAULT '',
+  ref_label text NOT NULL DEFAULT '',
+  reactions jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL DEFAULT (now() + interval '30 days')
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_msgs_thread_created
+  ON public.branch_chat_messages (thread_id, created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_chat_msgs_expires
+  ON public.branch_chat_messages (expires_at);
+
+ALTER TABLE public.branch_chat_threads ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.branch_chat_messages ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "chat_threads_owner_access" ON public.branch_chat_threads;
+CREATE POLICY "chat_threads_owner_access" ON public.branch_chat_threads
+  FOR ALL USING (public.has_restaurant_access(restaurant_id))
+  WITH CHECK (public.has_restaurant_access(restaurant_id));
+
+DROP POLICY IF EXISTS "chat_messages_owner_access" ON public.branch_chat_messages;
+CREATE POLICY "chat_messages_owner_access" ON public.branch_chat_messages
+  FOR ALL USING (public.has_restaurant_access(restaurant_id) AND expires_at > now())
+  WITH CHECK (public.has_restaurant_access(restaurant_id));
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.branch_chat_threads TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.branch_chat_messages TO authenticated;
+
+DO $$
+DECLARE rt text;
+BEGIN
+  FOREACH rt IN ARRAY ARRAY['branch_chat_threads', 'branch_chat_messages'] LOOP
+    EXECUTE format('ALTER TABLE public.%I REPLICA IDENTITY FULL;', rt);
+    IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
+      BEGIN
+        EXECUTE format('ALTER PUBLICATION supabase_realtime ADD TABLE public.%I;', rt);
+      EXCEPTION WHEN duplicate_object THEN NULL;
+      END;
+    END IF;
+  END LOOP;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public._chat_resolve_actor(
+  p_rest_id uuid,
+  p_staff_id uuid,
+  p_branch_id text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_branch text := coalesce(nullif(trim(p_branch_id), ''), 'main');
+  v_rest record;
+  v_st record;
+BEGIN
+  IF p_rest_id IS NULL THEN RETURN NULL; END IF;
+  SELECT id, owner_id, owner_name INTO v_rest FROM public.restaurants WHERE id = p_rest_id;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+
+  IF p_staff_id IS NOT NULL THEN
+    SELECT id, name, role, branch_id, is_active, suspended_type, suspended_until
+    INTO v_st
+    FROM public.staff_members
+    WHERE id = p_staff_id AND restaurant_id = p_rest_id AND is_active = true;
+    IF NOT FOUND THEN RETURN NULL; END IF;
+    IF v_st.suspended_type = 'indefinite'
+       OR (v_st.suspended_type = 'timed' AND v_st.suspended_until IS NOT NULL AND v_st.suspended_until > now()) THEN
+      RETURN NULL;
+    END IF;
+    IF coalesce(v_st.branch_id, '') <> ''
+       AND v_st.branch_id <> v_branch
+       AND v_st.role NOT IN ('owner', 'general_manager') THEN
+      RETURN NULL;
+    END IF;
+    RETURN jsonb_build_object(
+      'actorKey', v_st.id::text,
+      'name', v_st.name,
+      'role', v_st.role,
+      'branchId', CASE WHEN v_st.role IN ('owner', 'general_manager') THEN v_branch ELSE coalesce(nullif(v_st.branch_id, ''), v_branch) END,
+      'isMgmt', (v_st.role IN ('owner', 'general_manager', 'manager', 'branch_manager', 'accountant', 'hall_manager'))
+    );
+  END IF;
+
+  IF public.has_restaurant_access(p_rest_id) THEN
+    RETURN jsonb_build_object(
+      'actorKey', 'owner',
+      'name', coalesce(nullif(v_rest.owner_name, ''), 'مالك المنشأة'),
+      'role', 'owner',
+      'branchId', v_branch,
+      'isMgmt', true
+    );
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.chat_load_branch_workspace(
+  p_rest_id uuid,
+  p_staff_id uuid DEFAULT NULL,
+  p_branch_id text DEFAULT 'main'
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_actor jsonb := public._chat_resolve_actor(p_rest_id, p_staff_id, p_branch_id);
+  v_key text;
+  v_branch text;
+  v_is_mgmt boolean;
+BEGIN
+  IF v_actor IS NULL THEN RETURN NULL; END IF;
+  v_key := v_actor ->> 'actorKey';
+  v_branch := v_actor ->> 'branchId';
+  v_is_mgmt := (v_actor ->> 'isMgmt')::boolean;
+
+  DELETE FROM public.branch_chat_messages WHERE restaurant_id = p_rest_id AND expires_at <= now();
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.branch_chat_threads
+    WHERE restaurant_id = p_rest_id AND branch_id = v_branch AND thread_type = 'branch_general'
+  ) THEN
+    INSERT INTO public.branch_chat_threads (restaurant_id, branch_id, thread_type, title_ar, title_en, created_by_key)
+    VALUES (p_rest_id, v_branch, 'branch_general', 'الجروب العام للفرع', 'Branch General Chat', 'owner');
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.branch_chat_threads
+    WHERE restaurant_id = p_rest_id AND branch_id = v_branch AND thread_type = 'management'
+  ) THEN
+    INSERT INTO public.branch_chat_threads (restaurant_id, branch_id, thread_type, title_ar, title_en, participant_keys, created_by_key)
+    VALUES (p_rest_id, v_branch, 'management', 'جروب الإدارة والمشرفين', 'Management Group', '["owner"]'::jsonb, 'owner');
+  END IF;
+
+  RETURN jsonb_build_object(
+    'actorKey', v_key,
+    'actorRole', v_actor ->> 'role',
+    'actorName', v_actor ->> 'name',
+    'branchId', v_branch,
+    'threads', coalesce((
+      SELECT jsonb_agg(to_jsonb(th) ORDER BY
+        CASE th.thread_type WHEN 'management' THEN 1 WHEN 'branch_general' THEN 2 ELSE 3 END,
+        th.last_message_at DESC)
+      FROM public.branch_chat_threads th
+      WHERE th.restaurant_id = p_rest_id AND th.branch_id = v_branch
+        AND (
+          th.thread_type = 'branch_general'
+          OR (th.thread_type = 'management' AND (v_is_mgmt OR th.participant_keys ? v_key))
+          OR (th.thread_type = 'direct' AND th.participant_keys ? v_key)
+        )
+    ), '[]'::jsonb),
+    'messages', coalesce((
+      SELECT jsonb_agg(to_jsonb(m) ORDER BY m.created_at ASC)
+      FROM (
+        SELECT msg.* FROM public.branch_chat_messages msg
+        JOIN public.branch_chat_threads th ON th.id = msg.thread_id
+        WHERE msg.restaurant_id = p_rest_id AND msg.branch_id = v_branch AND msg.expires_at > now()
+          AND (
+            th.thread_type = 'branch_general'
+            OR (th.thread_type = 'management' AND (v_is_mgmt OR th.participant_keys ? v_key))
+            OR (th.thread_type = 'direct' AND th.participant_keys ? v_key)
+          )
+        ORDER BY msg.created_at DESC LIMIT 350
+      ) m
+    ), '[]'::jsonb),
+    'colleagues', coalesce((
+      SELECT jsonb_agg(c) FROM (
+        SELECT jsonb_build_object(
+          'key', 'owner', 'name', coalesce(nullif(r.owner_name, ''), 'المالك'),
+          'role', 'owner', 'jobTitleAr', 'مالك المنشأة', 'branchId', 'all'
+        ) AS c FROM public.restaurants r WHERE r.id = p_rest_id
+        UNION ALL
+        SELECT jsonb_build_object(
+          'key', s.id::text, 'name', s.name, 'role', s.role,
+          'jobTitleAr', coalesce(nullif(s.job_title_name, ''), s.role), 'branchId', coalesce(s.branch_id, '')
+        ) AS c
+        FROM public.staff_members s
+        WHERE s.restaurant_id = p_rest_id AND s.is_active = true
+          AND (coalesce(s.branch_id, '') = '' OR s.branch_id = v_branch OR s.role IN ('owner', 'general_manager'))
+      ) u
+    ), '[]'::jsonb)
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.chat_open_or_create_thread(
+  p_rest_id uuid, p_staff_id uuid DEFAULT NULL, p_branch_id text DEFAULT 'main',
+  p_thread_type text DEFAULT 'direct', p_title_ar text DEFAULT '', p_title_en text DEFAULT '', p_target_keys jsonb DEFAULT '[]'::jsonb
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_actor jsonb := public._chat_resolve_actor(p_rest_id, p_staff_id, p_branch_id);
+  v_key text;
+  v_branch text;
+  v_other text;
+  v_pair text;
+  v_row public.branch_chat_threads%ROWTYPE;
+BEGIN
+  IF v_actor IS NULL THEN RETURN NULL; END IF;
+  v_key := v_actor ->> 'actorKey';
+  v_branch := v_actor ->> 'branchId';
+
+  IF p_thread_type = 'direct' THEN
+    v_other := trim(coalesce(p_target_keys ->> 0, ''));
+    IF v_other = '' OR v_other = v_key THEN RETURN NULL; END IF;
+    v_pair := least(v_key, v_other) || '__' || greatest(v_key, v_other);
+    SELECT * INTO v_row FROM public.branch_chat_threads
+    WHERE restaurant_id = p_rest_id AND branch_id = v_branch AND thread_type = 'direct' AND direct_pair_key = v_pair LIMIT 1;
+    IF NOT FOUND THEN
+      INSERT INTO public.branch_chat_threads (
+        restaurant_id, branch_id, thread_type, title_ar, title_en, direct_pair_key, participant_keys, created_by_key
+      ) VALUES (
+        p_rest_id, v_branch, 'direct', coalesce(nullif(p_title_ar, ''), 'محادثة خاصة'),
+        coalesce(nullif(p_title_en, ''), 'Direct Message'), v_pair, jsonb_build_array(v_key, v_other), v_key
+      ) RETURNING * INTO v_row;
+    END IF;
+    RETURN to_jsonb(v_row);
+  ELSIF p_thread_type = 'management' THEN
+    IF NOT ((v_actor ->> 'isMgmt')::boolean) THEN RETURN NULL; END IF;
+    INSERT INTO public.branch_chat_threads (
+      restaurant_id, branch_id, thread_type, title_ar, title_en, participant_keys, created_by_key
+    ) VALUES (
+      p_rest_id, v_branch, 'management', coalesce(nullif(trim(p_title_ar), ''), 'مجموعة إدارة جديدة'),
+      coalesce(nullif(trim(p_title_en), ''), 'Management Room'),
+      CASE WHEN jsonb_typeof(p_target_keys) = 'array' THEN (p_target_keys || jsonb_build_array(v_key)) ELSE jsonb_build_array(v_key) END,
+      v_key
+    ) RETURNING * INTO v_row;
+    RETURN to_jsonb(v_row);
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.chat_send_message(
+  p_rest_id uuid, p_staff_id uuid DEFAULT NULL, p_thread_id uuid DEFAULT NULL,
+  p_content text DEFAULT '', p_attachment_url text DEFAULT '', p_ref_label text DEFAULT ''
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_th public.branch_chat_threads%ROWTYPE;
+  v_actor jsonb;
+  v_key text;
+  v_msg public.branch_chat_messages%ROWTYPE;
+BEGIN
+  IF p_thread_id IS NULL THEN RETURN NULL; END IF;
+  SELECT * INTO v_th FROM public.branch_chat_threads WHERE id = p_thread_id AND restaurant_id = p_rest_id;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+
+  v_actor := public._chat_resolve_actor(p_rest_id, p_staff_id, v_th.branch_id);
+  IF v_actor IS NULL THEN RETURN NULL; END IF;
+  v_key := v_actor ->> 'actorKey';
+
+  IF v_th.thread_type = 'direct' AND NOT (v_th.participant_keys ? v_key) THEN RETURN NULL; END IF;
+  IF v_th.thread_type = 'management' AND NOT ((v_actor ->> 'isMgmt')::boolean OR v_th.participant_keys ? v_key) THEN RETURN NULL; END IF;
+  IF trim(coalesce(p_content, '')) = '' AND trim(coalesce(p_attachment_url, '')) = '' THEN RETURN NULL; END IF;
+
+  INSERT INTO public.branch_chat_messages (
+    thread_id, restaurant_id, branch_id, sender_key, sender_name, sender_role,
+    content, attachment_url, ref_label, expires_at
+  ) VALUES (
+    v_th.id, p_rest_id, v_th.branch_id, v_key, v_actor ->> 'name', v_actor ->> 'role',
+    left(trim(coalesce(p_content, '')), 2000), trim(coalesce(p_attachment_url, '')),
+    left(trim(coalesce(p_ref_label, '')), 60), now() + interval '30 days'
+  ) RETURNING * INTO v_msg;
+
+  UPDATE public.branch_chat_threads
+  SET last_message_preview = coalesce(nullif(left(trim(p_content), 90), ''), '📷 صورة مرفقة'), last_message_at = now()
+  WHERE id = v_th.id;
+  RETURN to_jsonb(v_msg);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.chat_react_message(
+  p_rest_id uuid, p_staff_id uuid DEFAULT NULL, p_message_id uuid DEFAULT NULL, p_emoji text DEFAULT '👍'
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_msg public.branch_chat_messages%ROWTYPE;
+  v_actor jsonb;
+  v_key text;
+  v_arr jsonb;
+BEGIN
+  IF p_message_id IS NULL OR trim(coalesce(p_emoji, '')) = '' THEN RETURN NULL; END IF;
+  SELECT * INTO v_msg FROM public.branch_chat_messages WHERE id = p_message_id AND restaurant_id = p_rest_id;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  v_actor := public._chat_resolve_actor(p_rest_id, p_staff_id, v_msg.branch_id);
+  IF v_actor IS NULL THEN RETURN NULL; END IF;
+  v_key := v_actor ->> 'actorKey';
+
+  v_arr := coalesce(v_msg.reactions -> p_emoji, '[]'::jsonb);
+  IF v_arr ? v_key THEN
+    v_arr := coalesce((SELECT jsonb_agg(x) FROM jsonb_array_elements(v_arr) x WHERE x #>> '{}' <> v_key), '[]'::jsonb);
+  ELSE
+    v_arr := v_arr || jsonb_build_array(v_key);
+  END IF;
+
+  UPDATE public.branch_chat_messages
+  SET reactions = jsonb_set(coalesce(reactions, '{}'::jsonb), ARRAY[p_emoji], v_arr, true)
+  WHERE id = v_msg.id RETURNING * INTO v_msg;
+  RETURN to_jsonb(v_msg);
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.chat_load_branch_workspace(uuid, uuid, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.chat_open_or_create_thread(uuid, uuid, text, text, text, text, jsonb) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.chat_send_message(uuid, uuid, uuid, text, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.chat_react_message(uuid, uuid, uuid, text) TO anon, authenticated;
+
+SELECT
+  'ok' AS batch13_status,
+  (SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('branch_chat_threads','branch_chat_messages')) AS chat_tables_ready;`,
+  },
+  {
+    id: 'batch-14-per-restaurant-telegram-bot',
+    order: 14,
+    titleAr: 'الدفعة ١٤: بوت تليجرام المستقل لكل مطعم (بالوردية الفعّالة)',
+    titleEn: 'Batch 14: Per-Restaurant Shift-Scoped Telegram Bot & Secret Isolation',
+    summaryAr:
+      'إنشاء جداول بوت التليجرام المستقل لكل مطعم (مع إخفاء التوكنات تماماً عن المتصفح)، وإضافة الربط الذكي للمالك والكاشير والكابتن حسب الوردية المفتوحة فعلياً دون إزعاج.',
+    summaryEn:
+      'Adds per-restaurant Telegram bot settings and shift-scoped user bindings with strict service_role protection for bot tokens and chat IDs, plus staff pairing code RPCs.',
+    highlightsAr: [
+      'restaurant_telegram_bots (Hidden Secrets)',
+      'telegram_chat_bindings (Pairing)',
+      'Active-Shift Cashier & Captain Routing',
+      'Service-Role Webhook & Dispatch RPCs',
+    ],
+    sql: `-- ============================================================================
+-- TYGOS (تايجوس) — BATCH 14: PER-RESTAURANT SHIFT-SCOPED TELEGRAM BOT
+-- Idempotent & safe for repeated execution (<= 400 lines)
+-- ============================================================================
+
+ALTER TABLE public.shifts ADD COLUMN IF NOT EXISTS cashier_staff_id text DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS public.restaurant_telegram_bots (
+  restaurant_id uuid PRIMARY KEY REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  bot_token text NOT NULL DEFAULT '',
+  bot_username text NOT NULL DEFAULT '',
+  webhook_secret text NOT NULL DEFAULT '',
+  is_enabled boolean NOT NULL DEFAULT false,
+  owner_alert_prefs jsonb NOT NULL DEFAULT '{"shiftCloseVariance":true,"cancellationsEdits":true,"lowStock":true,"overdueBills":true,"newOrders":false}'::jsonb,
+  active_cashier_alerts boolean NOT NULL DEFAULT true,
+  captain_shift_alerts boolean NOT NULL DEFAULT true,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.telegram_chat_bindings (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  branch_id text NOT NULL DEFAULT '',
+  actor_key text NOT NULL,
+  actor_role text NOT NULL DEFAULT 'owner',
+  actor_name text NOT NULL DEFAULT '',
+  telegram_chat_id text NOT NULL DEFAULT '',
+  telegram_username text NOT NULL DEFAULT '',
+  pairing_code text UNIQUE,
+  pairing_expires_at timestamptz,
+  is_verified boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (restaurant_id, actor_key)
+);
+
+ALTER TABLE public.restaurant_telegram_bots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.telegram_chat_bindings ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.restaurant_telegram_bots FROM anon, authenticated;
+REVOKE ALL ON public.telegram_chat_bindings FROM anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.owner_upsert_telegram_bot(
+  p_rest_id uuid, p_bot_token text, p_bot_username text, p_webhook_secret text,
+  p_prefs jsonb, p_is_enabled boolean, p_cashier_alerts boolean DEFAULT true, p_captain_alerts boolean DEFAULT true
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT (public.is_restaurant_owner(p_rest_id) OR public.is_super_admin()) THEN RETURN false; END IF;
+  INSERT INTO public.restaurant_telegram_bots (
+    restaurant_id, bot_token, bot_username, webhook_secret, is_enabled,
+    owner_alert_prefs, active_cashier_alerts, captain_shift_alerts, updated_at
+  ) VALUES (
+    p_rest_id,
+    CASE WHEN p_bot_token = '__KEEP__' THEN '' ELSE trim(coalesce(p_bot_token, '')) END,
+    trim(coalesce(p_bot_username, '')),
+    trim(coalesce(p_webhook_secret, '')),
+    coalesce(p_is_enabled, true),
+    coalesce(p_prefs, '{"shiftCloseVariance":true,"cancellationsEdits":true,"lowStock":true,"overdueBills":true,"newOrders":false}'::jsonb),
+    coalesce(p_cashier_alerts, true),
+    coalesce(p_captain_alerts, true),
+    now()
+  )
+  ON CONFLICT (restaurant_id) DO UPDATE SET
+    bot_token = CASE WHEN p_bot_token = '__KEEP__' OR trim(coalesce(p_bot_token, '')) = '' THEN restaurant_telegram_bots.bot_token ELSE trim(p_bot_token) END,
+    bot_username = CASE WHEN trim(coalesce(p_bot_username, '')) = '' THEN restaurant_telegram_bots.bot_username ELSE trim(p_bot_username) END,
+    webhook_secret = CASE WHEN trim(coalesce(p_webhook_secret, '')) = '' THEN restaurant_telegram_bots.webhook_secret ELSE trim(p_webhook_secret) END,
+    is_enabled = coalesce(p_is_enabled, restaurant_telegram_bots.is_enabled),
+    owner_alert_prefs = coalesce(p_prefs, restaurant_telegram_bots.owner_alert_prefs),
+    active_cashier_alerts = coalesce(p_cashier_alerts, restaurant_telegram_bots.active_cashier_alerts),
+    captain_shift_alerts = coalesce(p_captain_alerts, restaurant_telegram_bots.captain_shift_alerts),
+    updated_at = now();
+  RETURN true;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_telegram_bot_status(p_rest_id uuid, p_staff_id uuid DEFAULT NULL)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_bot public.restaurant_telegram_bots%ROWTYPE;
+  v_actor_key text := CASE WHEN p_staff_id IS NOT NULL THEN p_staff_id::text ELSE 'owner' END;
+  v_is_owner boolean := public.is_restaurant_owner(p_rest_id) OR public.is_super_admin();
+BEGIN
+  IF NOT (v_is_owner OR public.is_verified_portal_staff(p_rest_id, p_staff_id)) THEN RETURN NULL; END IF;
+  SELECT * INTO v_bot FROM public.restaurant_telegram_bots WHERE restaurant_id = p_rest_id;
+  RETURN jsonb_build_object(
+    'isConfigured', coalesce(v_bot.bot_token <> '', false),
+    'botUsername', coalesce(v_bot.bot_username, ''),
+    'maskedToken', CASE WHEN coalesce(v_bot.bot_token, '') <> '' THEN left(v_bot.bot_token, 6) || '••••' || right(v_bot.bot_token, 4) ELSE '' END,
+    'isEnabled', coalesce(v_bot.is_enabled, false),
+    'ownerAlertPrefs', coalesce(v_bot.owner_alert_prefs, '{"shiftCloseVariance":true,"cancellationsEdits":true,"lowStock":true,"overdueBills":true,"newOrders":false}'::jsonb),
+    'activeCashierAlerts', coalesce(v_bot.active_cashier_alerts, true),
+    'captainShiftAlerts', coalesce(v_bot.captain_shift_alerts, true),
+    'myBinding', (
+      SELECT jsonb_build_object('isVerified', b.is_verified, 'telegramUsername', b.telegram_username, 'pairingCode', b.pairing_code, 'pairingExpiresAt', b.pairing_expires_at)
+      FROM public.telegram_chat_bindings b WHERE b.restaurant_id = p_rest_id AND b.actor_key = v_actor_key LIMIT 1
+    ),
+    'bindings', CASE WHEN v_is_owner THEN coalesce((
+      SELECT jsonb_agg(jsonb_build_object(
+        'id', b.id, 'actorKey', b.actor_key, 'actorName', b.actor_name, 'actorRole', b.actor_role,
+        'branchId', b.branch_id, 'telegramUsername', b.telegram_username, 'isVerified', b.is_verified,
+        'pairingCode', b.pairing_code, 'pairingExpiresAt', b.pairing_expires_at
+      ) ORDER BY b.updated_at DESC)
+      FROM public.telegram_chat_bindings b WHERE b.restaurant_id = p_rest_id
+    ), '[]'::jsonb) ELSE '[]'::jsonb END
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.create_telegram_pairing_code(
+  p_rest_id uuid, p_staff_id uuid DEFAULT NULL, p_branch_id text DEFAULT '',
+  p_target_actor_key text DEFAULT 'owner', p_target_role text DEFAULT 'owner', p_target_name text DEFAULT ''
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_code text := 'tg_' || substr(md5(gen_random_uuid()::text || clock_timestamp()::text), 1, 14);
+  v_bot_user text;
+  v_key text := coalesce(nullif(trim(p_target_actor_key), ''), 'owner');
+BEGIN
+  IF NOT (public.is_restaurant_owner(p_rest_id) OR public.is_super_admin() OR (public.is_verified_portal_staff(p_rest_id, p_staff_id) AND v_key = p_staff_id::text)) THEN
+    RETURN NULL;
+  END IF;
+  SELECT bot_username INTO v_bot_user FROM public.restaurant_telegram_bots WHERE restaurant_id = p_rest_id;
+  INSERT INTO public.telegram_chat_bindings (
+    restaurant_id, branch_id, actor_key, actor_role, actor_name, pairing_code, pairing_expires_at, updated_at
+  ) VALUES (
+    p_rest_id, coalesce(p_branch_id, ''), v_key, coalesce(nullif(p_target_role, ''), 'owner'),
+    coalesce(nullif(p_target_name, ''), 'موظف'), v_code, now() + interval '15 minutes', now()
+  )
+  ON CONFLICT (restaurant_id, actor_key) DO UPDATE SET
+    branch_id = EXCLUDED.branch_id, actor_role = EXCLUDED.actor_role, actor_name = EXCLUDED.actor_name,
+    pairing_code = v_code, pairing_expires_at = now() + interval '15 minutes', updated_at = now();
+  RETURN jsonb_build_object('ok', true, 'pairingCode', v_code, 'botUsername', coalesce(v_bot_user, ''), 'expiresAt', now() + interval '15 minutes');
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.revoke_telegram_binding(p_rest_id uuid, p_staff_id uuid DEFAULT NULL, p_binding_id uuid DEFAULT NULL)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF public.is_restaurant_owner(p_rest_id) OR public.is_super_admin() THEN
+    DELETE FROM public.telegram_chat_bindings WHERE restaurant_id = p_rest_id AND (p_binding_id IS NULL OR id = p_binding_id);
+    RETURN FOUND;
+  ELSIF p_staff_id IS NOT NULL AND public.is_verified_portal_staff(p_rest_id, p_staff_id) THEN
+    DELETE FROM public.telegram_chat_bindings WHERE restaurant_id = p_rest_id AND actor_key = p_staff_id::text;
+    RETURN FOUND;
+  END IF;
+  RETURN false;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.telegram_webhook_pair_and_info(
+  p_rest_id uuid, p_secret text, p_pair_code text, p_chat_id text, p_tg_user text DEFAULT '', p_tg_name text DEFAULT ''
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_bot public.restaurant_telegram_bots%ROWTYPE;
+  v_rest_name text;
+  v_bind public.telegram_chat_bindings%ROWTYPE;
+BEGIN
+  SELECT * INTO v_bot FROM public.restaurant_telegram_bots WHERE restaurant_id = p_rest_id;
+  IF NOT FOUND OR v_bot.bot_token = '' OR v_bot.webhook_secret <> coalesce(p_secret, '') THEN RETURN NULL; END IF;
+  SELECT name_ar INTO v_rest_name FROM public.restaurants WHERE id = p_rest_id;
+
+  IF p_pair_code = '__STATUS__' THEN
+    SELECT * INTO v_bind FROM public.telegram_chat_bindings WHERE restaurant_id = p_rest_id AND telegram_chat_id = p_chat_id AND is_verified = true LIMIT 1;
+    RETURN jsonb_build_object('ok', FOUND, 'botToken', v_bot.bot_token, 'restaurantName', coalesce(v_rest_name, ''), 'actorName', coalesce(v_bind.actor_name, ''), 'actorRole', coalesce(v_bind.actor_role, ''));
+  ELSIF p_pair_code = '__UNLINK__' THEN
+    DELETE FROM public.telegram_chat_bindings WHERE restaurant_id = p_rest_id AND telegram_chat_id = p_chat_id;
+    RETURN jsonb_build_object('ok', FOUND, 'botToken', v_bot.bot_token, 'restaurantName', coalesce(v_rest_name, ''));
+  END IF;
+
+  UPDATE public.telegram_chat_bindings
+  SET telegram_chat_id = p_chat_id, telegram_username = coalesce(nullif(p_tg_user, ''), p_tg_name),
+      is_verified = true, pairing_code = NULL, pairing_expires_at = NULL, updated_at = now()
+  WHERE restaurant_id = p_rest_id AND pairing_code = p_pair_code AND pairing_expires_at > now()
+  RETURNING * INTO v_bind;
+  RETURN jsonb_build_object('ok', FOUND, 'botToken', v_bot.bot_token, 'restaurantName', coalesce(v_rest_name, ''), 'actorName', coalesce(v_bind.actor_name, ''), 'actorRole', coalesce(v_bind.actor_role, ''));
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.telegram_resolve_dispatch(
+  p_rest_id uuid, p_event_type text, p_branch_id text DEFAULT '', p_ref_id text DEFAULT '', p_hall_id text DEFAULT ''
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_bot public.restaurant_telegram_bots%ROWTYPE;
+  v_rest_name text;
+  v_chats text[] := ARRAY[]::text[];
+  v_pref boolean := false;
+BEGIN
+  SELECT * INTO v_bot FROM public.restaurant_telegram_bots WHERE restaurant_id = p_rest_id AND is_enabled = true AND bot_token <> '';
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false); END IF;
+  SELECT name_ar INTO v_rest_name FROM public.restaurants WHERE id = p_rest_id;
+
+  IF p_event_type = 'test' THEN
+    SELECT array_agg(DISTINCT telegram_chat_id) INTO v_chats FROM public.telegram_chat_bindings
+    WHERE restaurant_id = p_rest_id AND is_verified = true AND telegram_chat_id <> '' AND actor_role IN ('owner', 'general_manager');
+    RETURN jsonb_build_object('ok', true, 'botToken', v_bot.bot_token, 'restaurantName', coalesce(v_rest_name, ''), 'chatIds', coalesce(to_jsonb(v_chats), '[]'::jsonb));
+  END IF;
+
+  v_pref := CASE p_event_type
+    WHEN 'shift_closed_variance' THEN coalesce((v_bot.owner_alert_prefs ->> 'shiftCloseVariance')::boolean, true)
+    WHEN 'order_edited' THEN coalesce((v_bot.owner_alert_prefs ->> 'cancellationsEdits')::boolean, true)
+    WHEN 'low_stock' THEN coalesce((v_bot.owner_alert_prefs ->> 'lowStock')::boolean, true)
+    WHEN 'bill_requested' THEN coalesce((v_bot.owner_alert_prefs ->> 'overdueBills')::boolean, true)
+    WHEN 'overdue_bill' THEN coalesce((v_bot.owner_alert_prefs ->> 'overdueBills')::boolean, true)
+    WHEN 'new_order' THEN coalesce((v_bot.owner_alert_prefs ->> 'newOrders')::boolean, false)
+    ELSE false
+  END;
+
+  IF v_pref THEN
+    SELECT array_cat(v_chats, coalesce(array_agg(DISTINCT telegram_chat_id), ARRAY[]::text[])) INTO v_chats
+    FROM public.telegram_chat_bindings
+    WHERE restaurant_id = p_rest_id AND is_verified = true AND telegram_chat_id <> ''
+      AND actor_role IN ('owner', 'general_manager', 'manager', 'branch_manager');
+  END IF;
+
+  IF v_bot.active_cashier_alerts AND p_event_type IN ('new_order', 'bill_requested', 'overdue_bill') THEN
+    SELECT array_cat(v_chats, coalesce(array_agg(DISTINCT b.telegram_chat_id), ARRAY[]::text[])) INTO v_chats
+    FROM public.telegram_chat_bindings b
+    JOIN public.shifts sh ON sh.restaurant_id = p_rest_id AND sh.status = 'open'
+      AND (coalesce(p_branch_id, '') = '' OR coalesce(sh.branch_id, '') = '' OR sh.branch_id = p_branch_id)
+    WHERE b.restaurant_id = p_rest_id AND b.is_verified = true AND b.telegram_chat_id <> ''
+      AND (b.actor_key = sh.cashier_staff_id OR b.actor_key = sh.cashier_uid::text OR lower(trim(b.actor_name)) = lower(trim(sh.cashier_name)));
+  END IF;
+
+  IF v_bot.captain_shift_alerts AND p_event_type IN ('service_call', 'dish_ready') THEN
+    SELECT array_cat(v_chats, coalesce(array_agg(DISTINCT b.telegram_chat_id), ARRAY[]::text[])) INTO v_chats
+    FROM public.telegram_chat_bindings b
+    LEFT JOIN public.staff_members s ON s.id::text = b.actor_key AND s.restaurant_id = p_rest_id
+    WHERE b.restaurant_id = p_rest_id AND b.is_verified = true AND b.telegram_chat_id <> ''
+      AND b.actor_role IN ('captain', 'hall_manager')
+      AND (coalesce(p_branch_id, '') = '' OR coalesce(b.branch_id, '') = '' OR b.branch_id = p_branch_id)
+      AND (coalesce(p_hall_id, '') = '' OR s.hall_id IS NULL OR s.hall_id::text = p_hall_id)
+      AND EXISTS (
+        SELECT 1 FROM public.shifts sh WHERE sh.restaurant_id = p_rest_id AND sh.status = 'open'
+          AND (coalesce(p_branch_id, '') = '' OR coalesce(sh.branch_id, '') = '' OR sh.branch_id = p_branch_id)
+      );
+  END IF;
+
+  SELECT coalesce(array_agg(DISTINCT x), ARRAY[]::text[]) INTO v_chats FROM unnest(v_chats) x WHERE x <> '';
+  RETURN jsonb_build_object('ok', true, 'botToken', v_bot.bot_token, 'restaurantName', coalesce(v_rest_name, ''), 'chatIds', coalesce(to_jsonb(v_chats), '[]'::jsonb));
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.owner_upsert_telegram_bot(uuid, text, text, text, jsonb, boolean, boolean, boolean) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.get_telegram_bot_status(uuid, uuid) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.create_telegram_pairing_code(uuid, uuid, text, text, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.revoke_telegram_binding(uuid, uuid, uuid) TO anon, authenticated;
+REVOKE ALL ON FUNCTION public.telegram_webhook_pair_and_info(uuid, text, text, text, text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.telegram_webhook_pair_and_info(uuid, text, text, text, text, text) TO service_role;
+REVOKE ALL ON FUNCTION public.telegram_resolve_dispatch(uuid, text, text, text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.telegram_resolve_dispatch(uuid, text, text, text, text) TO service_role;
+
+SELECT
+  'ok' AS batch14_status,
+  (SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('restaurant_telegram_bots','telegram_chat_bindings')) AS telegram_tables_ready;`,
   },
 ];

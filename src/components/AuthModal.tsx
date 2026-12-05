@@ -879,7 +879,11 @@ export function AuthModal({
         {/* Direct OAuth Fallback (top-level launch avoids iframe storage partitioning & Google 403 block) */}
         {inIframe ? (
           <a
-            href={`${window.location.origin}/?admin=1&auth_mode=${accountMode === 'signup' ? 'signup' : 'signin'}${selectedUnits.length === 1 ? `&unit=${selectedUnits[0]}` : ''}`}
+            href={
+              selectedUnits.length === 1
+                ? `${window.location.origin}/u/${selectedUnits[0] === 'soufra' ? 'soufra-qr' : selectedUnits[0]}${accountMode === 'signup' ? '/signup' : ''}`
+                : `${window.location.origin}/${accountMode === 'signup' ? 'signup' : 'login'}`
+            }
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => saveOAuthIntent(intent)}
