@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BellRing, CheckCircle2, Printer, MessageSquare } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import {
@@ -83,6 +83,16 @@ export function KitchenDepartmentsView() {
   const [activeStation, setActiveStation] = useState<string>(
     canSeeAllStations ? 'all' : visibleStations[0]?.stationKey || 'all',
   );
+  useEffect(() => {
+    if (!canSeeAllStations && visibleStations.length > 0) {
+      if (
+        activeStation === 'all' ||
+        !visibleStations.some((st) => st.stationKey === activeStation)
+      ) {
+        setActiveStation(visibleStations[0].stationKey);
+      }
+    }
+  }, [activeStation, canSeeAllStations, visibleStations]);
   const [viewMode, setViewMode] = useState<'cards' | 'kanban'>('cards');
   const [ticketModal, setTicketModal] = useState<FormattedTicket | null>(null);
   const [toast, setToast] = useState<string>('');

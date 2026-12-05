@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ArrowUp,
   ArrowUpRight,
+  BarChart3,
   BookOpen,
   Bot,
   Building2,
@@ -74,6 +75,7 @@ import { SmartUserGuideTab } from '../dashboard/SmartUserGuideTab';
 import { SanforKnowledgeFeedTab } from './SanforKnowledgeFeedTab';
 import { SqlAndLinksHubTab } from './SqlAndLinksHubTab';
 import { TygosCmsTab } from './TygosCmsTab';
+import { PlatformAnalyticsTab } from './PlatformAnalyticsTab';
 import { TYGOS_UNITS_CATALOG } from '../../data/tygosUnits';
 import type { TygosUnitId } from '../../types/tygos';
 
@@ -428,6 +430,7 @@ interface SuperAdminConsoleProps {
 
 type SuperAdminTab =
   | 'restaurants'
+  | 'platform_analytics'
   | 'tygos_cms'
   | 'landing_studio'
   | 'sanfor_brain'
@@ -747,6 +750,12 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
       badge: restaurants.length,
     },
     {
+      id: 'platform_analytics',
+      ar: 'التقارير الشاملة ومراقبة المنشآت',
+      en: 'Platform Analytics & Diagnostics',
+      Icon: BarChart3,
+    },
+    {
       id: 'tygos_cms',
       ar: 'إدارة منظومة TYGOS والوحدات',
       en: 'TYGOS Hub, 8 Units & Tigo',
@@ -790,7 +799,7 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
       ar: 'دفعات SQL وروابط Cloudflare',
       en: 'Supabase SQL & Cloudflare URLs',
       Icon: Database,
-      badge: 11,
+      badge: 15,
     },
     {
       id: 'sanfor_brain',
@@ -4205,6 +4214,9 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
           </div>
         )}
 
+        {activeTab === 'platform_analytics' && (
+          <PlatformAnalyticsTab onEnterRestaurant={onEnterRestaurant} />
+        )}
         {activeTab === 'tygos_cms' && <TygosCmsTab />}
         {activeTab === 'sql_and_links' && <SqlAndLinksHubTab />}
         {activeTab === 'sanfor_brain' && <SanforKnowledgeFeedTab />}

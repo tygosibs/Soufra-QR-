@@ -419,6 +419,19 @@ export function TygosCmsTab() {
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-bold"
                   />
                 </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-slate-500 font-bold mb-1">
+                    {isEn ? 'Primary Support Phone (Shown in 1-Line Dashboard Footer)' : 'رقم التليفون الأساسي للدعم الفني (يظهر في تذييل لوحات العملاء)'}
+                  </label>
+                  <input
+                    type="tel"
+                    dir="ltr"
+                    value={cms.supportPhone || ''}
+                    onChange={(e) => commitCms({ supportPhone: e.target.value })}
+                    placeholder="01000000000"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono font-bold"
+                  />
+                </div>
               </div>
 
               <div className="space-y-3">

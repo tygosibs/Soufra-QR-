@@ -13,6 +13,14 @@
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    overflow-x: clip;
+    max-width: 100%;
+  }
+
+  body,
+  #root {
+    overflow-x: clip;
+    max-width: 100%;
   }
 
   html[lang="ar"] {
@@ -600,6 +608,48 @@
     drop-shadow(0 0 1.25px rgba(250, 246, 238, 0.75))
     drop-shadow(0 10px 22px rgba(0, 0, 0, 0.55));
 }
+
+/* Global tactile button micro-physics & crisp focus visibility across Light & Dark modes */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+a[href] {
+  transition:
+    transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease,
+    opacity 140ms ease;
+}
+
+button:not(:disabled):active,
+[role="button"]:not([aria-disabled="true"]):active {
+  transform: scale(0.97);
+}
+
+button:focus-visible,
+[role="button"]:focus-visible,
+a:focus-visible {
+  outline: 2px solid #f97316;
+  outline-offset: 2px;
+}
+
+@keyframes soufraPosFlash {
+  0% {
+    box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.48);
+  }
+  55% {
+    box-shadow: 0 0 0 4px rgba(249, 115, 22, 0.25);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(249, 115, 22, 0);
+  }
+}
+
+.soufra-pos-flash {
+  animation: soufraPosFlash 320ms ease-out;
+}
+
 
 
 

@@ -45,6 +45,7 @@ import { useTygos } from '../../contexts/TygosContext';
 import { TYGOS_UNITS_CATALOG } from '../../data/tygosUnits';
 import { DashboardTabConfig } from '../../types/soufra';
 import type { TygosUnitId } from '../../types/tygos';
+import { NotificationCenterBar } from '../NotificationCenterBar';
 
 const AnalyticsOverviewTab = lazy(() =>
   import('./AnalyticsOverviewTab').then((m) => ({ default: m.AnalyticsOverviewTab })),
@@ -196,6 +197,7 @@ export function RestaurantDashboard({
     restaurants,
     activeRestaurantId,
     setActiveRestaurantId,
+    hydrateRestaurantWorkspace,
     activeRestaurant,
     setActiveBranchId,
   } = useApp();
@@ -499,7 +501,11 @@ export function RestaurantDashboard({
           {isSuperAdmin && restaurants.length > 1 && (
             <select
               value={activeRestaurantId}
-              onChange={(e) => setActiveRestaurantId(e.target.value)}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setActiveRestaurantId(nextId);
+                void hydrateRestaurantWorkspace(nextId);
+              }}
               className="w-full px-2.5 py-2 text-xs font-bold rounded-lg border border-white/20 bg-[#0E1B3D] text-[#FBF7EF]"
             >
               {restaurants.map((r) => (
@@ -1075,6 +1081,16 @@ export function RestaurantDashboard({
             </div>
           </section>
         )}
+
+        {!ownerNeedsSetup &&
+          activeRestaurant.id !== 'empty_placeholder' &&
+          !['cashier_pos', 'captain_floor', 'host_floor'].includes(activeTab) && (
+            <NotificationCenterBar
+              actorRole={activeStaffUser?.role || (isSuperAdmin ? 'superadmin' : 'owner')}
+              actorKey={activeStaffUser?.id || authUserId || 'owner'}
+              allowedStations={activeStaffUser?.allowedStations || []}
+            />
+          )}
 
         {/* Onboarding Gate if Authenticated Owner hasn't created their establishment yet */}
         {ownerNeedsSetup ? (

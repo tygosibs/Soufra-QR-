@@ -2,12 +2,14 @@ import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 
 import { AppProvider, useApp } from './contexts/AppContext';
 import { TygosProvider } from './contexts/TygosContext';
 import { MainRoute, TopNav } from './components/TopNav';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { LandingHub } from './components/LandingHub';
 import { SanforChatbotWidget } from './components/SanforChatbotWidget';
 import { TygosLandingHub } from './components/tygos/TygosLandingHub';
 import { TygosMiniFooter } from './components/tygos/TygosMiniFooter';
 import { getTygosUnitSpec, TYGOS_UNITS_CATALOG } from './data/tygosUnits';
 import { getRouteSeoMeta, toAbsoluteMediaUrl } from './lib/routeSeoMeta';
+import { playTactileClickSound } from './lib/alertSound';
 import type { DashboardTab } from './components/dashboard/RestaurantDashboard';
 import type { ThemeId } from './types/soufra';
 import type { TygosUnitId } from './types/tygos';
@@ -242,10 +244,12 @@ function setMetaContent(selector: string, content: string) {
 function AppShell() {
   const {
     lang,
+    platformConfig,
     restaurants,
     activeRestaurant,
     allThemes,
     setActiveRestaurantId,
+    hydrateRestaurantWorkspace,
     updateThemeSettings,
     resolveMenuBySlug,
     clearPublicMenuOverride,
@@ -290,6 +294,21 @@ function AppShell() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // Subtle global tactile click audio for interactive buttons & controls
+  useEffect(() => {
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      const interactive = target.closest('button:not(:disabled), [role="button"]:not([aria-disabled="true"])');
+      if (!interactive) return;
+      if (interactive.getAttribute('data-no-click-sound') === '1') return;
+      if (interactive.getAttribute('data-pos-add') === '1') return;
+      playTactileClickSound('tap');
+    };
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
+    return () => window.removeEventListener('pointerdown', onPointerDown);
   }, []);
 
   const handleScrollSpyChange = useCallback((pct: number, label: string) => {
@@ -700,6 +719,7 @@ function AppShell() {
   return (
     <div className="min-h-screen flex flex-col justify-between overflow-x-clip bg-[#F3EBDD] text-[#0E1B3D] dark:bg-[#090D16] dark:text-[#F8FAFC] transition-colors">
       <div>
+        <OfflineIndicator isEn={lang === 'en'} />
         <TopNav
           currentRoute={route}
           activeUnitId={activeUnitId}
@@ -857,6 +877,7 @@ function AppShell() {
               onOpenAuth={() => openAuthModal('signin')}
               onEnterRestaurant={(restId) => {
                 setActiveRestaurantId(restId);
+                void hydrateRestaurantWorkspace(restId);
                 setDashboardTab('analytics');
                 navigateRoute('admin');
               }}
@@ -865,12 +886,13 @@ function AppShell() {
         </Suspense>
       </div>
 
-      {/* Tiny TYGOS Footer on sub-modules (unit view handles its own mini footer) */}
+      {/* Tiny TYGOS 1-Line Footer on internal / sub-modules */}
       {(route === 'soufra_showcase' || route === 'admin' || route === 'kds' || route === 'menu' || route === 'superadmin') && (
         <TygosMiniFooter
           lang={lang}
           activeUnitNameAr={activeUnitLabel.ar}
           activeUnitNameEn={activeUnitLabel.en}
+          supportPhone={platformConfig.tygosCms?.supportPhone}
           onGoTygosHub={() => navigateRoute('landing')}
           compact={route === 'menu' || route === 'kds'}
         />

@@ -26,6 +26,7 @@ import { getMenuPreviewImage } from '../../data/menuPreviewAssets';
 import { ItemSize, MenuItem } from '../../types/soufra';
 import {
   formatMoney,
+  getRepoGridColsClass,
   RepoQtyControl,
   RepoRendererProps,
 } from './RepoRenderersShared';
@@ -270,7 +271,7 @@ export const RepoLayoutsCollectionB: React.FC<RepoRendererProps> = ({
           <h3 className="mb-3 text-sm font-black opacity-80">
             {isAr ? `جميع الأصناف (${items.length})` : `All Menu Items (${items.length})`}
           </h3>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className={`${getRepoGridColsClass(restaurant.menuColumns)} gap-3`}>
             {items.map((item) => (
               <div
                 key={item.id}
@@ -413,7 +414,7 @@ export const RepoLayoutsCollectionB: React.FC<RepoRendererProps> = ({
         </section>
 
         <main className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className={`${getRepoGridColsClass(restaurant.menuColumns)} gap-4`}>
             {items.map((item) => (
               <div
                 key={item.id}
@@ -515,7 +516,7 @@ export const RepoLayoutsCollectionB: React.FC<RepoRendererProps> = ({
         </div>
 
         <main className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className={`${getRepoGridColsClass(restaurant.menuColumns)} gap-5`}>
             {items.map((item) => {
               const isHovered = spotlightCoord?.id === item.id;
               return (
@@ -668,7 +669,7 @@ export const RepoLayoutsCollectionB: React.FC<RepoRendererProps> = ({
 
           <div className="mt-5">{renderCategoryPills()}</div>
 
-          <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className={`mt-5 ${getRepoGridColsClass(restaurant.menuColumns)} gap-4`}>
             {items.map((item) => {
               const activeSize = inlineSizes[item.id] ?? item.sizes?.[0];
               return (
@@ -912,7 +913,7 @@ export const RepoLayoutsCollectionB: React.FC<RepoRendererProps> = ({
               </table>
             </div>
           ) : (
-            <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className={`mt-5 ${getRepoGridColsClass(restaurant.menuColumns)} gap-3`}>
               {sortedRows.map((item) => (
                 <div key={item.id} onClick={() => onOpenCustomize(item)} className="theme-surface flex cursor-pointer items-center gap-3 border p-3" style={surfaceStyle}>
                   <img src={item.imageUrl || getMenuPreviewImage('grill')} alt="" className="h-16 w-16 shrink-0 rounded-lg object-cover" />
@@ -1182,7 +1183,7 @@ export const RepoLayoutsCollectionB: React.FC<RepoRendererProps> = ({
           </div>
 
           <div className="mt-6">{renderCategoryPills()}</div>
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          <div className={`mt-4 ${getRepoGridColsClass(restaurant.menuColumns, 4)} gap-3`}>
             {items.map((item) => (
               <div
                 key={item.id}
@@ -1282,7 +1283,7 @@ export const RepoLayoutsCollectionB: React.FC<RepoRendererProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className={`${getRepoGridColsClass(restaurant.menuColumns)} gap-3`}>
               {items.map((item) => (
                 <div
                   key={item.id}
@@ -1350,7 +1351,7 @@ export const RepoLayoutsCollectionB: React.FC<RepoRendererProps> = ({
         )}
         <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6">{renderCategoryPills()}</div>
         <main className="mx-auto max-w-6xl px-4 pt-5 sm:px-6">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className={`${getRepoGridColsClass(restaurant.menuColumns)} gap-4`}>
             {items.map((item) => (
               <motion.div
                 key={item.id}
@@ -1441,7 +1442,7 @@ export const RepoLayoutsCollectionB: React.FC<RepoRendererProps> = ({
                     </div>
                     <span className="text-xs font-bold opacity-60 tabular-nums">{catItems.length}×</span>
                   </div>
-                  <div className="grid grid-cols-1 divide-y sm:grid-cols-2 sm:divide-x sm:divide-y-0 rtl:sm:divide-x-reverse" style={{ borderColor: 'var(--color-base-300, var(--soufra-border))' }}>
+                  <div className={`${getRepoGridColsClass(restaurant.menuColumns)} divide-y sm:divide-x sm:divide-y-0 rtl:sm:divide-x-reverse`} style={{ borderColor: 'var(--color-base-300, var(--soufra-border))' }}>
                     {catItems.map((item) => (
                       <div key={item.id} onClick={() => onOpenCustomize(item)} className="flex cursor-pointer items-center gap-3 border-b p-3.5" style={{ borderColor: 'var(--color-base-300, var(--soufra-border))' }}>
                         <img src={item.imageUrl || getMenuPreviewImage('grill')} alt="" className="h-16 w-16 shrink-0 border object-cover" style={{ borderColor: 'var(--color-base-300, var(--soufra-border))' }} />
@@ -1494,7 +1495,7 @@ export const RepoLayoutsCollectionB: React.FC<RepoRendererProps> = ({
         </div>
 
         <main className="mx-auto mt-6 max-w-5xl px-4 sm:px-6">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className={`${getRepoGridColsClass(restaurant.menuColumns)} gap-3`}>
             {items.map((item) => {
               const isExpanded = expandedCardId === item.id;
               return (
@@ -1502,7 +1503,7 @@ export const RepoLayoutsCollectionB: React.FC<RepoRendererProps> = ({
                   key={item.id}
                   layout={isAnimated}
                   className={`theme-surface overflow-hidden border transition-shadow ${
-                    isExpanded ? 'sm:col-span-2 shadow-xl' : 'shadow-xs'
+                    isExpanded ? 'sm:col-span-full shadow-xl' : 'shadow-xs'
                   }`}
                   style={{
                     ...surfaceStyle,

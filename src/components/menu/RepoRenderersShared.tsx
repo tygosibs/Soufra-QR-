@@ -84,6 +84,16 @@ export function formatMoney(amount: number, currency: string, isEn: boolean): st
   return `${Math.round(amount * 100) / 100} ${currency || (isEn ? 'EGP' : 'ج.م')}`;
 }
 
+export function getRepoGridColsClass(
+  menuColumns?: 1 | 2 | 3,
+  maxDesktopCols: 3 | 4 = 3,
+): string {
+  if (menuColumns === 1) return 'grid grid-cols-1';
+  if (menuColumns === 2) return 'grid grid-cols-1 sm:grid-cols-2';
+  if (maxDesktopCols === 4) return 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4';
+  return 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3';
+}
+
 export const RepoQtyControl: React.FC<{
   item: MenuItem;
   qty: number;

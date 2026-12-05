@@ -490,6 +490,8 @@ interface SubmitOrderInput {
   restaurantId: string;
   customerName: string;
   customerPhone: string;
+  customerGender?: 'male' | 'female' | '';
+  customerAgeGroup?: string;
   orderType: OrderType;
   branchId?: string;
   branchName?: string;
@@ -678,6 +680,7 @@ interface AppContextValue {
   restaurants: Restaurant[];
   activeRestaurantId: string;
   setActiveRestaurantId: (id: string) => void;
+  hydrateRestaurantWorkspace: (restId: string) => Promise<void>;
   activeRestaurant: Restaurant;
 
   stations: PrepStation[];
@@ -822,6 +825,8 @@ interface AppContextValue {
     fullName: string;
     phone: string;
     preferredOrderType: OrderType;
+    gender?: 'male' | 'female' | '';
+    ageGroup?: string;
     address?: string;
     birthDate?: string;
     branchId?: string;
@@ -1095,6 +1100,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   activeStaffUserIdRef.current = activeStaffUserId;
   const activeRestaurantIdRef = useRef<string>(activeRestaurantId);
   activeRestaurantIdRef.current = activeRestaurantId;
+  const publicMenuRestIdRef = useRef<string | null>(publicMenuRestId);
+  publicMenuRestIdRef.current = publicMenuRestId;
   const allOrdersRef = useRef<Order[]>(allOrders);
   allOrdersRef.current = allOrders;
   const allMenuItemsRef = useRef<MenuItem[]>(allMenuItems);
@@ -1291,11 +1298,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           currency: r.currency || 'EGP',
           isOpen: r.is_open ?? true,
           isSuspended: r.is_suspended ?? false,
-          lightThemeColors: extractMenuStyleFromWp(r.whatsapp_config).lightThemeColors,
-          darkThemeColors: extractMenuStyleFromWp(r.whatsapp_config).darkThemeColors,
-          menuTypography: extractMenuStyleFromWp(r.whatsapp_config).menuTypography,
-          menuStudio: extractMenuStyleFromWp(r.whatsapp_config).menuStudio,
-          gadaanaMenu: extractMenuStyleFromWp(r.whatsapp_config).gadaanaMenu,
+          lightThemeColors: extractMenuStyleFromWp(r.whatsapp_config).lightThemeColors || readDualColorsMap()[r.id]?.lightThemeColors,
+          darkThemeColors: extractMenuStyleFromWp(r.whatsapp_config).darkThemeColors || readDualColorsMap()[r.id]?.darkThemeColors,
+          menuTypography: extractMenuStyleFromWp(r.whatsapp_config).menuTypography || readDualColorsMap()[r.id]?.menuTypography,
+          menuStudio: extractMenuStyleFromWp(r.whatsapp_config).menuStudio || readDualColorsMap()[r.id]?.menuStudio,
+          gadaanaMenu: extractMenuStyleFromWp(r.whatsapp_config).gadaanaMenu || readDualColorsMap()[r.id]?.gadaanaMenu,
           subscribedUnits:
             Array.isArray(r.subscribed_units)
               ? (r.subscribed_units as TygosUnitId[])
@@ -1385,7 +1392,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setActiveRestaurantId(staffRestId);
       }
 
-      const [stRes, hallRes, tblRes, catRes, itemRes, stfRes, offRes, promoRes, custRes, shiftRes, expRes, ordRes, oiRes, scRes] = await Promise.all([
+      const [stRes, hallRes, tblRes, catRes, itemRes, stfRes, offRes, promoRes, custRes, shiftRes, expRes, ordRes, oiRes, scRes, ntfRes] = await Promise.all([
         supabase.from('prep_stations').select('*').in('restaurant_id', dbIds),
         supabase.from('halls').select('*').in('restaurant_id', dbIds),
         supabase.from('restaurant_tables').select('*').in('restaurant_id', dbIds),
@@ -1414,6 +1421,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         userId
           ? supabase.from('service_calls').select('*').in('restaurant_id', dbIds).order('created_at', { ascending: false })
           : Promise.resolve({ data: null }),
+        userId
+          ? supabase.from('operational_notifications').select('*').in('restaurant_id', dbIds).order('created_at', { ascending: false }).limit(50)
+          : Promise.resolve({ data: null, error: null }),
       ]);
 
       const stationIdToKey = new Map<string, string>();
@@ -1598,6 +1608,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         restaurantId: c.restaurant_id,
         fullName: c.full_name,
         phone: c.phone,
+        gender: c.gender === 'male' || c.gender === 'female' ? c.gender : '',
+        ageGroup: c.age_group || undefined,
         preferredOrderType: c.preferred_order_type || 'dine_in',
         branchId: c.branch_id || undefined,
         branchName: c.branch_name || undefined,
@@ -1750,6 +1762,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ...mappedCalls,
           ...INITIAL_SERVICE_CALLS.filter((sc) => !dbIds.includes(sc.restaurantId)),
         ]);
+      }
+
+      if (!ntfRes?.error && Array.isArray(ntfRes?.data) && ntfRes.data.length > 0) {
+        const mappedNotifs: OperationalNotification[] = ntfRes.data.map((n: Record<string, any>) => ({
+          id: String(n.id),
+          restaurantId: String(n.restaurant_id || ''),
+          category: (n.category || 'new_order') as OperationalNotification['category'],
+          targetRoles: Array.isArray(n.target_roles) ? n.target_roles : ['owner'],
+          targetStations: Array.isArray(n.target_stations) && n.target_stations.length > 0 ? n.target_stations : undefined,
+          targetHallIds: Array.isArray(n.target_hall_ids) && n.target_hall_ids.length > 0 ? n.target_hall_ids : undefined,
+          targetTableNumbers: Array.isArray(n.target_table_numbers) && n.target_table_numbers.length > 0 ? n.target_table_numbers : undefined,
+          titleAr: String(n.title_ar || ''),
+          titleEn: String(n.title_en || ''),
+          bodyAr: String(n.body_ar || ''),
+          bodyEn: String(n.body_en || ''),
+          severity: (n.severity || 'urgent') as OperationalNotification['severity'],
+          createdAt: String(n.created_at || new Date().toISOString()),
+          dismissedByIds: Array.isArray(n.dismissed_by_ids) ? n.dismissed_by_ids : [],
+        }));
+        setAllNotifications((prev) => {
+          const map = new Map(prev.map((p) => [p.id, p]));
+          for (const n of mappedNotifs) {
+            const existing = map.get(n.id);
+            const dismissedSet = new Set<string>([
+              ...(existing?.dismissedByIds || []),
+              ...(n.dismissedByIds || []),
+              ...(dismissedNotifKeysRef.current.get(n.id) || []),
+            ]);
+            map.set(n.id, { ...n, dismissedByIds: Array.from(dismissedSet) });
+          }
+          return Array.from(map.values())
+            .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+            .slice(0, 80);
+        });
       }
 
       const targetEmail = (userEmail || authEmailRef.current || '').toLowerCase();
@@ -1937,6 +1983,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         .send({
           type: 'broadcast',
           event: 'workspace_pulse',
+          payload: {
+            restId,
+            senderId: instanceIdRef.current,
+            eventLabel,
+            at: Date.now(),
+          },
+        })
+        .catch(() => {});
+    }
+  }, []);
+
+  const broadcastCatalogPulse = useCallback((restId: string, eventLabel: string) => {
+    broadcastStateSync(instanceIdRef.current, restId);
+    if (!supabase || !isUuid(restId)) return;
+    if (
+      liveChannelRef.current &&
+      liveChannelRestIdRef.current === restId &&
+      liveChannelSubscribedRef.current
+    ) {
+      void liveChannelRef.current
+        .send({
+          type: 'broadcast',
+          event: 'catalog_pulse',
           payload: {
             restId,
             senderId: instanceIdRef.current,
@@ -4307,7 +4376,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const normalizedLogo = normalizeLogoUrl(base.logoUrl);
     if (
       normalizedLogo !== base.logoUrl ||
-      (storedDual && (!base.lightThemeColors || !base.darkThemeColors || !base.menuTypography))
+      (storedDual &&
+        (!base.lightThemeColors ||
+          !base.darkThemeColors ||
+          !base.menuTypography ||
+          !base.menuStudio ||
+          !base.gadaanaMenu))
     ) {
       return {
         ...base,
@@ -4315,6 +4389,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         lightThemeColors: base.lightThemeColors || storedDual?.lightThemeColors,
         darkThemeColors: base.darkThemeColors || storedDual?.darkThemeColors,
         menuTypography: base.menuTypography || storedDual?.menuTypography,
+        menuStudio: base.menuStudio || storedDual?.menuStudio,
+        gadaanaMenu: base.gadaanaMenu || storedDual?.gadaanaMenu,
       };
     }
     return base;
@@ -4515,8 +4591,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             });
         }
       }
+      broadcastCatalogPulse(restId, 'publish_menu');
     }
-  }, [activeRestaurant.id, allCategories, allMenuItems]);
+  }, [activeRestaurant.id, allCategories, allMenuItems, broadcastCatalogPulse]);
 
   const discardMenuDraft = useCallback(() => {
     const restId = activeRestaurant.id;
@@ -4582,6 +4659,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const mergedUnits = patch.subscribedUnits ?? existingRest?.subscribedUnits;
         const mergedSalaty = patch.salatyUiStyle ?? existingRest?.salatyUiStyle;
         writeDualColorsForRest(id, {
+          lightThemeColors: mergedLight,
+          darkThemeColors: mergedDark,
+          menuTypography: mergedTypo,
+          menuStudio: mergedStudio,
+          gadaanaMenu: mergedGadaana,
           subscribedUnits: mergedUnits,
           salatyUiStyle: mergedSalaty,
         });
@@ -4627,11 +4709,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               Object.keys(basePatch).length > 0
             ) {
               void supabase!.from('restaurants').update(basePatch).eq('id', id);
+            } else if (!error) {
+              broadcastCatalogPulse(id, 'restaurant_updated');
             }
           });
       }
     }
-  }, []);
+  }, [broadcastCatalogPulse]);
 
   const persistRestaurantBootstrap = useCallback(
     async (
@@ -6406,6 +6490,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setPublicMenuRestId(null);
   }, []);
 
+  const refreshPublicCatalogRef = useRef<((restId: string) => Promise<boolean>) | null>(null);
+
   const resolveMenuBySlug = useCallback(
     async (rawSlug: string): Promise<{ restaurantId: string; branchId?: string } | null> => {
       const clean = normalizeMenuSlug(rawSlug) || rawSlug.trim().toLowerCase();
@@ -6425,6 +6511,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               item.id === r.id ? { ...item, activeBranchId: matchedBranch.id } : item,
             ),
           );
+          if (isUuid(r.id)) {
+            void refreshPublicCatalogRef.current?.(r.id);
+          }
           return { restaurantId: r.id, branchId: matchedBranch.id };
         }
         if (r.slug.toLowerCase() === clean) {
@@ -6437,6 +6526,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 item.id === r.id ? { ...item, activeBranchId: mainBr.id } : item,
               ),
             );
+          }
+          if (isUuid(r.id)) {
+            void refreshPublicCatalogRef.current?.(r.id);
           }
           return { restaurantId: r.id, branchId: mainBr?.id };
         }
@@ -6681,31 +6773,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ? prev.map((item) => (item.id === loadedRest.id ? loadedRest : item))
             : [loadedRest, ...prev],
         );
-        if (mappedStations.length > 0) {
+        if (!stRes.error) {
           setAllStations((prev) => [
             ...prev.filter((s) => s.restaurantId !== loadedRest.id),
             ...mappedStations,
           ]);
         }
-        if (mappedCategories.length > 0) {
+        if (!catRes.error) {
           setAllCategories((prev) => [
             ...prev.filter((c) => c.restaurantId !== loadedRest.id),
             ...mappedCategories,
           ]);
         }
-        if (mappedItems.length > 0) {
+        if (!itemRes.error) {
           setAllMenuItems((prev) => [
             ...prev.filter((m) => m.restaurantId !== loadedRest.id),
             ...mappedItems,
           ]);
         }
-        if (mappedOffers.length > 0) {
+        if (!offRes.error) {
           setAllMenuOffers((prev) => [
             ...prev.filter((o) => o.restaurantId !== loadedRest.id),
             ...mappedOffers,
           ]);
         }
-        if (mappedPromos.length > 0) {
+        if (!promoRes.error) {
           setAllRestaurantPromos((prev) => [
             ...prev.filter((p) => p.restaurantId !== loadedRest.id),
             ...mappedPromos,
@@ -6720,6 +6812,240 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [],
+  );
+
+  const refreshPublicCatalogByRestId = useCallback(async (restId: string): Promise<boolean> => {
+    if (!supabase || !isUuid(restId)) return false;
+    try {
+      const [rRes, brRes, stRes, catRes, itemRes, offRes, promoRes] = await Promise.all([
+        supabase.from('restaurants').select('*').eq('id', restId).limit(1),
+        supabase.from('restaurant_branches').select('*').eq('restaurant_id', restId),
+        supabase.from('prep_stations').select('*').eq('restaurant_id', restId),
+        supabase.from('menu_categories').select('*').eq('restaurant_id', restId),
+        supabase.from('menu_items').select('*').eq('restaurant_id', restId),
+        supabase.from('menu_offers').select('*').eq('restaurant_id', restId),
+        supabase.from('restaurant_promo_codes').select('*').eq('restaurant_id', restId),
+      ]);
+      const r = rRes.data?.[0];
+      if (!r || r.is_suspended) return false;
+
+      const fType: FacilityType =
+        r.facility_type === 'cafe' || r.facility_type === 'restaurant_cafe'
+          ? r.facility_type
+          : 'restaurant';
+      const fPrefix: FacilityPrefix =
+        r.facility_prefix === 'CO' || r.facility_prefix === 'RC' || r.facility_prefix === 'RE'
+          ? r.facility_prefix
+          : getFacilityPrefix(fType);
+      const fSerial = Number(r.facility_serial || 1003);
+      const fCode = r.facility_code || `${fPrefix}-${fSerial}`;
+
+      const jsonBranches: RestaurantBranch[] = Array.isArray(r.branches)
+        ? r.branches.map((b: Record<string, any>, bIdx: number) => ({
+            id: b.id,
+            restaurantId: b.restaurantId || r.id,
+            nameAr: b.nameAr || 'الفرع الرئيسي',
+            nameEn: b.nameEn || b.nameAr || 'Main Branch',
+            phone: b.phone || r.whatsapp_number || '',
+            address: b.address || '',
+            menuSlug:
+              normalizeMenuSlug(b.menuSlug || b.menu_slug || '') ||
+              (b.isMain || bIdx === 0 ? r.slug : `${r.slug}-${bIdx + 1}`),
+            isMain: Boolean(b.isMain),
+            isActive: b.isActive ?? true,
+            shifts: Array.isArray(b.shifts) && b.shifts.length > 0 ? b.shifts : createDefaultWorkShifts(3),
+          }))
+        : [];
+      const tableBranches: RestaurantBranch[] = (brRes.data || []).map((b: Record<string, any>, bIdx: number) => {
+        const jb = jsonBranches.find((item) => item.id === b.id || (item.isMain && b.is_main));
+        return {
+          id: b.id,
+          restaurantId: b.restaurant_id,
+          nameAr: b.name_ar,
+          nameEn: b.name_en || b.name_ar,
+          phone: b.phone || '',
+          address: b.address || '',
+          menuSlug:
+            normalizeMenuSlug(b.menu_slug || jb?.menuSlug || '') ||
+            (b.is_main || bIdx === 0 ? r.slug : `${r.slug}-${bIdx + 1}`),
+          isMain: Boolean(b.is_main),
+          isActive: b.is_active ?? true,
+          shifts: jb?.shifts || createDefaultWorkShifts(3),
+        };
+      });
+      const finalBranches =
+        tableBranches.length > 0
+          ? tableBranches
+          : jsonBranches.length > 0
+            ? jsonBranches
+            : [
+                {
+                  id: `br_main_${r.id}`,
+                  restaurantId: r.id,
+                  nameAr: 'الفرع الرئيسي',
+                  nameEn: 'Main Branch',
+                  phone: r.whatsapp_number || '',
+                  address: '',
+                  menuSlug: r.slug,
+                  isMain: true,
+                  isActive: true,
+                  shifts: createDefaultWorkShifts(3),
+                },
+              ];
+
+      const wpMeta = extractMenuStyleFromWp(r.whatsapp_config);
+      const localDual = readDualColorsMap()[r.id];
+      setRestaurants((prev) =>
+        prev.map((item) => {
+          if (item.id !== r.id) return item;
+          return {
+            ...item,
+            ownerId: r.owner_id,
+            ownerEmail: r.owner_email || item.ownerEmail,
+            slug: r.slug,
+            facilityType: fType,
+            facilityPrefix: fPrefix,
+            facilitySerial: fSerial,
+            facilityCode: fCode,
+            branches: finalBranches,
+            nameAr: r.name,
+            nameEn: r.name_en || r.name,
+            taglineAr: r.tagline || item.taglineAr,
+            taglineEn: r.tagline_en || item.taglineEn,
+            whatsappNumber: r.whatsapp_number || '',
+            logoUrl: normalizeLogoUrl(r.logo_url),
+            activeTheme: (r.active_theme as BuiltinThemeId) || 'theme-5',
+            primaryColor: r.primary_color || '#D4AF37',
+            colorMode: (r.color_mode as MenuColorMode) || 'auto',
+            menuColumns: ([1, 2, 3].includes(Number(r.menu_columns)) ? Number(r.menu_columns) : 2) as 1 | 2 | 3,
+            taxRate: Number(r.tax_rate ?? 14),
+            serviceCharge: Number(r.service_charge ?? 12),
+            currency: r.currency || 'EGP',
+            isOpen: r.is_open ?? true,
+            lightThemeColors: wpMeta.lightThemeColors ?? item.lightThemeColors ?? localDual?.lightThemeColors,
+            darkThemeColors: wpMeta.darkThemeColors ?? item.darkThemeColors ?? localDual?.darkThemeColors,
+            menuTypography: wpMeta.menuTypography ?? item.menuTypography ?? localDual?.menuTypography,
+            menuStudio: wpMeta.menuStudio ?? item.menuStudio ?? localDual?.menuStudio,
+            gadaanaMenu: wpMeta.gadaanaMenu ?? item.gadaanaMenu ?? localDual?.gadaanaMenu,
+            subscribedUnits:
+              Array.isArray(r.subscribed_units) && r.subscribed_units.length > 0
+                ? (r.subscribed_units as TygosUnitId[])
+                : wpMeta.subscribedUnits || item.subscribedUnits,
+            salatyUiStyle: wpMeta.salatyUiStyle || item.salatyUiStyle,
+          };
+        }),
+      );
+
+      const stationIdToKey = new Map<string, string>();
+      const mappedStations: PrepStation[] = (stRes.data || []).map((s: Record<string, any>) => {
+        stationIdToKey.set(s.id, s.station_key);
+        return {
+          id: s.id,
+          restaurantId: s.restaurant_id,
+          stationKey: s.station_key,
+          nameAr: s.name,
+          nameEn: s.name_en || s.name,
+          color: s.color || '#0F766E',
+          screenType: s.screen_type === 'captain' || s.screen_type === 'cashier' ? s.screen_type : 'prep',
+          isActive: s.is_active ?? true,
+          showPrices: s.screen_type === 'cashier' ? Boolean(s.show_prices) : false,
+          thermalPrintMode: s.thermal_print_mode || 'auto',
+          paperWidth: s.printer_profile?.paperWidth === 58 ? 58 : 80,
+          overdueAlertMinutes: Number(s.overdue_alert_minutes ?? 15),
+          sortOrder: Number(s.sort_order ?? 0),
+        };
+      });
+
+      if (!stRes.error) {
+        setAllStations((prev) => [...prev.filter((s) => s.restaurantId !== restId), ...mappedStations]);
+      }
+      if (!catRes.error) {
+        const mappedCategories: Category[] = (catRes.data || []).map((c: Record<string, any>) => ({
+          id: c.id,
+          restaurantId: c.restaurant_id,
+          nameAr: c.name,
+          nameEn: c.name_en || c.name,
+          imageUrl: c.image_url || undefined,
+          stationKey: stationIdToKey.get(c.station_id || '') || 'kitchen',
+          sortOrder: Number(c.sort_order ?? 0),
+        }));
+        setAllCategories((prev) => [...prev.filter((c) => c.restaurantId !== restId), ...mappedCategories]);
+      }
+      if (!itemRes.error) {
+        const mappedItems: MenuItem[] = (itemRes.data || []).map((m: Record<string, any>) =>
+          mapDbMenuItem(m, stationIdToKey.get(m.station_id || '') || 'kitchen'),
+        );
+        setAllMenuItems((prev) => [...prev.filter((m) => m.restaurantId !== restId), ...mappedItems]);
+      }
+      if (!offRes.error) {
+        const mappedOffers: MenuOffer[] = (offRes.data || []).map((o: Record<string, any>) =>
+          mapDbMenuOffer(o),
+        );
+        setAllMenuOffers((prev) => [...prev.filter((o) => o.restaurantId !== restId), ...mappedOffers]);
+      }
+      if (!promoRes.error) {
+        const mappedPromos: RestaurantPromoCode[] = (promoRes.data || []).map((p: Record<string, any>) => ({
+          id: p.id,
+          restaurantId: p.restaurant_id,
+          code: p.code,
+          promoType: p.promo_type || 'percent',
+          value: Number(p.value || 0),
+          minOrder: Number(p.min_order || 0),
+          isActive: p.is_active ?? true,
+          createdAt: p.created_at || new Date().toISOString(),
+        }));
+        setAllRestaurantPromos((prev) => [...prev.filter((p) => p.restaurantId !== restId), ...mappedPromos]);
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const hydrateRestaurantWorkspace = useCallback(
+    async (restId: string): Promise<void> => {
+      if (!restId) return;
+      setActiveRestaurantId(restId);
+      if (!supabase || !isUuid(restId)) return;
+      await Promise.all([
+        refreshPublicCatalogByRestId(restId),
+        activeStaffUserIdRef.current
+          ? hydrateStaffWorkspaceRpc(restId, activeStaffUserIdRef.current)
+          : refreshOwnerOperationalWorkspace(restId),
+        supabase
+          .from('customers')
+          .select('*')
+          .eq('restaurant_id', restId)
+          .order('last_visit_at', { ascending: false })
+          .then(({ data, error }) => {
+            if (error || !Array.isArray(data)) return;
+            const mapped: CustomerProfile[] = data.map((c: Record<string, any>) => ({
+              id: c.id,
+              restaurantId: c.restaurant_id,
+              fullName: c.full_name,
+              phone: c.phone,
+              gender: c.gender === 'male' || c.gender === 'female' ? c.gender : '',
+              ageGroup: c.age_group || undefined,
+              preferredOrderType: c.preferred_order_type || 'dine_in',
+              branchId: c.branch_id || undefined,
+              branchName: c.branch_name || undefined,
+              address: c.address || '',
+              birthDate: c.birth_date || undefined,
+              totalOrders: Number(c.total_orders || 0),
+              dineInCount: Number(c.dine_in_count || 0),
+              pickupCount: Number(c.pickup_count || 0),
+              deliveryCount: Number(c.delivery_count || 0),
+              firstOrderDiscountUsed: Boolean(c.first_order_discount_used),
+              favoriteItemIds: Array.isArray(c.favorite_item_ids) ? c.favorite_item_ids : [],
+              lastOrderItems: Array.isArray(c.last_order_items) ? c.last_order_items : [],
+              lastVisitAt: c.last_visit_at || c.created_at || new Date().toISOString(),
+              createdAt: c.created_at || new Date().toISOString(),
+            }));
+            setAllCustomers((prev) => [...prev.filter((c) => c.restaurantId !== restId), ...mapped]);
+          }),
+      ]);
+    },
+    [hydrateStaffWorkspaceRpc, refreshOwnerOperationalWorkspace, refreshPublicCatalogByRestId],
   );
 
   const resetRestaurantTestData = useCallback(
@@ -6890,19 +7216,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         dbPatch.show_prices = patch.showPrices;
       }
       if (patch.thermalPrintMode !== undefined) dbPatch.thermal_print_mode = patch.thermalPrintMode;
+      if (patch.paperWidth !== undefined) {
+        dbPatch.printer_profile = { transport: 'browser', paperWidth: patch.paperWidth };
+      }
       if (patch.overdueAlertMinutes !== undefined) dbPatch.overdue_alert_minutes = patch.overdueAlertMinutes;
       if (Object.keys(dbPatch).length > 0) {
-        supabase.from('prep_stations').update(dbPatch).eq('id', stationId).then(() => {});
+        supabase.from('prep_stations').update(dbPatch).eq('id', stationId).then(() => {
+          broadcastCatalogPulse(activeRestaurantIdRef.current, 'station_updated');
+        });
       }
     }
-  }, []);
+  }, [broadcastCatalogPulse]);
 
   const deletePrepStation = useCallback((stationId: string) => {
     setAllStations((prev) => prev.filter((s) => s.id !== stationId));
     if (supabase && isUuid(stationId)) {
-      supabase.from('prep_stations').delete().eq('id', stationId).then(() => {});
+      supabase.from('prep_stations').delete().eq('id', stationId).then(() => {
+        broadcastCatalogPulse(activeRestaurantIdRef.current, 'station_deleted');
+      });
     }
-  }, []);
+  }, [broadcastCatalogPulse]);
 
   const addCategory = useCallback(
     (cat: Omit<Category, 'id' | 'restaurantId'>) => {
@@ -6934,10 +7267,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ) {
               void supabase!.from('menu_categories').insert(baseCatInsert);
             }
+            broadcastCatalogPulse(activeRestaurant.id, 'category_added');
           });
       }
     },
-    [activeRestaurant.id, ensurePublishedSnapshotBeforeDraft, stations],
+    [activeRestaurant.id, broadcastCatalogPulse, ensurePublishedSnapshotBeforeDraft, stations],
   );
 
   const updateCategory = useCallback(
@@ -6972,11 +7306,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               ) {
                 void supabase!.from('menu_categories').update(basePatch).eq('id', categoryId);
               }
+              broadcastCatalogPulse(activeRestaurant.id, 'category_updated');
             });
         }
       }
     },
-    [activeRestaurant.id, ensurePublishedSnapshotBeforeDraft, stations],
+    [activeRestaurant.id, broadcastCatalogPulse, ensurePublishedSnapshotBeforeDraft, stations],
   );
 
   const reorderCategories = useCallback(
@@ -6991,8 +7326,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           return nextOrder !== undefined ? { ...c, sortOrder: nextOrder } : c;
         }),
       );
+      broadcastCatalogPulse(restId, 'categories_reordered');
     },
-    [activeRestaurant.id, ensurePublishedSnapshotBeforeDraft],
+    [activeRestaurant.id, broadcastCatalogPulse, ensurePublishedSnapshotBeforeDraft],
   );
 
   const addMenuItem = useCallback(
@@ -7053,10 +7389,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ) {
               void supabase!.from('menu_items').insert(baseInsert);
             }
+            broadcastCatalogPulse(activeRestaurant.id, 'item_added');
           });
       }
     },
-    [activeRestaurant.id, ensurePublishedSnapshotBeforeDraft, stations],
+    [activeRestaurant.id, broadcastCatalogPulse, ensurePublishedSnapshotBeforeDraft, stations],
   );
 
   const updateMenuItem = useCallback(
@@ -7107,11 +7444,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (patch.badge !== undefined) dbPatch.badge = patch.badge;
         if (patch.sortOrder !== undefined) dbPatch.sort_order = patch.sortOrder;
         if (Object.keys(dbPatch).length > 0) {
-          supabase.from('menu_items').update(dbPatch).eq('id', itemId).then(() => {});
+          supabase.from('menu_items').update(dbPatch).eq('id', itemId).then(() => {
+            broadcastCatalogPulse(activeRestaurant.id, 'item_updated');
+          });
         }
       }
     },
-    [activeRestaurant.id, ensurePublishedSnapshotBeforeDraft],
+    [activeRestaurant.id, broadcastCatalogPulse, ensurePublishedSnapshotBeforeDraft],
   );
 
   const reorderMenuItems = useCallback(
@@ -7126,8 +7465,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           return nextOrder !== undefined ? { ...m, sortOrder: nextOrder } : m;
         }),
       );
+      broadcastCatalogPulse(restId, 'items_reordered');
     },
-    [activeRestaurant.id, ensurePublishedSnapshotBeforeDraft],
+    [activeRestaurant.id, broadcastCatalogPulse, ensurePublishedSnapshotBeforeDraft],
   );
 
   const toggleItemAvailability = useCallback((itemId: string) => {
@@ -7136,7 +7476,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (m.id !== itemId) return m;
         const nextAvail = !m.isAvailable;
         if (supabase && isUuid(itemId)) {
-          supabase.from('menu_items').update({ is_available: nextAvail }).eq('id', itemId).then(() => {});
+          supabase.from('menu_items').update({ is_available: nextAvail }).eq('id', itemId).then(() => {
+            broadcastCatalogPulse(activeRestaurant.id, 'item_availability');
+          });
         }
         return { ...m, isAvailable: nextAvail };
       }),
@@ -7151,7 +7493,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ),
       };
     });
-  }, [activeRestaurant.id]);
+  }, [activeRestaurant.id, broadcastCatalogPulse]);
 
   const toggleItemHidden = useCallback(
     (itemId: string) => {
@@ -7161,13 +7503,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (m.id !== itemId) return m;
           const nextHidden = !m.isHidden;
           if (supabase && isUuid(itemId)) {
-            supabase.from('menu_items').update({ is_hidden: nextHidden }).eq('id', itemId).then(() => {});
+            supabase.from('menu_items').update({ is_hidden: nextHidden }).eq('id', itemId).then(() => {
+              broadcastCatalogPulse(activeRestaurant.id, 'item_hidden');
+            });
           }
           return { ...m, isHidden: nextHidden };
         }),
       );
     },
-    [activeRestaurant.id, ensurePublishedSnapshotBeforeDraft],
+    [activeRestaurant.id, broadcastCatalogPulse, ensurePublishedSnapshotBeforeDraft],
   );
 
   const toggleItemBranchAvailability = useCallback((itemId: string, branchId: string) => {
@@ -7185,12 +7529,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             .from('menu_items')
             .update({ disabled_branch_ids: nextDisabled })
             .eq('id', itemId)
-            .then(() => {});
+            .then(() => {
+              broadcastCatalogPulse(activeRestaurantIdRef.current, 'item_branch_availability');
+            });
         }
         return { ...m, disabledBranchIds: nextDisabled };
       }),
     );
-  }, []);
+  }, [broadcastCatalogPulse]);
 
   const updateItemStation = useCallback(
     (itemId: string, stationKey: string) => {
@@ -7201,11 +7547,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (supabase && isUuid(itemId)) {
         const st = stations.find((s) => s.stationKey === stationKey);
         if (st && isUuid(st.id)) {
-          supabase.from('menu_items').update({ station_id: st.id }).eq('id', itemId).then(() => {});
+          supabase.from('menu_items').update({ station_id: st.id }).eq('id', itemId).then(() => {
+            broadcastCatalogPulse(activeRestaurant.id, 'item_station');
+          });
         }
       }
     },
-    [activeRestaurant.id, ensurePublishedSnapshotBeforeDraft, stations],
+    [activeRestaurant.id, broadcastCatalogPulse, ensurePublishedSnapshotBeforeDraft, stations],
   );
 
   const addHall = useCallback(
@@ -7821,6 +8169,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       fullName: string;
       phone: string;
       preferredOrderType: OrderType;
+      gender?: 'male' | 'female' | '';
+      ageGroup?: string;
       address?: string;
       birthDate?: string;
       branchId?: string;
@@ -7842,17 +8192,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             p_birth_date: input.birthDate || '',
             p_branch_id: input.branchId || '',
             p_branch_name: input.branchName || '',
+            p_gender: input.gender || '',
+            p_age_group: input.ageGroup || '',
           });
           if (error) {
-            const retry = await supabase.rpc('upsert_guest_customer', {
+            const retry11 = await supabase.rpc('upsert_guest_customer', {
               p_rest_id: input.restaurantId,
               p_full_name: input.fullName.trim(),
               p_phone: cleanPhone,
               p_preferred_order_type: input.preferredOrderType,
               p_address: input.address?.trim() || '',
               p_increment_orders: false,
+              p_birth_date: input.birthDate || '',
+              p_branch_id: input.branchId || '',
+              p_branch_name: input.branchName || '',
             });
-            data = retry.data;
+            if (retry11.error) {
+              const retryBase = await supabase.rpc('upsert_guest_customer', {
+                p_rest_id: input.restaurantId,
+                p_full_name: input.fullName.trim(),
+                p_phone: cleanPhone,
+                p_preferred_order_type: input.preferredOrderType,
+                p_address: input.address?.trim() || '',
+                p_increment_orders: false,
+              });
+              data = retryBase.data;
+            } else {
+              data = retry11.data;
+            }
           }
           const row = Array.isArray(data) ? data[0] : data;
           if (row?.id) {
@@ -7861,6 +8228,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               restaurantId: row.restaurant_id,
               fullName: row.full_name,
               phone: row.phone,
+              gender: (row.gender === 'male' || row.gender === 'female' ? row.gender : input.gender || '') as CustomerProfile['gender'],
+              ageGroup: row.age_group || input.ageGroup || undefined,
               preferredOrderType: row.preferred_order_type || input.preferredOrderType,
               branchId: row.branch_id || input.branchId,
               branchName: row.branch_name || input.branchName,
@@ -7891,6 +8260,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               ...existing,
               fullName: input.fullName.trim() || existing.fullName,
               preferredOrderType: input.preferredOrderType,
+              gender: input.gender || existing.gender || '',
+              ageGroup: input.ageGroup || existing.ageGroup,
               branchId: input.branchId || existing.branchId,
               branchName: input.branchName || existing.branchName,
               address: input.address?.trim() || existing.address,
@@ -7902,6 +8273,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               restaurantId: input.restaurantId,
               fullName: input.fullName.trim(),
               phone: cleanPhone,
+              gender: input.gender || '',
+              ageGroup: input.ageGroup || undefined,
               preferredOrderType: input.preferredOrderType,
               branchId: input.branchId,
               branchName: input.branchName,
@@ -7951,6 +8324,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               restaurantId: row.restaurant_id,
               fullName: row.full_name,
               phone: row.phone,
+              gender: row.gender === 'male' || row.gender === 'female' ? row.gender : '',
+              ageGroup: row.age_group || undefined,
               preferredOrderType: row.preferred_order_type || 'dine_in',
               branchId: row.branch_id || undefined,
               branchName: row.branch_name || undefined,
@@ -8065,11 +8440,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ) {
               void supabase!.from('menu_offers').insert(baseInsert);
             }
+            broadcastCatalogPulse(activeRestaurant.id, 'offer_added');
           });
       }
       return created;
     },
-    [activeRestaurant.id, menuOffers.length],
+    [activeRestaurant.id, broadcastCatalogPulse, menuOffers.length],
   );
 
   const toggleMenuOffer = useCallback((offerId: string) => {
@@ -8078,19 +8454,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (o.id !== offerId) return o;
         const next = !o.isActive;
         if (supabase && isUuid(offerId)) {
-          supabase.from('menu_offers').update({ is_active: next }).eq('id', offerId).then(() => {});
+          supabase.from('menu_offers').update({ is_active: next }).eq('id', offerId).then(() => {
+            broadcastCatalogPulse(activeRestaurantIdRef.current, 'offer_toggled');
+          });
         }
         return { ...o, isActive: next };
       }),
     );
-  }, []);
+  }, [broadcastCatalogPulse]);
 
   const deleteMenuOffer = useCallback((offerId: string) => {
     setAllMenuOffers((prev) => prev.filter((o) => o.id !== offerId));
     if (supabase && isUuid(offerId)) {
-      supabase.from('menu_offers').delete().eq('id', offerId).then(() => {});
+      supabase.from('menu_offers').delete().eq('id', offerId).then(() => {
+        broadcastCatalogPulse(activeRestaurantIdRef.current, 'offer_deleted');
+      });
     }
-  }, []);
+  }, [broadcastCatalogPulse]);
 
   const addRestaurantPromo = useCallback(
     (promo: Omit<RestaurantPromoCode, 'id' | 'restaurantId' | 'createdAt'>) => {
@@ -8438,6 +8818,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 ? {
                     ...c,
                     fullName: newOrder.customerName,
+                    gender: input.customerGender || c.gender || '',
+                    ageGroup: input.customerAgeGroup || c.ageGroup,
                     preferredOrderType: newOrder.orderType,
                     branchId: resolvedBranchId || c.branchId,
                     branchName: resolvedBranchName || c.branchName,
@@ -8459,6 +8841,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               restaurantId: rest.id,
               fullName: newOrder.customerName,
               phone: cleanCustPhone,
+              gender: input.customerGender || '',
+              ageGroup: input.customerAgeGroup || undefined,
               preferredOrderType: newOrder.orderType,
               branchId: resolvedBranchId,
               branchName: resolvedBranchName,
@@ -8485,6 +8869,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           newOrder,
           newOrder.id,
         );
+        if (!isStaffOrOwnerActor) {
+          broadcastCloudPulse(rest.id, 'guest_order');
+        }
         if (cleanCustPhone && cleanCustPhone !== rest.whatsappNumber) {
           void supabase
             .rpc('upsert_guest_customer', {
@@ -8498,6 +8885,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               p_birth_date: '',
               p_branch_id: resolvedBranchId || '',
               p_branch_name: resolvedBranchName || '',
+              p_gender: input.customerGender || '',
+              p_age_group: input.customerAgeGroup || '',
             })
             .then(({ error }) => {
               if (error) {
@@ -8550,7 +8939,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       return newOrder;
     },
-    [activeRestaurant, allShifts, allStations, emitNotification, enqueueThermalPrintJob, lang, markLocallyEmitted, queueAndSync, restaurants, sendWhatsAppMessage],
+    [activeRestaurant, allShifts, allStations, broadcastCloudPulse, emitNotification, enqueueThermalPrintJob, lang, markLocallyEmitted, queueAndSync, restaurants, sendWhatsAppMessage],
   );
 
   const addItemsToOpenOrder = useCallback(
@@ -9137,22 +9526,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
   }, []);
 
-  // Live multi-device Supabase Realtime subscription (Broadcast + Postgres Changes + Wake/Focus + 4s Fallback Sync)
+  // Live multi-device Supabase Realtime subscription (Broadcast + Postgres Changes + Catalog Sync + Wake/Focus)
   useEffect(() => {
     const restId = activeRestaurant.id;
     if (!supabase || !isUuid(restId)) return;
 
     let debounceTimer: number | null = null;
+    let catalogTimer: number | null = null;
     const runWorkspaceRefreshNow = () => {
       if (activeStaffUserIdRef.current) {
         void hydrateStaffWorkspaceRpc(restId, activeStaffUserIdRef.current);
       } else if (authUserIdRef.current) {
         void refreshOwnerOperationalWorkspace(restId);
       }
+      if (publicMenuRestIdRef.current === restId) {
+        void refreshPublicCatalogByRestId(restId);
+      }
     };
     const triggerWorkspaceRefresh = () => {
       if (debounceTimer) window.clearTimeout(debounceTimer);
       debounceTimer = window.setTimeout(runWorkspaceRefreshNow, 90);
+    };
+    const triggerCatalogRefresh = () => {
+      if (catalogTimer) window.clearTimeout(catalogTimer);
+      catalogTimer = window.setTimeout(() => {
+        void refreshPublicCatalogByRestId(restId);
+      }, 90);
     };
 
     const channel = supabase
@@ -9164,6 +9563,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       .on('broadcast', { event: 'workspace_pulse' }, ({ payload }) => {
         if (payload && payload.senderId === instanceIdRef.current) return;
         triggerWorkspaceRefresh();
+      })
+      .on('broadcast', { event: 'catalog_pulse' }, ({ payload }) => {
+        if (payload && payload.senderId === instanceIdRef.current) return;
+        triggerCatalogRefresh();
       })
       .on('broadcast', { event: 'operational_alert' }, ({ payload }) => {
         if (!payload || payload.senderId === instanceIdRef.current) return;
@@ -9206,6 +9609,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         { event: '*', schema: 'public', table: 'operational_notifications', filter: `restaurant_id=eq.${restId}` },
         triggerWorkspaceRefresh,
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'restaurants', filter: `id=eq.${restId}` },
+        triggerCatalogRefresh,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'menu_categories', filter: `restaurant_id=eq.${restId}` },
+        triggerCatalogRefresh,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'menu_items', filter: `restaurant_id=eq.${restId}` },
+        triggerCatalogRefresh,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'menu_offers', filter: `restaurant_id=eq.${restId}` },
+        triggerCatalogRefresh,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'prep_stations', filter: `restaurant_id=eq.${restId}` },
+        triggerCatalogRefresh,
+      )
       .subscribe((status) => {
         const subscribed = status === 'SUBSCRIBED';
         if (liveChannelRef.current === channel) {
@@ -9238,9 +9666,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       runWorkspaceRefreshNow();
     }, 4000);
 
+    // 10-second public guest menu safety net even if browser blocked Realtime socket
+    const publicPollTimer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      if (publicMenuRestIdRef.current === restId) {
+        void refreshPublicCatalogByRestId(restId);
+      }
+    }, 10000);
+
     return () => {
       if (debounceTimer) window.clearTimeout(debounceTimer);
+      if (catalogTimer) window.clearTimeout(catalogTimer);
       window.clearInterval(fastSyncTimer);
+      window.clearInterval(publicPollTimer);
       window.removeEventListener('focus', handleWakeSync);
       window.removeEventListener('online', handleWakeSync);
       document.removeEventListener('visibilitychange', handleWakeSync);
@@ -9257,6 +9696,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     hydrateStaffWorkspaceRpc,
     mergeNotificationsIntoState,
     refreshOwnerOperationalWorkspace,
+    refreshPublicCatalogByRestId,
   ]);
 
   const notifications = useMemo(
@@ -9376,6 +9816,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     restaurants: scopedRestaurants,
     activeRestaurantId,
     setActiveRestaurantId,
+    hydrateRestaurantWorkspace,
     activeRestaurant,
     stations,
     halls,

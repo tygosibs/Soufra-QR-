@@ -431,6 +431,8 @@ export interface CustomerProfile {
   restaurantId: string;
   fullName: string;
   phone: string;
+  gender?: 'male' | 'female' | '';
+  ageGroup?: string;
   birthDate?: string;
   preferredOrderType: OrderType;
   branchId?: string;

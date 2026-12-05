@@ -45,6 +45,11 @@ import { DishBeforeAfterPrice, DishOfferTag } from './DishOfferBadge';
 import { DishMediaViewer } from './DishMediaViewer';
 import { CartEntry, MenuThemeLayouts } from './MenuThemeLayouts';
 import { SmartDealsRibbon } from './SmartDealsRibbon';
+import {
+  AGE_GROUP_OPTIONS,
+  detectMenuEntrySource,
+  trackMenuEvent,
+} from '../../lib/menuTelemetry';
 
 interface PublicQrMenuViewProps {
   initialTable?: string;
@@ -132,6 +137,8 @@ export function PublicQrMenuView({
   const [guestModalTab, setGuestModalTab] = useState<'register' | 'login'>('register');
   const [guestFormName, setGuestFormName] = useState('');
   const [guestFormPhone, setGuestFormPhone] = useState('');
+  const [guestFormGender, setGuestFormGender] = useState<'male' | 'female' | ''>('');
+  const [guestFormAgeGroup, setGuestFormAgeGroup] = useState('');
   const [guestFormBirthDate, setGuestFormBirthDate] = useState('');
   const [guestFormOrderType, setGuestFormOrderType] = useState<OrderType>('dine_in');
   const [guestFormAddress, setGuestFormAddress] = useState('');
@@ -144,6 +151,8 @@ export function PublicQrMenuView({
   const [tableNumber, setTableNumber] = useState(initialTable);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [customerGender, setCustomerGender] = useState<'male' | 'female' | ''>('');
+  const [customerAgeGroup, setCustomerAgeGroup] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [promoInput, setPromoInput] = useState('');
   const [appliedPromoCode, setAppliedPromoCode] = useState('');
@@ -158,6 +167,7 @@ export function PublicQrMenuView({
   const [serviceToast, setServiceToast] = useState<string>('');
   const [pendingPromoAfterSignup, setPendingPromoAfterSignup] = useState<string>('');
   const menuCanvasRef = useRef<HTMLDivElement | null>(null);
+  const trackedRestViewRef = useRef<string>('');
 
   const guestStorageKey = `soufra_guest_${activeRestaurant.id}`;
 
@@ -175,6 +185,8 @@ export function PublicQrMenuView({
           setCustomerName(resolved.fullName);
           setActivePersonName((prev) => prev || resolved.fullName);
           setCustomerPhone(resolved.phone);
+          if (resolved.gender) setCustomerGender(resolved.gender);
+          if (resolved.ageGroup) setCustomerAgeGroup(resolved.ageGroup);
           setOrderType(resolved.preferredOrderType || 'dine_in');
           setDeliveryAddress(resolved.address || '');
           return;
@@ -185,6 +197,32 @@ export function PublicQrMenuView({
       setGuestProfile(null);
     }
   }, [guestStorageKey, customers]);
+
+  const activeBranch =
+    activeRestaurant.branches?.find((b) => b.id === activeRestaurant.activeBranchId) ||
+    activeRestaurant.branches?.[0];
+
+  useEffect(() => {
+    if (previewMode || !activeRestaurant.id || activeRestaurant.id === 'empty_placeholder') return;
+    const visitKey = `${activeRestaurant.id}_${activeBranch?.id || 'main'}`;
+    if (trackedRestViewRef.current === visitKey) return;
+    trackedRestViewRef.current = visitKey;
+    const src = detectMenuEntrySource();
+    if (src === 'qr') {
+      trackMenuEvent({
+        restaurantId: activeRestaurant.id,
+        branchId: activeBranch?.id,
+        eventType: 'qr_scan',
+        source: 'qr',
+      });
+    }
+    trackMenuEvent({
+      restaurantId: activeRestaurant.id,
+      branchId: activeBranch?.id,
+      eventType: 'menu_view',
+      source: src,
+    });
+  }, [activeBranch?.id, activeRestaurant.id, previewMode]);
 
   const activeThemeMeta =
     allThemes.find((t) => t.id === activeRestaurant.activeTheme) || allThemes[0];
@@ -238,9 +276,6 @@ export function PublicQrMenuView({
   );
 
   const accentColor = resolvedPalette.accentHex;
-  const activeBranch =
-    activeRestaurant.branches?.find((b) => b.id === activeRestaurant.activeBranchId) ||
-    activeRestaurant.branches?.[0];
 
   const availableItems = useMemo(
     () =>
@@ -476,9 +511,33 @@ export function PublicQrMenuView({
     return clean || undefined;
   };
 
+  const handleSelectCategory = (catId: string) => {
+    setSelectedCategory(catId);
+    if (!previewMode && catId !== 'all') {
+      const cat = categories.find((c) => c.id === catId);
+      trackMenuEvent({
+        restaurantId: activeRestaurant.id,
+        branchId: activeBranch?.id,
+        eventType: 'category_click',
+        categoryId: catId,
+        categoryName: isEn ? cat?.nameEn || cat?.nameAr || '' : cat?.nameAr || cat?.nameEn || '',
+      });
+    }
+  };
+
   const quickAddToCart = (item: MenuItem) => {
     const person = resolveActivePerson();
     const key = `${item.id}_default_${person || 'shared'}`;
+    if (!previewMode) {
+      trackMenuEvent({
+        restaurantId: activeRestaurant.id,
+        branchId: activeBranch?.id,
+        eventType: 'add_to_cart',
+        categoryId: item.categoryId,
+        menuItemId: item.id,
+        itemName: isEn ? item.nameEn : item.nameAr,
+      });
+    }
     setCart((prev) => {
       const found = prev.find((e) => e.key === key);
       if (found) {
@@ -502,6 +561,16 @@ export function PublicQrMenuView({
     const person = resolveActivePerson();
     const sizeName = isEn ? size.nameEn : size.nameAr;
     const key = `${item.id}_${sizeName}_${person || 'shared'}`;
+    if (!previewMode) {
+      trackMenuEvent({
+        restaurantId: activeRestaurant.id,
+        branchId: activeBranch?.id,
+        eventType: 'add_to_cart',
+        categoryId: item.categoryId,
+        menuItemId: item.id,
+        itemName: isEn ? item.nameEn : item.nameAr,
+      });
+    }
     setCart((prev) => {
       const found = prev.find((e) => e.key === key);
       if (found) {
@@ -557,6 +626,16 @@ export function PublicQrMenuView({
     setModalQty(1);
     setItemNotes('');
     setModalPersonName(activePersonName || customerName || guestProfile?.fullName || '');
+    if (!previewMode) {
+      trackMenuEvent({
+        restaurantId: activeRestaurant.id,
+        branchId: activeBranch?.id,
+        eventType: 'item_click',
+        categoryId: item.categoryId,
+        menuItemId: item.id,
+        itemName: isEn ? item.nameEn : item.nameAr,
+      });
+    }
   };
 
   const modalComputedUnitPrice = useMemo(() => {
@@ -568,6 +647,16 @@ export function PublicQrMenuView({
 
   const confirmModalAdd = () => {
     if (!modalItem) return;
+    if (!previewMode) {
+      trackMenuEvent({
+        restaurantId: activeRestaurant.id,
+        branchId: activeBranch?.id,
+        eventType: 'add_to_cart',
+        categoryId: modalItem.categoryId,
+        menuItemId: modalItem.id,
+        itemName: isEn ? modalItem.nameEn : modalItem.nameAr,
+      });
+    }
     const size = modalItem.sizes[selectedSizeIdx];
     const addons = selectedAddons.map((idx) => modalItem.addons[idx]).filter(Boolean);
     const unitPrice = modalComputedUnitPrice;
@@ -681,6 +770,8 @@ export function PublicQrMenuView({
         fullName: guestFormName.trim(),
         phone: guestFormPhone.trim(),
         preferredOrderType: guestFormOrderType,
+        gender: guestFormGender || undefined,
+        ageGroup: guestFormAgeGroup || undefined,
         address: guestFormAddress.trim(),
         birthDate: guestFormBirthDate || undefined,
         branchId: activeBranch?.id,
@@ -691,6 +782,8 @@ export function PublicQrMenuView({
         setCustomerName(profile.fullName);
         setActivePersonName((prev) => prev || profile.fullName);
         setCustomerPhone(profile.phone);
+        if (profile.gender) setCustomerGender(profile.gender);
+        if (profile.ageGroup) setCustomerAgeGroup(profile.ageGroup);
         setOrderType(profile.preferredOrderType);
         setDeliveryAddress(profile.address || '');
         try {
@@ -785,10 +878,14 @@ export function PublicQrMenuView({
     try {
       const finalName = customerName.trim() || guestProfile?.fullName || (isEn ? 'Table Guest' : 'ضيف الطاولة');
       const finalPhone = customerPhone.trim() || guestProfile?.phone || '';
+      const resolvedGender = customerGender || guestProfile?.gender || '';
+      const resolvedAgeGroup = customerAgeGroup || guestProfile?.ageGroup || '';
       const order = await submitOrder({
         restaurantId: activeRestaurant.id,
         customerName: finalName,
         customerPhone: finalPhone,
+        customerGender: resolvedGender,
+        customerAgeGroup: resolvedAgeGroup,
         orderType,
         branchId: activeBranch?.id,
         branchName: activeBranch ? (isEn ? activeBranch.nameEn : activeBranch.nameAr) : undefined,
@@ -809,6 +906,16 @@ export function PublicQrMenuView({
           guestName: c.guestName,
         })),
       });
+      if (!previewMode) {
+        trackMenuEvent({
+          restaurantId: activeRestaurant.id,
+          branchId: activeBranch?.id,
+          eventType: 'order_placed',
+          orderType,
+          gender: resolvedGender,
+          ageGroup: resolvedAgeGroup,
+        });
+      }
 
       if (guestProfile) {
         const updatedGuest: CustomerProfile = {
@@ -1759,7 +1866,7 @@ export function PublicQrMenuView({
               items={visibleItems}
               allItems={availableItems}
               selectedCategory={selectedCategory}
-              onSelectCategory={setSelectedCategory}
+              onSelectCategory={handleSelectCategory}
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
               cart={cart}
@@ -2068,6 +2175,42 @@ export function PublicQrMenuView({
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
                   />
                 </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-slate-500 mb-1">{isEn ? 'Gender (optional)' : 'النوع (اختياري)'}</label>
+                    <div className="grid grid-cols-2 gap-1">
+                      {(['male', 'female'] as const).map((g) => (
+                        <button
+                          key={g}
+                          type="button"
+                          onClick={() => setGuestFormGender((prev) => (prev === g ? '' : g))}
+                          className={`py-1.5 rounded-lg border font-semibold ${
+                            guestFormGender === g
+                              ? 'border-amber-500 bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                              : 'border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          {g === 'male' ? (isEn ? 'Male' : 'ذكر') : isEn ? 'Female' : 'أنثى'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-slate-500 mb-1">{isEn ? 'Age Group' : 'الفئة العمرية'}</label>
+                    <select
+                      value={guestFormAgeGroup}
+                      onChange={(e) => setGuestFormAgeGroup(e.target.value)}
+                      className="w-full px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
+                    >
+                      <option value="">{isEn ? 'Optional' : 'اختياري'}</option>
+                      {AGE_GROUP_OPTIONS.map((ag) => (
+                        <option key={ag} value={ag}>
+                          {ag}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
                 <div>
                   <label className="block text-slate-500 mb-1">{isEn ? 'Preferred Order Type' : 'نوع الطلب المفضل'}</label>
                   <div className="grid grid-cols-3 gap-2">
@@ -2362,6 +2505,39 @@ export function PublicQrMenuView({
                     className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
                   />
                 </div>
+
+                {!guestProfile && (
+                  <div className="grid grid-cols-2 gap-2 text-[11px]">
+                    <div className="grid grid-cols-2 gap-1">
+                      {(['male', 'female'] as const).map((g) => (
+                        <button
+                          key={g}
+                          type="button"
+                          onClick={() => setCustomerGender((prev) => (prev === g ? '' : g))}
+                          className={`py-1.5 rounded-lg border font-semibold ${
+                            customerGender === g
+                              ? 'border-amber-500 bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                              : 'border-slate-200 dark:border-slate-700 text-slate-500'
+                          }`}
+                        >
+                          {g === 'male' ? (isEn ? 'Male' : 'ذكر') : isEn ? 'Female' : 'أنثى'}
+                        </button>
+                      ))}
+                    </div>
+                    <select
+                      value={customerAgeGroup}
+                      onChange={(e) => setCustomerAgeGroup(e.target.value)}
+                      className="px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono text-slate-600 dark:text-slate-300"
+                    >
+                      <option value="">{isEn ? 'Age (optional)' : 'العمر (اختياري)'}</option>
+                      {AGE_GROUP_OPTIONS.map((ag) => (
+                        <option key={ag} value={ag}>
+                          {ag}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 {/* Price Breakdown */}
                 <div className="space-y-1 text-xs pt-2 border-t border-slate-100 dark:border-slate-800">

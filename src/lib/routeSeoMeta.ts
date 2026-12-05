@@ -113,7 +113,7 @@ const UNIT_SEO_MAP: Record<string, UnitSeoSpec> = {
       'توحيد سفرة وصالتي وتكاليفي وحساباتي وفريقي وعملائي في منظومة ERP واحدة عبر كل الفروع بدون ازدواجية إدخال.',
     descEn:
       'All-in-one hospitality ERP connecting all outlets, central warehouses, menus, finance & CRM with zero re-entry.',
-    imagePath: '/assets/aistudio/Tygos_program_logo_5b286131.png',
+    imagePath: '/assets/aistudio/Tygos_8495dfde.png',
   },
   alqayed: {
     unitId: 'alqayed',
@@ -133,7 +133,7 @@ export function toAbsoluteMediaUrl(rawUrl: string, origin = CANONICAL_ORIGIN): s
   const base = (origin || CANONICAL_ORIGIN).replace(/\/+$/, '');
   const clean = (rawUrl || '').trim();
   if (!clean || clean.startsWith('data:')) {
-    return `${base}/assets/aistudio/Tygos_program_logo_5b286131.png`;
+    return `${base}/assets/aistudio/Tygos_8495dfde.png`;
   }
   if (clean.startsWith('http://') || clean.startsWith('https://')) {
     return clean;
@@ -159,7 +159,7 @@ export function getRouteSeoMeta(
     description: isEn
       ? '8 connected modules in one account: Soufra QR Menu, Salaty POS, Taklefy Stock, Hesabaty Finance, Fareeqy HR, Amelai CRM, Kayan ERP & Al Qayed BI.'
       : 'منظومة TYGOS (تايجوس) المعيارية: سفرة كيو آر، صالتي للكاشير والصالة، تكاليفي، حساباتي، فريقي، عملائي، كيان، والقائد BI بحساب واحد.',
-    imageUrl: toAbsoluteMediaUrl('/assets/aistudio/Tygos_program_logo_5b286131.png', base),
+    imageUrl: toAbsoluteMediaUrl('/assets/aistudio/Tygos_8495dfde.png', base),
     canonicalUrl: `${base}${normalizedPath}`,
   };
 
@@ -223,7 +223,7 @@ export function getRouteSeoMeta(
       description: isEn
         ? 'Direct staff workspace access for Cashier, Captain, Host & Kitchen Display screens.'
         : 'دخول مباشر لفريق العمل: شاشات الكاشير، الكابتن، الهوست والمطبخ KDS على منظومة تايجوس.',
-      imageUrl: toAbsoluteMediaUrl('/assets/aistudio/Tygos_icon_9e90f87f.png', base),
+      imageUrl: toAbsoluteMediaUrl('/assets/aistudio/Tygos_8495dfde.png', base),
       canonicalUrl: `${base}${normalizedPath}`,
     };
   } else if (normalizedPath.toLowerCase() === '/login') {
@@ -232,7 +232,7 @@ export function getRouteSeoMeta(
       description: isEn
         ? 'Access your TYGOS restaurant, cafe or resort dashboard across all active modules.'
         : 'سجّل الدخول لإدارة منشأتك وفروعك وباقاتك المترابطة في منظومة تايجوس (TYGOS).',
-      imageUrl: toAbsoluteMediaUrl('/assets/aistudio/Tygos_icon_9e90f87f.png', base),
+      imageUrl: toAbsoluteMediaUrl('/assets/aistudio/Tygos_8495dfde.png', base),
       canonicalUrl: `${base}/login`,
     };
   } else if (normalizedPath.toLowerCase() === '/signup') {
@@ -241,7 +241,7 @@ export function getRouteSeoMeta(
       description: isEn
         ? 'Create your establishment account on TYGOS free for a limited time and activate any package.'
         : 'أنشئ حساب منشأتك مجاناً لفترة محدودة وفعّل أي باقة من منظومة تايجوس (TYGOS) بدون تعقيد.',
-      imageUrl: toAbsoluteMediaUrl('/assets/aistudio/Tygos_program_logo_5b286131.png', base),
+      imageUrl: toAbsoluteMediaUrl('/assets/aistudio/Tygos_8495dfde.png', base),
       canonicalUrl: `${base}/signup`,
     };
   }

@@ -56,10 +56,11 @@ export async function uploadImageToSupabaseStorage(
   file: File,
   options: MediaUploadOptions,
 ): Promise<MediaUploadResult> {
+  const isCompactFolder = options.folder === 'logos' || options.folder === 'categories';
   const compressed = await compressImageFileToDataUrl(file, {
-    maxDimension: options.maxDimension ?? 1000,
-    quality: options.quality ?? 0.86,
-    targetMaxKb: options.targetMaxKb ?? 98,
+    maxDimension: options.maxDimension ?? (isCompactFolder ? 480 : 720),
+    quality: options.quality ?? 0.78,
+    targetMaxKb: options.targetMaxKb ?? (isCompactFolder ? 22 : 36),
   });
 
   if (!isSupabaseConfigured || !supabase) {

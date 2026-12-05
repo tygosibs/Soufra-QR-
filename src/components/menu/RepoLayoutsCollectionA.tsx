@@ -36,6 +36,7 @@ import {
   FavHeartButton,
   formatMoney,
   getCoverImage,
+  getRepoGridColsClass,
   getRestAddress,
   getRestHours,
   getRestPhone,
@@ -384,7 +385,7 @@ export const RepoLayoutsCollectionA: React.FC<RepoRendererProps> = ({
             {SearchBox}
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className={`${getRepoGridColsClass(restaurant.menuColumns)} gap-4`}>
             {displayedItems.map((item) => {
               const onStage = stageItem?.id === item.id;
               return (
@@ -506,7 +507,7 @@ export const RepoLayoutsCollectionA: React.FC<RepoRendererProps> = ({
         </div>
 
         <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className={`${getRepoGridColsClass(restaurant.menuColumns)} gap-5`}>
             {displayedItems.map((item) => {
               const title = isAr ? item.nameAr : item.nameEn;
               const desc = isAr ? item.descriptionAr : item.descriptionEn;
@@ -681,7 +682,7 @@ export const RepoLayoutsCollectionA: React.FC<RepoRendererProps> = ({
           <div className="relative z-10 mx-auto mt-4 max-w-6xl">{CategoryTabs}</div>
         </section>
 
-        <main className="mx-auto grid max-w-6xl grid-cols-1 gap-5 px-4 py-6 sm:grid-cols-2 sm:px-6 lg:grid-cols-3">
+        <main className={`mx-auto ${getRepoGridColsClass(restaurant.menuColumns)} max-w-6xl gap-5 px-4 py-6 sm:px-6`}>
           {displayedItems.map((item) => (
             <article
               key={item.id}
@@ -774,7 +775,7 @@ export const RepoLayoutsCollectionA: React.FC<RepoRendererProps> = ({
           </aside>
 
           <main className="space-y-5 md:col-span-9">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className={`${getRepoGridColsClass(restaurant.menuColumns)} gap-4`}>
               {displayedItems.map((item) => (
                 <article
                   key={item.id}
@@ -863,7 +864,7 @@ export const RepoLayoutsCollectionA: React.FC<RepoRendererProps> = ({
                   </h2>
                   <span className="text-xs opacity-60 tabular-nums">{catItems.length}</span>
                 </div>
-                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <div className={`${getRepoGridColsClass(restaurant.menuColumns)} gap-3.5`}>
                   {catItems.map((item) => (
                     <div
                       key={item.id}
@@ -1031,7 +1032,7 @@ export const RepoLayoutsCollectionA: React.FC<RepoRendererProps> = ({
           <div className="mx-auto mt-3 max-w-6xl">{CategoryTabs}</div>
         </div>
 
-        <main className="mx-auto grid max-w-6xl grid-cols-1 gap-6 px-4 py-7 sm:grid-cols-2 sm:px-6 lg:grid-cols-3">
+        <main className={`mx-auto ${getRepoGridColsClass(restaurant.menuColumns)} max-w-6xl gap-6 px-4 py-7 sm:px-6`}>
           {displayedItems.map((item) => (
             <div
               key={item.id}
@@ -1084,9 +1085,9 @@ export const RepoLayoutsCollectionA: React.FC<RepoRendererProps> = ({
   if (layoutType === 'patisserie-atelier') {
     const activeCatObj = categories.find((c) => c.id === selectedCategory);
     return (
-      <div className="relative min-h-full pb-24" style={pageStyle}>
+      <div className="relative min-h-full overflow-x-hidden pb-24" style={pageStyle}>
         <div className="mx-auto max-w-md px-4 pt-5">{SearchBox}</div>
-        <main className="mx-auto grid max-w-5xl grid-cols-1 gap-5 px-4 py-6 sm:grid-cols-2 sm:px-6">
+        <main className={`mx-auto ${getRepoGridColsClass(restaurant.menuColumns)} max-w-5xl gap-5 px-4 py-6 sm:px-6`}>
           {displayedItems.map((item) => (
             <div
               key={item.id}
@@ -1307,7 +1308,7 @@ export const RepoLayoutsCollectionA: React.FC<RepoRendererProps> = ({
                 </button>
                 {isOpen && (
                   <div
-                    className="grid grid-cols-1 gap-3 border-t p-4 md:grid-cols-2"
+                    className={`${getRepoGridColsClass(restaurant.menuColumns)} gap-3 border-t p-4`}
                     style={{ borderColor: 'var(--color-base-300, var(--soufra-border))' }}
                   >
                     {catItems.map((item) => (
@@ -1385,7 +1386,7 @@ export const RepoLayoutsCollectionA: React.FC<RepoRendererProps> = ({
           })();
 
     return (
-      <div className="relative min-h-full pb-20" style={pageStyle}>
+      <div className="relative min-h-full overflow-x-hidden pb-20" style={pageStyle}>
         <section className="relative overflow-hidden border-b" style={{ borderColor: 'var(--color-base-300, var(--soufra-border))' }}>
           <img
             src={coverImg}
@@ -1417,7 +1418,7 @@ export const RepoLayoutsCollectionA: React.FC<RepoRendererProps> = ({
           </div>
         </section>
 
-        <main className="mx-auto grid max-w-6xl grid-cols-1 gap-5 px-4 py-7 sm:grid-cols-2 sm:px-6 lg:grid-cols-3">
+        <main className={`mx-auto ${getRepoGridColsClass(restaurant.menuColumns)} max-w-6xl gap-5 px-4 py-7 sm:px-6`}>
           {displayedItems.map((item) => (
             <div
               key={item.id}
@@ -1555,7 +1556,7 @@ export const RepoLayoutsCollectionA: React.FC<RepoRendererProps> = ({
         <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6">{CategoryTabs}</div>
         <main className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 py-7 sm:px-6 lg:grid-cols-12">
           <div className="space-y-6 lg:col-span-8">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className={`${getRepoGridColsClass(restaurant.menuColumns)} gap-4`}>
               {displayedItems.map((item) => (
                 <div
                   key={item.id}
@@ -1743,7 +1744,7 @@ export const RepoLayoutsCollectionA: React.FC<RepoRendererProps> = ({
                 </h2>
                 <span className="text-xs opacity-60 tabular-nums">{catItems.length}</span>
               </div>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className={`${getRepoGridColsClass(restaurant.menuColumns)} gap-4`}>
                 {catItems.map((item) => (
                   <div
                     key={item.id}
@@ -1849,7 +1850,7 @@ export const RepoLayoutsCollectionA: React.FC<RepoRendererProps> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className={`${getRepoGridColsClass(restaurant.menuColumns, 4)} gap-4`}>
             {restDishes.map((item) => (
               <div
                 key={item.id}
@@ -1904,7 +1905,7 @@ export const RepoLayoutsCollectionA: React.FC<RepoRendererProps> = ({
           {SearchBox}
         </div>
         <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className={`${getRepoGridColsClass(restaurant.menuColumns)} gap-4`}>
             {displayedItems.map((item, idx) => (
               <motion.article
                 key={item.id}
@@ -1969,7 +1970,7 @@ export const RepoLayoutsCollectionA: React.FC<RepoRendererProps> = ({
           {SearchBox}
         </div>
         <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className={`${getRepoGridColsClass(restaurant.menuColumns)} gap-5`}>
             {displayedItems.map((item) => {
               const sizes = item.sizes ?? [];
               const activeSize = inlineSizes[item.id] ?? sizes[0];
@@ -2131,7 +2132,7 @@ export const RepoLayoutsCollectionA: React.FC<RepoRendererProps> = ({
         </section>
 
         <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className={`${getRepoGridColsClass(restaurant.menuColumns)} gap-5`}>
             {displayedItems.map((item) => (
               <article
                 key={item.id}
@@ -2259,7 +2260,7 @@ export const RepoLayoutsCollectionA: React.FC<RepoRendererProps> = ({
         </section>
 
         <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className={`${getRepoGridColsClass(restaurant.menuColumns)} gap-4`}>
             {displayedItems.map((item) => (
               <div
                 key={item.id}
@@ -2326,7 +2327,7 @@ export const RepoLayoutsCollectionA: React.FC<RepoRendererProps> = ({
             <p className="text-sm font-bold">{isAr ? 'لا توجد أصناف مطابقة' : 'No matching items'}</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+          <div className={`${getRepoGridColsClass(restaurant.menuColumns)} gap-2.5`}>
             {displayedItems.map((item) => (
               <div
                 key={item.id}

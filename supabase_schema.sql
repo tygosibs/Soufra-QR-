@@ -3475,3 +3475,494 @@ GRANT EXECUTE ON FUNCTION public.telegram_resolve_dispatch(uuid, text, text, tex
 SELECT
   'ok' AS batch14_status,
   (SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('restaurant_telegram_bots','telegram_chat_bindings')) AS telegram_tables_ready;
+
+-- ============================================================================
+-- TYGOS - BATCH 15/17: CUSTOMER DEMOGRAPHICS & MENU TELEMETRY TABLE
+-- ============================================================================
+
+-- 1. Customer Demographics & Updated Guest Profile RPCs
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS gender text DEFAULT '';
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS age_group text DEFAULT '';
+
+DROP FUNCTION IF EXISTS public.upsert_guest_customer(uuid, text, text, text, text, text[], jsonb, boolean);
+DROP FUNCTION IF EXISTS public.upsert_guest_customer(uuid, text, text, text, text, text[], jsonb, boolean, text, text, text);
+DROP FUNCTION IF EXISTS public.upsert_guest_customer(uuid, text, text, text, text, text[], jsonb, boolean, text, text, text, text, text);
+
+CREATE OR REPLACE FUNCTION public.upsert_guest_customer(
+  p_rest_id uuid, p_full_name text, p_phone text, p_preferred_order_type text DEFAULT 'dine_in',
+  p_address text DEFAULT '', p_favorite_item_ids text[] DEFAULT NULL, p_last_order_items jsonb DEFAULT NULL,
+  p_increment_orders boolean DEFAULT false, p_birth_date text DEFAULT '',
+  p_branch_id text DEFAULT '', p_branch_name text DEFAULT '', p_gender text DEFAULT '', p_age_group text DEFAULT ''
+)
+RETURNS TABLE (
+  id uuid, restaurant_id uuid, full_name text, phone text, preferred_order_type text,
+  address text, birth_date text, branch_id text, branch_name text, gender text, age_group text,
+  total_orders integer, dine_in_count integer, pickup_count integer, delivery_count integer,
+  first_order_discount_used boolean, favorite_item_ids text[], last_order_items jsonb, last_visit_at timestamptz
+)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $fn15$
+DECLARE
+  v_type text := CASE WHEN p_preferred_order_type IN ('dine_in','delivery','pickup') THEN p_preferred_order_type ELSE 'dine_in' END;
+  v_phone text := trim(coalesce(p_phone, ''));
+  v_gender text := CASE WHEN lower(trim(coalesce(p_gender,''))) IN ('male','female') THEN lower(trim(p_gender)) ELSE '' END;
+  v_age text := CASE WHEN trim(coalesce(p_age_group,'')) IN ('<25','25-34','35-44','45+') THEN trim(p_age_group) ELSE '' END;
+BEGIN
+  IF v_phone = '' THEN RETURN; END IF;
+  INSERT INTO public.customers (
+    restaurant_id, full_name, phone, preferred_order_type, address, birth_date, branch_id, branch_name,
+    gender, age_group, total_orders, dine_in_count, pickup_count, delivery_count, favorite_item_ids, last_order_items, last_visit_at
+  ) VALUES (
+    p_rest_id, coalesce(nullif(trim(p_full_name),''),'Guest'), v_phone, v_type, coalesce(p_address,''),
+    coalesce(nullif(trim(p_birth_date),''),''), coalesce(p_branch_id,''), coalesce(p_branch_name,''), v_gender, v_age,
+    CASE WHEN p_increment_orders THEN 1 ELSE 0 END,
+    CASE WHEN p_increment_orders AND v_type='dine_in' THEN 1 ELSE 0 END,
+    CASE WHEN p_increment_orders AND v_type='pickup' THEN 1 ELSE 0 END,
+    CASE WHEN p_increment_orders AND v_type='delivery' THEN 1 ELSE 0 END,
+    coalesce(p_favorite_item_ids, ARRAY[]::text[]), coalesce(p_last_order_items, '[]'::jsonb), now()
+  ) ON CONFLICT (restaurant_id, phone) DO UPDATE SET
+    full_name = coalesce(nullif(trim(EXCLUDED.full_name),''), public.customers.full_name), preferred_order_type = v_type,
+    address = CASE WHEN coalesce(EXCLUDED.address,'') <> '' THEN EXCLUDED.address ELSE public.customers.address END,
+    birth_date = CASE WHEN coalesce(EXCLUDED.birth_date,'') <> '' THEN EXCLUDED.birth_date ELSE public.customers.birth_date END,
+    branch_id = CASE WHEN coalesce(EXCLUDED.branch_id,'') <> '' THEN EXCLUDED.branch_id ELSE public.customers.branch_id END,
+    branch_name = CASE WHEN coalesce(EXCLUDED.branch_name,'') <> '' THEN EXCLUDED.branch_name ELSE public.customers.branch_name END,
+    gender = CASE WHEN v_gender <> '' THEN v_gender ELSE coalesce(public.customers.gender,'') END,
+    age_group = CASE WHEN v_age <> '' THEN v_age ELSE coalesce(public.customers.age_group,'') END,
+    total_orders = CASE WHEN p_increment_orders THEN public.customers.total_orders + 1 ELSE public.customers.total_orders END,
+    dine_in_count = CASE WHEN p_increment_orders AND v_type='dine_in' THEN public.customers.dine_in_count + 1 ELSE public.customers.dine_in_count END,
+    pickup_count = CASE WHEN p_increment_orders AND v_type='pickup' THEN public.customers.pickup_count + 1 ELSE public.customers.pickup_count END,
+    delivery_count = CASE WHEN p_increment_orders AND v_type='delivery' THEN public.customers.delivery_count + 1 ELSE public.customers.delivery_count END,
+    first_order_discount_used = CASE WHEN p_increment_orders AND public.customers.total_orders = 0 THEN true ELSE public.customers.first_order_discount_used END,
+    favorite_item_ids = coalesce(p_favorite_item_ids, public.customers.favorite_item_ids),
+    last_order_items = coalesce(p_last_order_items, public.customers.last_order_items), last_visit_at = now();
+  RETURN QUERY SELECT c.id, c.restaurant_id, c.full_name, c.phone, c.preferred_order_type, c.address,
+    coalesce(c.birth_date,''), coalesce(c.branch_id,''), coalesce(c.branch_name,''), coalesce(c.gender,''), coalesce(c.age_group,''),
+    c.total_orders, coalesce(c.dine_in_count,0), coalesce(c.pickup_count,0), coalesce(c.delivery_count,0),
+    c.first_order_discount_used, c.favorite_item_ids, c.last_order_items, c.last_visit_at
+  FROM public.customers c WHERE c.restaurant_id = p_rest_id AND c.phone = v_phone LIMIT 1;
+END; $fn15$;
+
+DROP FUNCTION IF EXISTS public.lookup_guest_profile(uuid, text);
+CREATE OR REPLACE FUNCTION public.lookup_guest_profile(p_rest_id uuid, p_phone text)
+RETURNS TABLE (
+  id uuid, restaurant_id uuid, full_name text, phone text, preferred_order_type text,
+  address text, birth_date text, branch_id text, branch_name text, gender text, age_group text,
+  total_orders integer, dine_in_count integer, pickup_count integer, delivery_count integer,
+  first_order_discount_used boolean, favorite_item_ids text[], last_order_items jsonb, last_visit_at timestamptz
+)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $fn15$
+  SELECT c.id, c.restaurant_id, c.full_name, c.phone, c.preferred_order_type, c.address,
+    coalesce(c.birth_date,''), coalesce(c.branch_id,''), coalesce(c.branch_name,''), coalesce(c.gender,''), coalesce(c.age_group,''),
+    c.total_orders, coalesce(c.dine_in_count,0), coalesce(c.pickup_count,0), coalesce(c.delivery_count,0),
+    c.first_order_discount_used, c.favorite_item_ids, c.last_order_items, c.last_visit_at
+  FROM public.customers c WHERE c.restaurant_id = p_rest_id AND trim(c.phone) = trim(p_phone) LIMIT 1;
+$fn15$;
+
+-- 2. Menu Traffic & Clicks Telemetry Table + RLS
+CREATE TABLE IF NOT EXISTS public.menu_analytics_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  branch_id text NOT NULL DEFAULT '',
+  visitor_id text NOT NULL DEFAULT '',
+  event_type text NOT NULL CHECK (event_type IN ('qr_scan','menu_view','category_click','item_click','add_to_cart','order_placed')),
+  source text NOT NULL DEFAULT 'direct' CHECK (source IN ('qr','direct')),
+  category_id text NOT NULL DEFAULT '',
+  category_name text NOT NULL DEFAULT '',
+  menu_item_id text NOT NULL DEFAULT '',
+  item_name text NOT NULL DEFAULT '',
+  order_type text NOT NULL DEFAULT '',
+  gender text NOT NULL DEFAULT '',
+  age_group text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_menu_analytics_rest_created ON public.menu_analytics_events (restaurant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_menu_analytics_rest_type ON public.menu_analytics_events (restaurant_id, event_type);
+ALTER TABLE public.menu_analytics_events ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "menu_analytics_read" ON public.menu_analytics_events;
+CREATE POLICY "menu_analytics_read" ON public.menu_analytics_events
+  FOR SELECT TO authenticated USING (public.has_restaurant_access(restaurant_id) OR public.is_super_admin());
+
+CREATE OR REPLACE FUNCTION public.track_menu_telemetry_event(
+  p_rest_id uuid, p_branch_id text DEFAULT '', p_visitor_id text DEFAULT '', p_event_type text DEFAULT 'menu_view',
+  p_source text DEFAULT 'direct', p_category_id text DEFAULT '', p_category_name text DEFAULT '',
+  p_menu_item_id text DEFAULT '', p_item_name text DEFAULT '', p_order_type text DEFAULT '', p_gender text DEFAULT '', p_age_group text DEFAULT ''
+)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $fn15$
+BEGIN
+  IF p_rest_id IS NULL OR p_event_type NOT IN ('qr_scan','menu_view','category_click','item_click','add_to_cart','order_placed') THEN RETURN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.restaurants r WHERE r.id = p_rest_id AND r.is_suspended = false) THEN RETURN; END IF;
+  INSERT INTO public.menu_analytics_events (
+    restaurant_id, branch_id, visitor_id, event_type, source, category_id, category_name, menu_item_id, item_name, order_type, gender, age_group
+  ) VALUES (
+    p_rest_id, left(coalesce(p_branch_id,''),80), left(coalesce(nullif(trim(p_visitor_id),''),'anon'),80),
+    p_event_type, CASE WHEN lower(coalesce(p_source,''))='qr' THEN 'qr' ELSE 'direct' END,
+    left(coalesce(p_category_id,''),80), left(coalesce(p_category_name,''),120), left(coalesce(p_menu_item_id,''),80),
+    left(coalesce(p_item_name,''),160), left(coalesce(p_order_type,''),24), left(coalesce(p_gender,''),16), left(coalesce(p_age_group,''),16)
+  );
+END; $fn15$;
+
+-- 3. Grants & Realtime for Telemetry Table
+REVOKE ALL ON FUNCTION public.track_menu_telemetry_event(uuid, text, text, text, text, text, text, text, text, text, text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.track_menu_telemetry_event(uuid, text, text, text, text, text, text, text, text, text, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.upsert_guest_customer(uuid, text, text, text, text, text[], jsonb, boolean, text, text, text, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.lookup_guest_profile(uuid, text) TO anon, authenticated;
+
+DO $do15$
+BEGIN
+  ALTER TABLE public.menu_analytics_events REPLICA IDENTITY FULL;
+  IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
+    BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.menu_analytics_events; EXCEPTION WHEN duplicate_object THEN NULL; END;
+  END IF;
+END; $do15$;
+
+SELECT 'ok' AS batch15_status,
+  (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'customers' AND column_name IN ('gender','age_group')) AS customer_demo_cols,
+  (SELECT to_regclass('public.menu_analytics_events') IS NOT NULL) AS telemetry_table_ready;
+
+-- ============================================================================
+-- TYGOS - BATCH 16/17: OWNER & SUPERADMIN ANALYTICS RPCS
+-- ============================================================================
+
+-- 1. Owner Comprehensive Customer & Traffic Analytics RPC
+CREATE OR REPLACE FUNCTION public.get_restaurant_customer_analytics(
+  p_rest_id uuid,
+  p_days integer DEFAULT 30
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $fn16$
+DECLARE
+  v_days integer := least(90, greatest(1, coalesce(p_days, 30)));
+  v_since timestamptz := date_trunc('day', now()) - ((v_days - 1) || ' days')::interval;
+BEGIN
+  IF NOT (public.has_restaurant_access(p_rest_id) OR public.is_super_admin()) THEN
+    RAISE EXCEPTION 'forbidden';
+  END IF;
+  RETURN (
+    WITH ev AS (
+      SELECT * FROM public.menu_analytics_events
+      WHERE restaurant_id = p_rest_id AND created_at >= v_since
+    ),
+    ord AS (
+      SELECT * FROM public.orders
+      WHERE restaurant_id = p_rest_id AND status <> 'cancelled' AND created_at >= v_since
+    ),
+    cust AS (
+      SELECT
+        gender,
+        CASE
+          WHEN age_group IN ('<25','25-34','35-44','45+') THEN age_group
+          WHEN birth_date ~ '^[0-9]{4}' THEN
+            CASE
+              WHEN extract(year from now())::int - substring(birth_date,1,4)::int < 25 THEN '<25'
+              WHEN extract(year from now())::int - substring(birth_date,1,4)::int <= 34 THEN '25-34'
+              WHEN extract(year from now())::int - substring(birth_date,1,4)::int <= 44 THEN '35-44'
+              ELSE '45+'
+            END
+          ELSE 'unknown'
+        END AS bucket
+      FROM public.customers WHERE restaurant_id = p_rest_id
+    ),
+    days_seq AS (
+      SELECT generate_series(date_trunc('day', v_since), date_trunc('day', now()), interval '1 day')::date AS d
+    )
+    SELECT jsonb_build_object(
+      'daily_visitors', (SELECT count(DISTINCT visitor_id) FROM ev WHERE created_at >= date_trunc('day', now())),
+      'menu_views', (SELECT count(*) FROM ev WHERE event_type = 'menu_view'),
+      'total_clicks', (SELECT count(*) FROM ev WHERE event_type IN ('category_click','item_click','add_to_cart')),
+      'qr_scans', (SELECT count(*) FROM ev WHERE event_type = 'qr_scan' OR (event_type = 'menu_view' AND source = 'qr')),
+      'direct_links', (SELECT count(*) FROM ev WHERE event_type = 'menu_view' AND source = 'direct'),
+      'total_orders', (SELECT count(*) FROM ord),
+      'total_revenue', coalesce((SELECT round(sum(total)::numeric, 2) FROM ord), 0),
+      'unique_customers', (SELECT count(*) FROM cust),
+      'order_channels', jsonb_build_object(
+        'dine_in', (SELECT count(*) FROM ord WHERE order_type = 'dine_in'),
+        'pickup', (SELECT count(*) FROM ord WHERE order_type = 'pickup'),
+        'delivery', (SELECT count(*) FROM ord WHERE order_type = 'delivery')
+      ),
+      'gender_counts', jsonb_build_object(
+        'male', (SELECT count(*) FROM cust WHERE gender = 'male'),
+        'female', (SELECT count(*) FROM cust WHERE gender = 'female'),
+        'unknown', (SELECT count(*) FROM cust WHERE coalesce(gender,'') NOT IN ('male','female'))
+      ),
+      'age_groups', jsonb_build_object(
+        '<25', (SELECT count(*) FROM cust WHERE bucket = '<25'),
+        '25-34', (SELECT count(*) FROM cust WHERE bucket = '25-34'),
+        '35-44', (SELECT count(*) FROM cust WHERE bucket = '35-44'),
+        '45+', (SELECT count(*) FROM cust WHERE bucket = '45+'),
+        'unknown', (SELECT count(*) FROM cust WHERE bucket = 'unknown')
+      ),
+      'daily_series', coalesce((
+        SELECT jsonb_agg(jsonb_build_object(
+          'date', to_char(ds.d, 'YYYY-MM-DD'),
+          'visitors', (SELECT count(DISTINCT e.visitor_id) FROM ev e WHERE e.created_at::date = ds.d),
+          'views', (SELECT count(*) FROM ev e WHERE e.created_at::date = ds.d AND e.event_type = 'menu_view'),
+          'clicks', (SELECT count(*) FROM ev e WHERE e.created_at::date = ds.d AND e.event_type IN ('category_click','item_click','add_to_cart')),
+          'orders', (SELECT count(*) FROM ord o WHERE o.created_at::date = ds.d)
+        ) ORDER BY ds.d) FROM days_seq ds
+      ), '[]'::jsonb),
+      'top_categories', coalesce((
+        SELECT jsonb_agg(t) FROM (
+          SELECT coalesce(nullif(category_id,''), category_name) AS category_id,
+            coalesce(nullif(category_name,''), category_id) AS name, count(*) AS clicks
+          FROM ev WHERE event_type = 'category_click' AND (category_name <> '' OR category_id <> '')
+          GROUP BY 1, 2 ORDER BY clicks DESC LIMIT 8
+        ) t
+      ), '[]'::jsonb),
+      'top_clicked_dishes', coalesce((
+        SELECT jsonb_agg(t) FROM (
+          SELECT coalesce(nullif(menu_item_id,''), item_name) AS menu_item_id,
+            coalesce(nullif(item_name,''), menu_item_id) AS name,
+            count(*) FILTER (WHERE event_type = 'item_click') AS clicks,
+            count(*) FILTER (WHERE event_type = 'add_to_cart') AS add_to_carts
+          FROM ev WHERE event_type IN ('item_click','add_to_cart') AND (item_name <> '' OR menu_item_id <> '')
+          GROUP BY 1, 2 ORDER BY count(*) DESC LIMIT 10
+        ) t
+      ), '[]'::jsonb),
+      'top_ordered_dishes', coalesce((
+        SELECT jsonb_agg(t) FROM (
+          SELECT coalesce(oi.menu_item_id::text, oi.item_name) AS menu_item_id,
+            coalesce(nullif(oi.item_name,''), oi.item_name_en) AS name,
+            sum(oi.quantity) AS quantity,
+            round(sum(oi.line_total)::numeric, 2) AS revenue,
+            count(DISTINCT oi.order_id) AS order_count
+          FROM public.order_items oi JOIN ord o ON o.id = oi.order_id
+          GROUP BY 1, 2 ORDER BY quantity DESC LIMIT 10
+        ) t
+      ), '[]'::jsonb)
+    )
+  );
+END; $fn16$;
+
+-- 2. SuperAdmin Cross-Establishment Analytics RPC
+CREATE OR REPLACE FUNCTION public.get_superadmin_platform_analytics(p_days integer DEFAULT 30)
+RETURNS TABLE (
+  restaurant_id uuid, menu_views bigint, total_clicks bigint, qr_scans bigint, direct_links bigint,
+  orders_count bigint, revenue numeric, customers_count bigint, top_dish_name text, last_order_at timestamptz
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $fn16$
+DECLARE
+  v_since timestamptz := now() - (least(90, greatest(1, coalesce(p_days, 30))) || ' days')::interval;
+BEGIN
+  IF NOT public.is_super_admin() THEN
+    RAISE EXCEPTION 'forbidden';
+  END IF;
+  RETURN QUERY SELECT
+    r.id,
+    coalesce((SELECT count(*) FROM public.menu_analytics_events e WHERE e.restaurant_id = r.id AND e.created_at >= v_since AND e.event_type = 'menu_view'), 0)::bigint,
+    coalesce((SELECT count(*) FROM public.menu_analytics_events e WHERE e.restaurant_id = r.id AND e.created_at >= v_since AND e.event_type IN ('category_click','item_click','add_to_cart')), 0)::bigint,
+    coalesce((SELECT count(*) FROM public.menu_analytics_events e WHERE e.restaurant_id = r.id AND e.created_at >= v_since AND (e.event_type = 'qr_scan' OR (e.event_type = 'menu_view' AND e.source = 'qr'))), 0)::bigint,
+    coalesce((SELECT count(*) FROM public.menu_analytics_events e WHERE e.restaurant_id = r.id AND e.created_at >= v_since AND e.event_type = 'menu_view' AND e.source = 'direct'), 0)::bigint,
+    coalesce((SELECT count(*) FROM public.orders o WHERE o.restaurant_id = r.id AND o.status <> 'cancelled' AND o.created_at >= v_since), 0)::bigint,
+    coalesce((SELECT round(sum(o.total)::numeric, 2) FROM public.orders o WHERE o.restaurant_id = r.id AND o.status <> 'cancelled' AND o.created_at >= v_since), 0)::numeric,
+    coalesce((SELECT count(*) FROM public.customers c WHERE c.restaurant_id = r.id), 0)::bigint,
+    coalesce((SELECT oi.item_name FROM public.order_items oi JOIN public.orders o ON o.id = oi.order_id WHERE o.restaurant_id = r.id AND o.status <> 'cancelled' AND o.created_at >= v_since GROUP BY oi.item_name ORDER BY sum(oi.quantity) DESC LIMIT 1), '')::text,
+    (SELECT max(o.created_at) FROM public.orders o WHERE o.restaurant_id = r.id AND o.status <> 'cancelled')
+  FROM public.restaurants r;
+END; $fn16$;
+
+-- 3. Explicit Grants & Verification
+REVOKE ALL ON FUNCTION public.get_restaurant_customer_analytics(uuid, integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_restaurant_customer_analytics(uuid, integer) TO authenticated;
+REVOKE ALL ON FUNCTION public.get_superadmin_platform_analytics(integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_superadmin_platform_analytics(integer) TO authenticated;
+
+SELECT 'ok' AS batch16_status,
+  (to_regprocedure('public.get_restaurant_customer_analytics(uuid,integer)') IS NOT NULL) AS owner_analytics_ready,
+  (to_regprocedure('public.get_superadmin_platform_analytics(integer)') IS NOT NULL) AS superadmin_analytics_ready;
+
+-- ============================================================================
+-- TYGOS - BATCH 17/17: ATOMIC ALERTS, TELEGRAM HOTFIX & LIVE CATALOG SYNC
+-- ============================================================================
+
+-- 1. Atomic Operational Notifications Inside Guest QR Orders
+CREATE OR REPLACE FUNCTION public.guest_submit_order(
+  p_rest_id uuid, p_order jsonb, p_items jsonb DEFAULT '[]'::jsonb
+)
+RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+AS $fn17$
+DECLARE
+  v_order_id uuid := coalesce(public.safe_uuid(p_order ->> 'id'), gen_random_uuid());
+  v_shift_id uuid := public.safe_uuid(p_order ->> 'shiftId');
+  v_order_type text := CASE WHEN (p_order ->> 'orderType') IN ('dine_in','delivery','pickup') THEN (p_order ->> 'orderType') ELSE 'dine_in' END;
+  v_table_number text := trim(coalesce(p_order ->> 'tableNumber', ''));
+  v_ord_num text := coalesce(nullif(p_order ->> 'orderNumber',''), 'ORD-1');
+  v_cust_name text := coalesce(nullif(p_order ->> 'customerName',''), 'Guest');
+  v_stations jsonb := '["kitchen"]'::jsonb;
+  v_item jsonb;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.restaurants r WHERE r.id = p_rest_id AND ((r.is_open = true AND r.is_suspended = false) OR public.has_restaurant_access(p_rest_id))) THEN RETURN false; END IF;
+  IF v_shift_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.shifts sh WHERE sh.id = v_shift_id AND sh.restaurant_id = p_rest_id) THEN v_shift_id := NULL; END IF;
+  INSERT INTO public.orders (
+    id, restaurant_id, order_number, customer_name, customer_phone, order_type, branch_id, branch_name, hall_name, table_number,
+    delivery_address, notes, subtotal, service_charge, tax_amount, discount_amount, promo_code, total, status, shift_id, created_at
+  ) VALUES (
+    v_order_id, p_rest_id, v_ord_num, v_cust_name, coalesce(p_order ->> 'customerPhone',''), v_order_type,
+    coalesce(p_order ->> 'branchId',''), coalesce(p_order ->> 'branchName',''), coalesce(p_order ->> 'hallName',''), v_table_number,
+    coalesce(p_order ->> 'deliveryAddress',''), coalesce(p_order ->> 'notes',''), coalesce((p_order ->> 'subtotal')::numeric,0),
+    coalesce((p_order ->> 'serviceCharge')::numeric,0), coalesce((p_order ->> 'taxAmount')::numeric,0), coalesce((p_order ->> 'discountAmount')::numeric,0),
+    coalesce(p_order ->> 'promoCode',''), coalesce((p_order ->> 'total')::numeric,0), 'pending', v_shift_id, coalesce(NULLIF(p_order ->> 'createdAt','')::timestamptz, now())
+  ) ON CONFLICT (id) DO NOTHING;
+  IF jsonb_typeof(p_items) = 'array' AND jsonb_array_length(p_items) > 0 THEN
+    v_stations := coalesce((SELECT jsonb_agg(DISTINCT coalesce(nullif(x ->> 'stationKey',''), 'kitchen')) FROM jsonb_array_elements(p_items) x), '["kitchen"]'::jsonb);
+    FOR v_item IN SELECT * FROM jsonb_array_elements(p_items) LOOP
+      INSERT INTO public.order_items (
+        id, order_id, restaurant_id, menu_item_id, station_key, station_name, item_name, item_name_en,
+        size_name, addon_names, quantity, unit_price, line_total, notes, guest_name, prep_state
+      ) VALUES (
+        coalesce(public.safe_uuid(v_item ->> 'id'), gen_random_uuid()), v_order_id, p_rest_id, public.safe_uuid(v_item ->> 'menuItemId'),
+        coalesce(v_item ->> 'stationKey','kitchen'), coalesce(v_item ->> 'stationNameAr',''), coalesce(v_item ->> 'nameAr',''),
+        coalesce(v_item ->> 'nameEn',''), coalesce(v_item ->> 'sizeName',''),
+        coalesce(ARRAY(SELECT jsonb_array_elements_text(v_item -> 'addonNames')), ARRAY[]::text[]),
+        greatest(1, coalesce((v_item ->> 'quantity')::integer,1)), coalesce((v_item ->> 'unitPrice')::numeric,0),
+        coalesce((v_item ->> 'lineTotal')::numeric,0), coalesce(v_item ->> 'notes',''), coalesce(v_item ->> 'guestName',''), 'pending'
+      ) ON CONFLICT (id) DO NOTHING;
+    END LOOP;
+  END IF;
+  IF v_order_type = 'dine_in' AND v_table_number <> '' THEN
+    UPDATE public.restaurant_tables SET status = CASE WHEN status = 'empty' THEN 'occupied' ELSE status END, occupied_since = coalesce(occupied_since, now()), updated_at = now()
+    WHERE restaurant_id = p_rest_id AND lower(trim(table_number)) = lower(v_table_number);
+  END IF;
+  INSERT INTO public.operational_notifications (
+    id, restaurant_id, category, target_roles, target_stations, target_hall_ids, target_table_numbers, title_ar, title_en, body_ar, body_en, severity, dismissed_by_ids
+  ) VALUES (
+    v_order_id, p_rest_id, 'new_order', '["owner","general_manager","manager","branch_manager","cashier"]'::jsonb, v_stations, '[]'::jsonb,
+    CASE WHEN v_table_number <> '' THEN jsonb_build_array(v_table_number) ELSE '[]'::jsonb END,
+    E'\u0637\u0644\u0628 QR \u062c\u062f\u064a\u062f #' || v_ord_num, 'New QR Order #' || v_ord_num,
+    CASE WHEN v_table_number <> '' THEN E'\u0637\u0627\u0648\u0644\u0629 ' || v_table_number || E' \u2014 ' || v_cust_name ELSE v_cust_name || ' (' || v_order_type || ')' END,
+    CASE WHEN v_table_number <> '' THEN 'Table ' || v_table_number || ' - ' || v_cust_name ELSE v_cust_name || ' (' || v_order_type || ')' END,
+    'urgent', '[]'::jsonb
+  ) ON CONFLICT (id) DO NOTHING;
+  RETURN true;
+END; $fn17$;
+
+-- 2. Atomic Operational Notifications Inside Guest Service Calls
+CREATE OR REPLACE FUNCTION public.guest_create_service_call(
+  p_id uuid, p_rest_id uuid, p_hall_name text, p_table_number text, p_guest_name text, p_call_type text
+)
+RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+AS $fn17$
+DECLARE
+  v_call_id uuid := coalesce(p_id, gen_random_uuid());
+  v_call_type text := CASE WHEN p_call_type IN ('call_waiter','clean_table','request_napkins','request_bill_cash','request_bill_card','cutlery_water') THEN p_call_type ELSE 'call_waiter' END;
+  v_table_number text := trim(coalesce(p_table_number, ''));
+  v_guest text := coalesce(nullif(trim(p_guest_name), ''), 'Guest');
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.restaurants r WHERE r.id = p_rest_id AND ((r.is_open = true AND r.is_suspended = false) OR public.has_restaurant_access(p_rest_id))) THEN RETURN false; END IF;
+  INSERT INTO public.service_calls (id, restaurant_id, hall_name, table_number, guest_name, call_type, status)
+  VALUES (v_call_id, p_rest_id, coalesce(p_hall_name,''), v_table_number, v_guest, v_call_type, 'pending') ON CONFLICT (id) DO NOTHING;
+  IF v_call_type IN ('request_bill_cash','request_bill_card') AND v_table_number <> '' THEN
+    UPDATE public.restaurant_tables SET status = 'bill_requested', occupied_since = coalesce(occupied_since, now()), updated_at = now()
+    WHERE restaurant_id = p_rest_id AND lower(trim(table_number)) = lower(v_table_number);
+  END IF;
+  INSERT INTO public.operational_notifications (
+    id, restaurant_id, category, target_roles, target_stations, target_hall_ids, target_table_numbers, title_ar, title_en, body_ar, body_en, severity, dismissed_by_ids
+  ) VALUES (
+    v_call_id, p_rest_id, 'service_call', '["captain","host","cashier","owner","manager"]'::jsonb, '[]'::jsonb, '[]'::jsonb,
+    CASE WHEN v_table_number <> '' THEN jsonb_build_array(v_table_number) ELSE '[]'::jsonb END,
+    CASE WHEN v_call_type LIKE 'request_bill%' THEN E'\u0637\u0644\u0628 \u062d\u0633\u0627\u0628 \u2014 \u0637\u0627\u0648\u0644\u0629 ' || v_table_number ELSE E'\u0646\u062f\u0627\u0621 \u062e\u062f\u0645\u0629 \u2014 \u0637\u0627\u0648\u0644\u0629 ' || v_table_number END,
+    CASE WHEN v_call_type LIKE 'request_bill%' THEN 'Bill Requested - Table ' || v_table_number ELSE 'Service Call - Table ' || v_table_number END,
+    v_guest || E' \u2022 ' || v_call_type, v_guest || ' - ' || v_call_type, 'urgent', '[]'::jsonb
+  ) ON CONFLICT (id) DO NOTHING;
+  RETURN true;
+END; $fn17$;
+
+-- 3. Batch 14 Telegram Hotfix (restaurants.name instead of missing name_ar)
+CREATE OR REPLACE FUNCTION public.telegram_webhook_pair_and_info(
+  p_rest_id uuid, p_secret text, p_pair_code text, p_chat_id text, p_tg_user text DEFAULT '', p_tg_name text DEFAULT ''
+)
+RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+AS $fn17$
+DECLARE
+  v_bot_token text := coalesce((SELECT bot_token FROM public.restaurant_telegram_bots WHERE restaurant_id = p_rest_id LIMIT 1), '');
+  v_secret text := coalesce((SELECT webhook_secret FROM public.restaurant_telegram_bots WHERE restaurant_id = p_rest_id LIMIT 1), '');
+  v_rest_name text := coalesce((SELECT name FROM public.restaurants WHERE id = p_rest_id LIMIT 1), '');
+BEGIN
+  IF v_bot_token = '' OR v_secret <> coalesce(p_secret, '') THEN RETURN NULL; END IF;
+  IF p_pair_code = '__STATUS__' THEN
+    RETURN coalesce(
+      (SELECT jsonb_build_object('ok', true, 'botToken', v_bot_token, 'restaurantName', v_rest_name, 'actorName', b.actor_name, 'actorRole', b.actor_role)
+       FROM public.telegram_chat_bindings b WHERE b.restaurant_id = p_rest_id AND b.telegram_chat_id = p_chat_id AND b.is_verified = true LIMIT 1),
+      jsonb_build_object('ok', false, 'botToken', v_bot_token, 'restaurantName', v_rest_name, 'actorName', '', 'actorRole', '')
+    );
+  ELSIF p_pair_code = '__UNLINK__' THEN
+    DELETE FROM public.telegram_chat_bindings WHERE restaurant_id = p_rest_id AND telegram_chat_id = p_chat_id;
+    RETURN jsonb_build_object('ok', FOUND, 'botToken', v_bot_token, 'restaurantName', v_rest_name);
+  END IF;
+  RETURN coalesce(
+    (WITH upd AS (
+      UPDATE public.telegram_chat_bindings SET telegram_chat_id = p_chat_id, telegram_username = coalesce(nullif(p_tg_user,''), p_tg_name),
+        is_verified = true, pairing_code = NULL, pairing_expires_at = NULL, updated_at = now()
+      WHERE restaurant_id = p_rest_id AND pairing_code = p_pair_code AND pairing_expires_at > now() RETURNING actor_name, actor_role
+    ) SELECT jsonb_build_object('ok', true, 'botToken', v_bot_token, 'restaurantName', v_rest_name, 'actorName', upd.actor_name, 'actorRole', upd.actor_role) FROM upd LIMIT 1),
+    jsonb_build_object('ok', false, 'botToken', v_bot_token, 'restaurantName', v_rest_name, 'actorName', '', 'actorRole', '')
+  );
+END; $fn17$;
+
+CREATE OR REPLACE FUNCTION public.telegram_resolve_dispatch(
+  p_rest_id uuid, p_event_type text, p_branch_id text DEFAULT '', p_ref_id text DEFAULT '', p_hall_id text DEFAULT ''
+)
+RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public
+AS $fn17$
+DECLARE
+  v_bot_token text := coalesce((SELECT bot_token FROM public.restaurant_telegram_bots WHERE restaurant_id = p_rest_id AND is_enabled = true AND bot_token <> '' LIMIT 1), '');
+  v_prefs jsonb := coalesce((SELECT owner_alert_prefs FROM public.restaurant_telegram_bots WHERE restaurant_id = p_rest_id LIMIT 1), '{}'::jsonb);
+  v_cashier_on boolean := coalesce((SELECT active_cashier_alerts FROM public.restaurant_telegram_bots WHERE restaurant_id = p_rest_id LIMIT 1), false);
+  v_captain_on boolean := coalesce((SELECT captain_shift_alerts FROM public.restaurant_telegram_bots WHERE restaurant_id = p_rest_id LIMIT 1), false);
+  v_rest_name text := coalesce((SELECT name FROM public.restaurants WHERE id = p_rest_id LIMIT 1), '');
+  v_chats text[] := ARRAY[]::text[];
+  v_pref boolean := false;
+BEGIN
+  IF v_bot_token = '' THEN RETURN jsonb_build_object('ok', false); END IF;
+  IF p_event_type = 'test' THEN
+    RETURN jsonb_build_object('ok', true, 'botToken', v_bot_token, 'restaurantName', v_rest_name,
+      'chatIds', coalesce((SELECT jsonb_agg(DISTINCT telegram_chat_id) FROM public.telegram_chat_bindings WHERE restaurant_id = p_rest_id AND is_verified = true AND telegram_chat_id <> '' AND actor_role IN ('owner','general_manager')), '[]'::jsonb));
+  END IF;
+  v_pref := CASE p_event_type WHEN 'shift_closed_variance' THEN coalesce((v_prefs ->> 'shiftCloseVariance')::boolean, true) WHEN 'order_edited' THEN coalesce((v_prefs ->> 'cancellationsEdits')::boolean, true) WHEN 'low_stock' THEN coalesce((v_prefs ->> 'lowStock')::boolean, true) WHEN 'bill_requested' THEN coalesce((v_prefs ->> 'overdueBills')::boolean, true) WHEN 'overdue_bill' THEN coalesce((v_prefs ->> 'overdueBills')::boolean, true) WHEN 'new_order' THEN coalesce((v_prefs ->> 'newOrders')::boolean, false) ELSE false END;
+  IF v_pref THEN
+    v_chats := v_chats || coalesce((SELECT array_agg(DISTINCT telegram_chat_id) FROM public.telegram_chat_bindings WHERE restaurant_id = p_rest_id AND is_verified = true AND telegram_chat_id <> '' AND actor_role IN ('owner','general_manager','manager','branch_manager')), ARRAY[]::text[]);
+  END IF;
+  IF v_cashier_on AND p_event_type IN ('new_order','bill_requested','overdue_bill') THEN
+    v_chats := v_chats || coalesce((SELECT array_agg(DISTINCT b.telegram_chat_id) FROM public.telegram_chat_bindings b JOIN public.shifts sh ON sh.restaurant_id = p_rest_id AND sh.status = 'open' AND (coalesce(p_branch_id,'')='' OR coalesce(sh.branch_id,'')='' OR sh.branch_id=p_branch_id) WHERE b.restaurant_id = p_rest_id AND b.is_verified = true AND b.telegram_chat_id <> '' AND (b.actor_key = sh.cashier_staff_id OR b.actor_key = sh.cashier_uid::text OR lower(trim(b.actor_name)) = lower(trim(sh.cashier_name)))), ARRAY[]::text[]);
+  END IF;
+  IF v_captain_on AND p_event_type IN ('service_call','dish_ready') THEN
+    v_chats := v_chats || coalesce((SELECT array_agg(DISTINCT b.telegram_chat_id) FROM public.telegram_chat_bindings b LEFT JOIN public.staff_members s ON s.id::text = b.actor_key AND s.restaurant_id = p_rest_id WHERE b.restaurant_id = p_rest_id AND b.is_verified = true AND b.telegram_chat_id <> '' AND b.actor_role IN ('captain','hall_manager') AND (coalesce(p_branch_id,'')='' OR coalesce(b.branch_id,'')='' OR b.branch_id=p_branch_id) AND (coalesce(p_hall_id,'')='' OR s.hall_id IS NULL OR s.hall_id::text=p_hall_id) AND EXISTS (SELECT 1 FROM public.shifts sh WHERE sh.restaurant_id = p_rest_id AND sh.status = 'open' AND (coalesce(p_branch_id,'')='' OR coalesce(sh.branch_id,'')='' OR sh.branch_id=p_branch_id))), ARRAY[]::text[]);
+  END IF;
+  RETURN jsonb_build_object('ok', true, 'botToken', v_bot_token, 'restaurantName', v_rest_name,
+    'chatIds', coalesce((SELECT jsonb_agg(DISTINCT x) FROM unnest(v_chats) x WHERE x <> ''), '[]'::jsonb));
+END; $fn17$;
+
+-- 4. Live Catalog Realtime & Explicit Grants
+DO $do17$
+DECLARE rt text;
+BEGIN
+  FOREACH rt IN ARRAY ARRAY['menu_categories','menu_items','menu_offers','prep_stations'] LOOP
+    BEGIN EXECUTE format('ALTER TABLE public.%I REPLICA IDENTITY FULL;', rt); EXCEPTION WHEN undefined_table THEN NULL; END;
+    IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
+      BEGIN EXECUTE format('ALTER PUBLICATION supabase_realtime ADD TABLE public.%I;', rt); EXCEPTION WHEN duplicate_object OR undefined_table THEN NULL; END;
+    END IF;
+  END LOOP;
+END; $do17$;
+
+GRANT EXECUTE ON FUNCTION public.guest_submit_order(uuid, jsonb, jsonb) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.guest_create_service_call(uuid, uuid, text, text, text, text) TO anon, authenticated;
+REVOKE ALL ON FUNCTION public.telegram_webhook_pair_and_info(uuid, text, text, text, text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.telegram_webhook_pair_and_info(uuid, text, text, text, text, text) TO service_role;
+REVOKE ALL ON FUNCTION public.telegram_resolve_dispatch(uuid, text, text, text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.telegram_resolve_dispatch(uuid, text, text, text, text) TO service_role;
+
+SELECT 'ok' AS batch17_status,
+  (to_regprocedure('public.guest_submit_order(uuid,jsonb,jsonb)') IS NOT NULL) AS live_order_notif_ready,
+  (to_regprocedure('public.telegram_resolve_dispatch(uuid,text,text,text,text)') IS NOT NULL) AS telegram_fixed;

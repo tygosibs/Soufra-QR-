@@ -66,9 +66,9 @@ export async function compressImageFileToDataUrl(
   if (!file.type.startsWith('image/')) {
     throw new Error('Selected file is not an image');
   }
-  const maxDim = Math.max(128, Math.min(1800, options?.maxDimension ?? 1000));
-  const initialQuality = Math.max(0.45, Math.min(0.95, options?.quality ?? 0.86));
-  const targetMaxKb = Math.max(25, Math.min(500, options?.targetMaxKb ?? 98));
+  const maxDim = Math.max(128, Math.min(1800, options?.maxDimension ?? 720));
+  const initialQuality = Math.max(0.42, Math.min(0.92, options?.quality ?? 0.78));
+  const targetMaxKb = Math.max(8, Math.min(500, options?.targetMaxKb ?? 36));
 
   const rawDataUrl = await readFileAsDataUrl(file);
   const img = await loadImageElement(rawDataUrl);
@@ -95,10 +95,10 @@ export async function compressImageFileToDataUrl(
     return { width, height };
   };
 
-  // Pass 1: Keep full target resolution & step quality gently to preserve crisp edges
+  // Pass 1: Keep target resolution & step quality cleanly to hit lightweight WebP
   let { width, height } = renderAtDim(maxDim);
   const qualitySteps = Array.from(
-    new Set([initialQuality, 0.82, 0.76, 0.70, 0.64, 0.56].map((q) => Math.min(initialQuality, q))),
+    new Set([initialQuality, 0.72, 0.66, 0.58, 0.50, 0.44].map((q) => Math.min(initialQuality, q))),
   ).sort((a, b) => b - a);
 
   let bestDataUrl = encodeCanvasTargetFormat(canvas, qualitySteps[0], true);
@@ -124,10 +124,10 @@ export async function compressImageFileToDataUrl(
     }
   }
 
-  // Pass 2: Modestly scale down dimension in 15% steps (never dropping below 380px crisp floor)
+  // Pass 2: Modestly scale down dimension in 16% steps (floor 280px)
   let currentDim = maxDim;
-  for (let step = 0; step < 4 && bestKb > targetMaxKb; step++) {
-    const nextDim = Math.max(380, Math.round(currentDim * 0.84));
+  for (let step = 0; step < 5 && bestKb > targetMaxKb; step++) {
+    const nextDim = Math.max(280, Math.round(currentDim * 0.84));
     if (nextDim >= currentDim) break;
     currentDim = nextDim;
     const dims = renderAtDim(currentDim);

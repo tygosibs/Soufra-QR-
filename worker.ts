@@ -16,27 +16,33 @@ interface WorkerEnv {
   SUPABASE_SERVICE_ROLE_KEY?: string;
 }
 
-async function resolvePublicMenuOgOverride(
-  pathname: string,
-  origin: string,
-  env: WorkerEnv,
-): Promise<Partial<RouteSeoMeta> | undefined> {
-  const m = pathname.match(/^\/m\/([^/?#]+)/i);
-  if (!m?.[1] || !env.VITE_SUPABASE_URL || !env.VITE_SUPABASE_ANON_KEY) return undefined;
+interface ResolvedMenuBrandInfo {
+  name: string;
+  tagline: string;
+  rawLogo: string;
+  slug: string;
+}
 
-  let slug = m[1];
+async function fetchPublicMenuBrandInfo(
+  rawSlug: string,
+  env: WorkerEnv,
+): Promise<ResolvedMenuBrandInfo | null> {
+  if (!env.VITE_SUPABASE_URL || !env.VITE_SUPABASE_ANON_KEY) return null;
+  let slug = rawSlug;
   try {
     slug = decodeURIComponent(slug).trim();
   } catch {
     slug = slug.trim();
   }
-  if (!slug) return undefined;
+  if (!slug) return null;
 
+  const baseUrl = env.VITE_SUPABASE_URL.replace(/\/+$/, '');
+  const apiKey = env.SUPABASE_SERVICE_ROLE_KEY || env.VITE_SUPABASE_ANON_KEY;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 750);
+  const timeout = setTimeout(() => controller.abort(), 1400);
 
   try {
-    const res = await fetch(`${env.VITE_SUPABASE_URL.replace(/\/+$/, '')}/rest/v1/rpc/lookup_public_menu_by_slug`, {
+    const rpcRes = await fetch(`${baseUrl}/rest/v1/rpc/lookup_public_menu_by_slug`, {
       method: 'POST',
       headers: {
         apikey: env.VITE_SUPABASE_ANON_KEY,
@@ -46,40 +52,97 @@ async function resolvePublicMenuOgOverride(
       body: JSON.stringify({ p_slug: slug }),
       signal: controller.signal,
     });
-    if (!res.ok) return undefined;
-    const data = (await res.json()) as {
-      restaurant?: {
-        name_ar?: string;
-        name_en?: string;
-        tagline_ar?: string;
-        logo_url?: string;
-      };
-    } | null;
+    if (!rpcRes.ok) return null;
 
-    const rest = data?.restaurant;
-    if (!rest) return undefined;
+    const rpcJson = (await rpcRes.json()) as
+      | Array<{ restaurant_id?: string; branch_id?: string; matched_slug?: string }>
+      | { restaurant_id?: string; branch_id?: string; matched_slug?: string }
+      | null;
+    const hit = Array.isArray(rpcJson) ? rpcJson[0] : rpcJson;
+    if (!hit?.restaurant_id) return null;
 
-    const name = (rest.name_ar || rest.name_en || slug).trim();
-    const rawLogo = (rest.logo_url || '').trim();
-    const validOgLogo =
-      rawLogo && !rawLogo.startsWith('data:')
-        ? rawLogo.startsWith('http')
-          ? rawLogo
-          : `${origin}${rawLogo.startsWith('/') ? '' : '/'}${rawLogo}`
+    const restRes = await fetch(
+      `${baseUrl}/rest/v1/restaurants?id=eq.${encodeURIComponent(hit.restaurant_id)}&select=name,name_en,tagline,tagline_en,logo_url,branches&limit=1`,
+      {
+        method: 'GET',
+        headers: {
+          apikey: apiKey,
+          Authorization: `Bearer ${apiKey}`,
+        },
+        signal: controller.signal,
+      },
+    );
+    if (!restRes.ok) return null;
+
+    const restRows = (await restRes.json()) as Array<{
+      name?: string;
+      name_en?: string;
+      tagline?: string;
+      tagline_en?: string;
+      logo_url?: string;
+      branches?: Array<{ id?: string; nameAr?: string; nameEn?: string; menuSlug?: string }>;
+    }>;
+    const rest = Array.isArray(restRows) ? restRows[0] : null;
+    if (!rest) return null;
+
+    const matchedBranch =
+      hit.branch_id && Array.isArray(rest.branches)
+        ? rest.branches.find((b) => String(b.id) === String(hit.branch_id))
         : undefined;
+    const baseName = (rest.name || rest.name_en || slug).trim();
+    const branchSuffix = matchedBranch?.nameAr?.trim();
+    const displayName =
+      branchSuffix && !baseName.includes(branchSuffix) ? `${baseName} — ${branchSuffix}` : baseName;
 
     return {
-      title: `${name} — المنيو الإلكتروني | سفرة كيو آر`,
-      description:
-        (rest.tagline_ar || '').trim() ||
-        `تصفّح منيو ${name} واطلب مباشرة من طاولتك عبر سفرة كيو آر من TYGOS.`,
-      imageUrl: validOgLogo,
+      name: displayName,
+      tagline: (rest.tagline || rest.tagline_en || '').trim(),
+      rawLogo: (rest.logo_url || '').trim(),
+      slug,
     };
   } catch {
-    return undefined;
+    return null;
   } finally {
     clearTimeout(timeout);
   }
+}
+
+async function resolvePublicMenuOgOverride(
+  pathname: string,
+  origin: string,
+  env: WorkerEnv,
+): Promise<Partial<RouteSeoMeta> | undefined> {
+  const m = pathname.match(/^\/m\/([^/?#]+)/i);
+  if (!m?.[1]) return undefined;
+
+  const brand = await fetchPublicMenuBrandInfo(m[1], env);
+  if (!brand) return undefined;
+
+  let validOgLogo: string | undefined;
+  if (brand.rawLogo.startsWith('data:image/')) {
+    validOgLogo = `${origin}/api/og-logo/${encodeURIComponent(brand.slug)}`;
+  } else if (brand.rawLogo) {
+    validOgLogo = brand.rawLogo.startsWith('http')
+      ? brand.rawLogo
+      : `${origin}${brand.rawLogo.startsWith('/') ? '' : '/'}${brand.rawLogo}`;
+  }
+
+  return {
+    title: `${brand.name} — المنيو الإلكتروني | سفرة كيو آر`,
+    description:
+      brand.tagline ||
+      `تصفّح منيو ${brand.name} واطلب مباشرة من طاولتك عبر سفرة كيو آر من تايجوس (TYGOS).`,
+    imageUrl: validOgLogo,
+  };
+}
+
+function decodeBase64Bytes(base64Str: string): Uint8Array {
+  const binary = atob(base64Str);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
 }
 
 function isHtmlPageCandidate(pathname: string): boolean {
@@ -113,6 +176,31 @@ export default {
         telegramReady: Boolean(env.SUPABASE_SERVICE_ROLE_KEY),
         timestamp: new Date().toISOString(),
       });
+    }
+
+    if (url.pathname.startsWith('/api/og-logo/') && (request.method === 'GET' || request.method === 'HEAD')) {
+      const rawSlug = url.pathname.slice('/api/og-logo/'.length).split('/')[0] || '';
+      const brand = rawSlug ? await fetchPublicMenuBrandInfo(rawSlug, env) : null;
+      if (brand?.rawLogo?.startsWith('data:image/')) {
+        const match = brand.rawLogo.match(/^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i);
+        if (match?.[1] && match?.[2]) {
+          try {
+            const bytes = decodeBase64Bytes(match[2]);
+            return new Response(request.method === 'HEAD' ? null : (bytes.buffer as ArrayBuffer), {
+              status: 200,
+              headers: {
+                'Content-Type': match[1],
+                'Cache-Control': 'public, max-age=3600',
+              },
+            });
+          } catch {
+            // fallback below
+          }
+        }
+      } else if (brand?.rawLogo?.startsWith('http')) {
+        return Response.redirect(brand.rawLogo, 302);
+      }
+      return env.ASSETS.fetch(new Request(new URL('/assets/aistudio/soufra_QR_logo_218efa08.png', url.origin).toString()));
     }
 
     if (url.pathname === '/api/telegram/config' && request.method === 'POST') {

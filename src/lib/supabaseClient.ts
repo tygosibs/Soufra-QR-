@@ -26,6 +26,15 @@ export function isSuperAdminEmail(email?: string | null): boolean {
   return Boolean(email && email.trim().toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase());
 }
 
+export function isUuid(value?: string | null): boolean {
+  return Boolean(
+    value &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        value.trim(),
+      ),
+  );
+}
+
 export function isPermissionDeniedError(message?: string | null, code?: string | null): boolean {
   const m = (message || '').toLowerCase();
   return code === '42501' || m.includes('permission denied');

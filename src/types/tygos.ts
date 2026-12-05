@@ -126,6 +126,7 @@ export interface TygosCmsConfig {
   hubCtaEn: string;
   hubMediaUrl: string;
   hubMediaKind?: 'image' | 'video';
+  supportPhone?: string;
   bundleDiscountTwoUnitsPct: number;
   bundleDiscountThreePlusPct: number;
   sections: TygosHubSectionCms[];

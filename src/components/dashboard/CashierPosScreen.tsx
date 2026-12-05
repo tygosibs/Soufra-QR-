@@ -9,6 +9,7 @@ import {
   LayoutGrid,
   Lock,
   MessageSquare,
+  Minus,
   Palette,
   PauseCircle,
   Play,
@@ -22,6 +23,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { playTactileClickSound } from '../../lib/alertSound';
 import { createDefaultWorkShifts, useApp } from '../../contexts/AppContext';
 import { useTygos } from '../../contexts/TygosContext';
 import {
@@ -116,8 +118,45 @@ export function CashierPosScreen() {
   const [posSearch, setPosSearch] = useState('');
   const [posCategory, setPosCategory] = useState('all');
   const [posCart, setPosCart] = useState<PosCartLine[]>([]);
+  const [lastAddedPosKey, setLastAddedPosKey] = useState<string>('');
   const [heldOrders, setHeldOrders] = useState<HeldOrderTicket[]>([]);
   const [posSubmitting, setPosSubmitting] = useState(false);
+
+  const handlePosQuickAdd = (item: MenuItem) => {
+    const defaultSize = item.sizes[0];
+    const price = defaultSize ? defaultSize.price : item.basePrice;
+    const key = `${item.id}::${defaultSize?.nameEn || ''}`;
+    playTactileClickSound('pos_add');
+    setLastAddedPosKey(key);
+    window.setTimeout(() => {
+      setLastAddedPosKey((prev) => (prev === key ? '' : prev));
+    }, 340);
+    setPosCart((prev) => {
+      const ex = prev.find((x) => x.key === key);
+      if (ex) {
+        return prev.map((x) => (x.key === key ? { ...x, quantity: x.quantity + 1 } : x));
+      }
+      return [
+        ...prev,
+        {
+          key,
+          menuItem: item,
+          quantity: 1,
+          sizeName: defaultSize ? (isEn ? defaultSize.nameEn : defaultSize.nameAr) : undefined,
+          unitPrice: price,
+        },
+      ];
+    });
+  };
+
+  const handlePosQuickDecrement = (key: string) => {
+    playTactileClickSound('tap');
+    setPosCart((prev) =>
+      prev
+        .map((x) => (x.key === key ? { ...x, quantity: x.quantity - 1 } : x))
+        .filter((x) => x.quantity > 0),
+    );
+  };
 
   // Drawer & Shift state + Bill Denomination Counter
   const branches = activeRestaurant.branches || [];
@@ -1093,54 +1132,75 @@ export function CashierPosScreen() {
                   {posFilteredItems.map((item) => {
                     const defaultSize = item.sizes[0];
                     const price = defaultSize ? defaultSize.price : item.basePrice;
+                    const key = `${item.id}::${defaultSize?.nameEn || ''}`;
+                    const inCartQty = posCart
+                      .filter((line) => line.menuItem.id === item.id)
+                      .reduce((sum, line) => sum + line.quantity, 0);
+                    const isFlashing = lastAddedPosKey === key;
+
                     return (
                       <div
                         key={item.id}
-                        className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${skinTokens.mutedSurface}`}
+                        role="button"
+                        tabIndex={0}
+                        data-pos-add="1"
+                        onClick={() => handlePosQuickAdd(item)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handlePosQuickAdd(item);
+                          }
+                        }}
+                        className={`p-3 rounded-xl border flex items-center justify-between gap-2.5 cursor-pointer select-none transition-all ${
+                          isFlashing ? 'soufra-pos-flash bg-[#F97316]/12 border-[#F97316]' : ''
+                        } ${
+                          inCartQty > 0
+                            ? 'border-[#F97316]/70 ring-1 ring-[#F97316]/25'
+                            : skinTokens.mutedSurface
+                        } hover:border-[#F97316]/70`}
                       >
-                        <div className="min-w-0">
-                          <div className="text-xs sm:text-sm font-extrabold truncate">
-                            {isEn ? item.nameEn : item.nameAr}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-xs sm:text-sm font-extrabold truncate">
+                              {isEn ? item.nameEn : item.nameAr}
+                            </span>
+                            {inCartQty > 0 && (
+                              <span className="px-1.5 py-0.5 rounded-md bg-[#F97316] text-slate-950 font-mono text-[10px] font-black tabular-nums shrink-0">
+                                ×{inCartQty}
+                              </span>
+                            )}
+                            {isFlashing && (
+                              <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 shrink-0">
+                                +1
+                              </span>
+                            )}
                           </div>
                           <div className="text-[11px] opacity-70 truncate">
                             {isEn ? item.descriptionEn : item.descriptionAr}
                           </div>
                         </div>
-                        <div className="flex items-center gap-3 shrink-0">
+                        <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
                           <span className="font-mono text-xs sm:text-sm font-extrabold tabular-nums">
                             {price.toFixed(2)}
                           </span>
+                          {inCartQty > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => handlePosQuickDecrement(key)}
+                              aria-label={isEn ? 'Decrease' : 'إنقاص'}
+                              className="w-7 h-7 rounded-lg border border-current/25 flex items-center justify-center font-bold hover:bg-rose-500/15"
+                            >
+                              <Minus className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => {
-                              const key = `${item.id}::${defaultSize?.nameEn || ''}`;
-                              setPosCart((prev) => {
-                                const ex = prev.find((x) => x.key === key);
-                                if (ex) {
-                                  return prev.map((x) =>
-                                    x.key === key ? { ...x, quantity: x.quantity + 1 } : x,
-                                  );
-                                }
-                                return [
-                                  ...prev,
-                                  {
-                                    key,
-                                    menuItem: item,
-                                    quantity: 1,
-                                    sizeName: defaultSize
-                                      ? isEn
-                                        ? defaultSize.nameEn
-                                        : defaultSize.nameAr
-                                      : undefined,
-                                    unitPrice: price,
-                                  },
-                                ];
-                              });
-                            }}
+                            data-pos-add="1"
+                            onClick={() => handlePosQuickAdd(item)}
                             className={`px-3 py-1.5 rounded-lg text-xs font-extrabold inline-flex items-center gap-1 ${skinTokens.navyBtn}`}
                           >
                             <Plus className="w-3.5 h-3.5" />
-                            <span>{isEn ? 'Add' : 'إضافة'}</span>
+                            <span>{inCartQty > 0 ? (isEn ? '+1' : '+١') : isEn ? 'Add' : 'إضافة'}</span>
                           </button>
                         </div>
                       </div>

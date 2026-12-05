@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Download,
   Home,
   Languages,
   LayoutDashboard,
@@ -24,13 +23,9 @@ import { resolvePolaritySafeThemeColors } from '../lib/contrastGuard';
 import { AppLang } from '../types/soufra';
 import type { TygosUnitId } from '../types/tygos';
 import { getTygosUnitSpec } from '../data/tygosUnits';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export type MainRoute = 'landing' | 'unit' | 'soufra_showcase' | 'admin' | 'kds' | 'menu' | 'superadmin';
-
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
-}
 
 interface TopNavProps {
   currentRoute: MainRoute;
@@ -81,18 +76,7 @@ export function TopNav({
   const isEn = lang === 'en';
 
   const [gearOpen, setGearOpen] = useState(false);
-  const [installPromptEvent, setInstallPromptEvent] = useState<BeforeInstallPromptEvent | null>(null);
-  const [installFeedback, setInstallFeedback] = useState('');
   const gearRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const onBeforeInstall = (e: Event) => {
-      e.preventDefault();
-      setInstallPromptEvent(e as BeforeInstallPromptEvent);
-    };
-    window.addEventListener('beforeinstallprompt', onBeforeInstall);
-    return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
-  }, []);
 
   useEffect(() => {
     if (!gearOpen) return;
@@ -111,28 +95,6 @@ export function TopNav({
       window.removeEventListener('mousedown', onPointerDown);
     };
   }, [gearOpen]);
-
-  const handleInstallPwa = async () => {
-    if (installPromptEvent) {
-      await installPromptEvent.prompt();
-      const choice = await installPromptEvent.userChoice;
-      setInstallFeedback(
-        choice.outcome === 'accepted'
-          ? isEn
-            ? 'App installed!'
-            : 'تم تثبيت التطبيق!'
-          : '',
-      );
-      setInstallPromptEvent(null);
-      return;
-    }
-    setInstallFeedback(
-      isEn
-        ? 'Use browser Share / Add to Home Screen.'
-        : 'من قائمة المتصفح اختر "إضافة للشاشة الرئيسية".',
-    );
-    window.setTimeout(() => setInstallFeedback(''), 3500);
-  };
 
   const visibleLinks = platformConfig.navItems.filter((item) => {
     if (!item.visible) return false;
@@ -186,9 +148,9 @@ export function TopNav({
 
     return (
       <>
-        <header className="fixed top-0 inset-x-0 z-40 border-b border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF]/95 dark:bg-[#090D16]/95 backdrop-blur-md no-print">
-          <div className="max-w-[1440px] mx-auto px-3 sm:px-5 h-14 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 overflow-hidden">
+        <header className="fixed top-0 inset-x-0 z-40 border-b border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF]/95 dark:bg-[#090D16]/95 backdrop-blur-md no-print overflow-x-clip">
+          <div className="max-w-[1440px] w-full mx-auto px-2.5 sm:px-5 h-14 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1 overflow-hidden">
               {(currentRoute === 'admin' || currentRoute === 'superadmin') && onToggleSidebar && (
                 <button
                   type="button"
@@ -256,6 +218,7 @@ export function TopNav({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              <PWAInstallButton isEn={isEn} variant="compact" />
               {onOpenGlobalSearch && (
                 <button
                   type="button"
@@ -442,12 +405,12 @@ export function TopNav({
 
   const headerLayoutClass =
     navStyleVariant === 'floating-glass'
-      ? 'fixed top-2.5 inset-x-3 sm:inset-x-6 z-40 rounded-2xl border border-[#E6D9C3]/80 dark:border-slate-700/80 bg-[#FBF7EF]/85 dark:bg-[#090D16]/85 backdrop-blur-xl shadow-lg overflow-hidden no-print transition-all'
+      ? 'fixed top-2.5 inset-x-2 sm:inset-x-6 z-40 rounded-2xl border border-[#E6D9C3]/80 dark:border-slate-700/80 bg-[#FBF7EF]/85 dark:bg-[#090D16]/85 backdrop-blur-xl shadow-lg overflow-x-clip no-print transition-all'
       : navStyleVariant === 'bordered-editorial'
-        ? 'fixed top-0 inset-x-0 z-40 border-b-2 border-[#0E1B3D] dark:border-slate-700 bg-[#FBF7EF] dark:bg-[#090D16] no-print transition-all'
+        ? 'fixed top-0 inset-x-0 z-40 border-b-2 border-[#0E1B3D] dark:border-slate-700 bg-[#FBF7EF] dark:bg-[#090D16] overflow-x-clip no-print transition-all'
         : navStyleVariant === 'minimal-split'
-          ? 'fixed top-0 inset-x-0 z-40 border-b border-[#E6D9C3]/60 dark:border-slate-800/70 bg-[#FBF7EF]/90 dark:bg-[#090D16]/90 backdrop-blur-md no-print transition-all'
-          : 'fixed top-0 inset-x-0 z-40 border-b border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF]/95 dark:bg-[#090D16]/95 backdrop-blur-md no-print transition-all';
+          ? 'fixed top-0 inset-x-0 z-40 border-b border-[#E6D9C3]/60 dark:border-slate-800/70 bg-[#FBF7EF]/90 dark:bg-[#090D16]/90 backdrop-blur-md overflow-x-clip no-print transition-all'
+          : 'fixed top-0 inset-x-0 z-40 border-b border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF]/95 dark:bg-[#090D16]/95 backdrop-blur-md overflow-x-clip no-print transition-all';
 
   // Fixed, airy 3-zone public header with Settings Gear Popover + 1 Primary CTA
   return (
@@ -469,14 +432,14 @@ export function TopNav({
         }}
       >
         <div
-          className={`max-w-[1440px] mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8 ${
-            navStyleVariant === 'centered-brand' ? 'lg:px-10' : ''
+          className={`max-w-[1440px] w-full mx-auto px-2.5 sm:px-5 h-16 flex items-center justify-between gap-2 sm:gap-4 ${
+            navStyleVariant === 'centered-brand' ? 'lg:px-8' : ''
           }`}
         >
           {/* Zone 1: Brand & Sidebar Trigger */}
           <div
-            className={`flex items-center gap-2.5 shrink-0 ${
-              navStyleVariant === 'centered-brand' ? 'md:order-2' : ''
+            className={`flex items-center gap-2 min-w-0 shrink ${
+              navStyleVariant === 'centered-brand' ? 'lg:order-2' : ''
             }`}
           >
             {(isTygosPublic || isSoufraShowcase) && onToggleLandingDrawer && (
@@ -487,51 +450,61 @@ export function TopNav({
                 aria-label={isEn ? 'Open Navigation Sidebar' : 'فتح القائمة الجانبية'}
                 className="p-2 rounded-xl border border-[#E6D9C3] dark:border-slate-800 bg-[#F3EBDD] dark:bg-slate-900 text-[#14285A] dark:text-slate-100 hover:bg-[#E6D9C3]/70 dark:hover:bg-slate-800 transition-colors shrink-0"
               >
-                <Menu className="w-5 h-5" />
+                <Menu className="w-4 h-4 sm:w-5 sm:h-5" />
               </button>
             )}
 
             <button
               type="button"
               onClick={handleHomeClick}
-              className="flex items-center gap-2.5 whitespace-nowrap shrink-0 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8833A] rounded-xl"
+              className="flex items-center gap-2 min-w-0 shrink text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8833A] rounded-xl"
             >
               <img
                 src={
-                  isTygosPublic
-                    ? '/assets/aistudio/Tygos_icon_9e90f87f.png'
-                    : isSoufraShowcase
-                      ? '/assets/aistudio/soufra_QR_logo_218efa08.png'
+                  isSoufraShowcase || (currentRoute === 'unit' && activeUnitSpec?.id === 'soufra')
+                    ? '/assets/aistudio/soufra_QR_logo_218efa08.png'
+                    : isTygosPublic
+                      ? '/assets/aistudio/Tygos_icon_9e90f87f.png'
                       : brandLogo
                 }
-                alt={isSoufraShowcase ? 'Soufra QR' : 'TYGOS'}
+                alt={
+                  isSoufraShowcase || (currentRoute === 'unit' && activeUnitSpec?.id === 'soufra')
+                    ? 'Soufra QR'
+                    : 'TYGOS'
+                }
                 referrerPolicy="no-referrer"
-                className="w-9 h-9 object-contain bg-transparent shrink-0"
+                className="w-8 h-8 object-contain bg-transparent shrink-0"
               />
               <span
-                className="text-base sm:text-lg font-extrabold tracking-tight text-[#0E1B3D] dark:text-white whitespace-nowrap shrink-0"
+                className="text-sm sm:text-base font-extrabold tracking-tight text-[#0E1B3D] dark:text-white whitespace-nowrap truncate max-w-[130px] sm:max-w-[190px]"
                 style={{
                   fontFamily: isPublicLandingRoute ? 'var(--soufra-heading-font)' : undefined,
                   color: landingCustomNavColors ? landingCustomNavColors.headingHex : undefined,
                 }}
               >
                 {currentRoute === 'landing'
-                  ? 'TYGOS · تايجوس'
+                  ? isEn
+                    ? 'TYGOS'
+                    : 'تايجوس'
                   : currentRoute === 'unit' && activeUnitSpec
-                    ? isEn
-                      ? `TYGOS · ${activeUnitSpec.nameEn}`
-                      : `TYGOS · ${activeUnitSpec.nameAr}`
+                    ? activeUnitSpec.id === 'soufra'
+                      ? isEn
+                        ? 'Soufra QR'
+                        : 'سفرة QR'
+                      : isEn
+                        ? activeUnitSpec.nameEn.split('|')[0].trim()
+                        : activeUnitSpec.nameAr.split('|')[0].trim()
                     : isEn
                       ? 'Soufra QR'
-                      : 'سفرة كيو آر'}
+                      : 'سفرة QR'}
               </span>
             </button>
           </div>
 
           {/* Zone 2: Concise Single-Line Section/Route Navigation */}
           <nav
-            className={`hidden md:flex items-center gap-6 text-sm font-semibold ${
-              navStyleVariant === 'centered-brand' ? 'md:order-1' : ''
+            className={`hidden lg:flex items-center gap-4 xl:gap-6 text-[13px] font-semibold min-w-0 shrink ${
+              navStyleVariant === 'centered-brand' ? 'lg:order-1' : ''
             }`}
           >
             {isTygosPublic
@@ -577,10 +550,11 @@ export function TopNav({
 
           {/* Zone 3: Quick Search + Settings Gear Popover + 1 Primary CTA */}
           <div
-            className={`flex items-center gap-2 shrink-0 ${
-              navStyleVariant === 'centered-brand' ? 'md:order-3' : ''
+            className={`flex items-center gap-1.5 sm:gap-2 shrink-0 ${
+              navStyleVariant === 'centered-brand' ? 'lg:order-3' : ''
             }`}
           >
+            <PWAInstallButton isEn={isEn} variant="compact" />
             {onOpenGlobalSearch && (
               <button
                 type="button"
@@ -719,20 +693,7 @@ export function TopNav({
                     </button>
                   )}
 
-                  <button
-                    type="button"
-                    onClick={() => void handleInstallPwa()}
-                    className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#0E1B3D] dark:text-slate-100 flex items-center gap-2 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
-                  >
-                    <Download className="w-4 h-4 text-[#2F8F5B] shrink-0" />
-                    <span>{isEn ? 'Install TYGOS App (PWA)' : 'تثبيت تطبيق تايجوس (TYGOS)'}</span>
-                  </button>
-
-                  {installFeedback && (
-                    <div className="px-2 py-1 text-[11px] font-semibold text-center text-[#14285A] dark:text-[#FDBA74]">
-                      {installFeedback}
-                    </div>
-                  )}
+                  <PWAInstallButton isEn={isEn} variant="menu-item" onInstalled={() => setGearOpen(false)} />
                 </div>
               )}
             </div>
@@ -741,16 +702,16 @@ export function TopNav({
               <button
                 type="button"
                 onClick={() => onNavigate(isSuperAdmin ? 'superadmin' : 'admin')}
-                className="px-4 py-2 text-xs font-extrabold rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 hover:opacity-90 transition-opacity inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                className="px-2.5 sm:px-3.5 py-2 text-xs font-extrabold rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 hover:opacity-90 transition-opacity inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
                 <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
-                <span>{isEn ? 'Dashboard' : 'لوحة التحكم'}</span>
+                <span className="hidden xs:inline sm:inline">{isEn ? 'Dashboard' : 'لوحة التحكم'}</span>
               </button>
             ) : isTygosPublic && onOpenAuth ? (
               <button
                 type="button"
                 onClick={() => onOpenAuth('signin')}
-                className="px-4 py-2 text-xs font-extrabold rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 hover:opacity-90 transition-opacity inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                className="px-2.5 sm:px-3.5 py-2 text-xs font-extrabold rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 hover:opacity-90 transition-opacity inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
                 <LogIn className="w-3.5 h-3.5 shrink-0" />
                 <span>{isEn ? 'Sign In' : 'دخول المنصة'}</span>
@@ -759,7 +720,7 @@ export function TopNav({
               <button
                 type="button"
                 onClick={() => onNavigate(currentRoute === 'menu' ? homeRoute : 'menu')}
-                className="px-4 py-2 text-xs font-extrabold rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+                className="px-2.5 sm:px-3.5 py-2 text-xs font-extrabold rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
               >
                 {currentRoute === 'menu'
                   ? isEn

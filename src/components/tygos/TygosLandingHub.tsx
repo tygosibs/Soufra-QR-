@@ -552,7 +552,7 @@ export const TygosLandingHub: React.FC<TygosLandingHubProps> = ({
           '--landing-radius': `${studio.cardRadiusPx ?? 20}px`,
         } as React.CSSProperties
       }
-      className="min-h-screen soufra-landing-canvas bg-[#F7F2E8] text-[#0E2356] dark:bg-[#090D16] dark:text-[#FAF6EE] transition-colors"
+      className="min-h-screen overflow-x-clip soufra-landing-canvas bg-[#F7F2E8] text-[#0E2356] dark:bg-[#090D16] dark:text-[#FAF6EE] transition-colors"
     >
       {/* Mobile Drawer Sidebar */}
       {drawerOpen && (
@@ -711,23 +711,47 @@ export const TygosLandingHub: React.FC<TygosLandingHubProps> = ({
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2">
-                      {orderedUnits.slice(0, 4).map((unit) => (
-                        <button
-                          key={unit.id}
-                          type="button"
-                          onClick={() => onOpenUnit(unit.id)}
-                          className="text-start p-3 rounded-xl border border-[#E4D8C5] dark:border-slate-800 bg-[#FAF6EE] dark:bg-slate-900 hover:border-[#F97316] transition-colors space-y-1"
-                        >
-                          <div className="text-xs font-extrabold text-[#0E2356] dark:text-white flex items-center justify-between gap-1">
-                            <span className="truncate">{isEn ? unit.nameEn : unit.nameAr}</span>
-                            <ArrowIcon className="w-3.5 h-3.5 text-[#F97316] shrink-0" />
-                          </div>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
-                            {isEn ? unit.subtitleEn : unit.subtitleAr}
-                          </p>
-                        </button>
-                      ))}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {orderedUnits.slice(0, 8).map((unit) => {
+                        const shortName = isEn
+                          ? unit.nameEn.split('|')[0].trim()
+                          : unit.nameAr.split('|')[0].trim();
+                        return (
+                          <button
+                            key={unit.id}
+                            type="button"
+                            onClick={() => onOpenUnit(unit.id)}
+                            className="text-start p-2.5 rounded-xl border border-[#E4D8C5] dark:border-slate-800 bg-[#FAF6EE] dark:bg-slate-900 hover:border-[#F97316] transition-all space-y-1 min-w-0"
+                          >
+                            <div className="text-[11px] font-extrabold text-[#0E2356] dark:text-white flex items-center justify-between gap-1">
+                              <span className="inline-flex items-center gap-1.5 min-w-0">
+                                <span
+                                  className="w-2 h-2 rounded-full shrink-0"
+                                  style={{ backgroundColor: unit.accentHex }}
+                                />
+                                <span className="truncate">{shortName}</span>
+                              </span>
+                              <ArrowIcon className="w-3 h-3 text-[#F97316] shrink-0" />
+                            </div>
+                            <p className="text-[10px] text-slate-600 dark:text-slate-400 line-clamp-1">
+                              {isEn ? unit.subtitleEn : unit.subtitleAr}
+                            </p>
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => onEnterDemoWorkspace('analytics', 'admin')}
+                        className="col-span-2 sm:col-span-1 text-start p-2.5 rounded-xl border border-[#F97316]/50 bg-[#0E2356] text-[#FAF6EE] hover:border-[#F97316] transition-all space-y-1 min-w-0"
+                      >
+                        <div className="text-[11px] font-extrabold text-[#FDBA74] flex items-center justify-between gap-1">
+                          <span className="truncate">{isEn ? 'All-in-One OS' : 'المنظومة الكاملة'}</span>
+                          <Play className="w-3 h-3 text-[#F97316] shrink-0" />
+                        </div>
+                        <p className="text-[10px] text-slate-300 line-clamp-1">
+                          {isEn ? 'Try 8 in 1 Free' : 'جرّب الـ 8 مجاناً'}
+                        </p>
+                      </button>
                     </div>
 
                     <div className="p-3 rounded-xl bg-[#0E2356] text-[#FAF6EE] flex items-center justify-between gap-3">

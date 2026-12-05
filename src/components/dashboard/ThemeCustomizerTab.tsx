@@ -450,7 +450,7 @@ export function ThemeCustomizerTab({ onPreviewLive }: ThemeCustomizerTabProps) {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 overflow-x-clip">
       {/* Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E6D9C3] dark:border-slate-800">
         <div>
@@ -1753,7 +1753,7 @@ export function ThemeCustomizerTab({ onPreviewLive }: ThemeCustomizerTabProps) {
                 data-image-shape={menuStudio.imageShape || 'default'}
                 data-density={menuStudio.densityMode || 'comfortable'}
                 data-custom-radius="on"
-                className={`theme-canvas soufra-menu-canvas overflow-y-auto rounded-2xl border shadow-xl transition-all p-3 ${
+                className={`theme-canvas soufra-menu-canvas overflow-y-auto overflow-x-hidden rounded-2xl border shadow-xl transition-all p-3 ${
                   previewDevice === 'mobile'
                     ? 'w-full max-w-[375px] h-[640px]'
                     : previewDevice === 'tablet'

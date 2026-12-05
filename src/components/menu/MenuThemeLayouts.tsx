@@ -2318,7 +2318,7 @@ export function MenuThemeLayouts({
         </div>
 
         {/* Floating Black Bottom Dock */}
-        <div className="fixed bottom-4 inset-x-0 z-30 flex justify-center px-4 pointer-events-none">
+        <div className="sticky bottom-3 inset-x-0 z-30 mt-4 flex justify-center px-4 pointer-events-none">
           <div className="pointer-events-auto bg-slate-900 text-white rounded-full px-5 py-2.5 shadow-2xl flex items-center gap-6 text-xs">
             <button
               type="button"

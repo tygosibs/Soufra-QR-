@@ -934,7 +934,7 @@ export function LandingHub({
           '--landing-radius': `${studio.cardRadiusPx ?? 20}px`,
         } as React.CSSProperties
       }
-      className="min-h-screen soufra-landing-canvas bg-[#F3EBDD] text-[#0E1B3D] dark:bg-[#090D16] dark:text-[#F8FAFC] transition-colors"
+      className="min-h-screen overflow-x-clip soufra-landing-canvas bg-[#F3EBDD] text-[#0E1B3D] dark:bg-[#090D16] dark:text-[#F8FAFC] transition-colors"
     >
       {/* ================================================================ */}
       {/* CLEAN FEATURE-FOCUSED SIDEBAR DRAWER (NO LOGIN/THEME CLUTTER)     */}
@@ -1994,7 +1994,7 @@ export function LandingHub({
 
               <div
                 id="soufra-themes-2row-strip"
-                className="grid grid-rows-2 grid-flow-col auto-cols-[205px] sm:auto-cols-[225px] gap-3 overflow-x-auto pb-3 pe-1"
+                className="grid grid-rows-2 grid-flow-col auto-cols-[216px] sm:auto-cols-[236px] gap-3 overflow-x-auto pb-3 pe-1"
               >
                 {filteredLandingThemes.map((t) => {
                   const selected = activeGalleryTheme?.id === t.id;
@@ -2034,7 +2034,7 @@ export function LandingHub({
                         <button
                           type="button"
                           onClick={() => setSelectedThemeId(t.id)}
-                          className={`px-2 py-1.5 rounded-lg text-[10px] font-bold transition-colors ${
+                          className={`min-w-0 truncate px-2 py-1.5 rounded-lg text-[10px] font-bold transition-colors ${
                             selected
                               ? 'bg-white/20 text-white'
                               : 'bg-[#F3EBDD] dark:bg-slate-800 text-[#0E1B3D] dark:text-slate-200 hover:bg-[#E6D9C3]'
@@ -2051,7 +2051,7 @@ export function LandingHub({
                         <button
                           type="button"
                           onClick={() => onPreviewTheme(t.id)}
-                          className="px-2 py-1.5 rounded-lg bg-[#E8833A] text-slate-950 text-[10px] font-extrabold hover:opacity-95 transition-opacity"
+                          className="min-w-0 truncate px-2 py-1.5 rounded-lg bg-[#E8833A] text-slate-950 text-[10px] font-extrabold hover:opacity-95 transition-opacity"
                         >
                           {isEn ? 'Apply Now' : 'تشغيل'}
                         </button>

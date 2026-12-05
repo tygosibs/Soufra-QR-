@@ -6,6 +6,7 @@ import {
   isAlertAudioUnlocked,
   onAudioUnlockChange,
   playLoudOperationalAlert,
+  playTestAlertSound,
   triggerSystemPushNotification,
   unlockAlertAudioAndPermissions,
 } from '../lib/alertSound';
@@ -33,6 +34,7 @@ export function NotificationCenterBar({
 }: NotificationCenterBarProps) {
   const {
     lang,
+    activeRestaurant,
     notifications,
     dismissNotification,
     clearAllNotificationsForActor,
@@ -46,6 +48,11 @@ export function NotificationCenterBar({
   const [chatDrawerOpen, setChatDrawerOpen] = useState(false);
   const seenIdsRef = useRef<Set<string>>(new Set());
   const initializedRef = useRef(false);
+
+  useEffect(() => {
+    seenIdsRef.current.clear();
+    initializedRef.current = false;
+  }, [activeRestaurant.id]);
 
   const scopedNotifications = useMemo<OperationalNotification[]>(() => {
     const stationSet = new Set(allowedStations.map((s) => s.toLowerCase()));
@@ -249,10 +256,15 @@ export function NotificationCenterBar({
               <span>{isEn ? 'Enable Loud Alert Sound' : 'تفعيل صوت التنبيهات العالي'}</span>
             </button>
           ) : (
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+            <button
+              type="button"
+              onClick={() => void playTestAlertSound()}
+              title={isEn ? 'Test Alert Chime' : 'اضغط لاختبار صوت التنبيه'}
+              className="px-2.5 py-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold inline-flex items-center gap-1 hover:bg-emerald-500/20 whitespace-nowrap"
+            >
               <Check className="w-3.5 h-3.5" />
-              <span>{isEn ? 'Sound Alerts Active' : 'صوت التنبيهات مفعّل'}</span>
-            </span>
+              <span>{isEn ? 'Sound Active (Test)' : 'الصوت مفعّل (اختبار)'}</span>
+            </button>
           )}
 
           {scopedNotifications.length > 0 && (
