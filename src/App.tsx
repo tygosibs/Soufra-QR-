@@ -332,6 +332,9 @@ function AppShell() {
   const navigateRoute = useCallback(
     (nextRoute: MainRoute) => {
       setLandingDrawerOpen(false);
+      if (typeof window !== 'undefined' && window.innerWidth < 1024 && (nextRoute === 'admin' || nextRoute === 'superadmin')) {
+        setDashboardSidebarOpen(false);
+      }
       if (nextRoute !== 'menu') {
         clearPublicMenuOverride();
         setMenuNotFoundSlug('');
@@ -770,6 +773,7 @@ function AppShell() {
             onOpenCostSimulator={() => setCostSimulatorOpen(true)}
             onOpenAuditLog={() => setAuditModalOpen(true)}
             onOpenAuth={openAuthModal}
+            onOpenWorkspace={(target) => navigateRoute(target)}
           />
         )}
 
@@ -793,6 +797,7 @@ function AppShell() {
               onOpenGlobalSearch={() => setGlobalSearchOpen(true)}
               onOpenCostSimulator={() => setCostSimulatorOpen(true)}
               onOpenAuth={openAuthModal}
+              onOpenWorkspace={(target) => navigateRoute(target)}
             />
           )}
 
@@ -874,6 +879,9 @@ function AppShell() {
 
           {route === 'superadmin' && (
             <SuperAdminConsole
+              sidebarOpen={dashboardSidebarOpen}
+              onSetSidebarOpen={setDashboardSidebarOpen}
+              onBackToHub={() => navigateRoute('landing')}
               onOpenAuth={() => openAuthModal('signin')}
               onEnterRestaurant={(restId) => {
                 setActiveRestaurantId(restId);

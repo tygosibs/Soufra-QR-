@@ -1338,7 +1338,7 @@ export function PublicQrMenuView({
 
       {/* Fixed Corner Floating Offer Card (Opposite corner from Sanfor Assistant) */}
       {floatingOffers.length > 0 && !floatingDismissed && (
-        <div className="fixed bottom-20 start-4 z-30 max-w-[260px] rounded-2xl p-3 shadow-2xl border border-white/20 overflow-hidden"
+        <div className={`${previewMode ? 'sticky bottom-3 mx-3 mt-3' : 'fixed bottom-20 start-4'} z-30 max-w-[260px] rounded-2xl p-3 shadow-2xl border border-white/20 overflow-hidden`}
           style={{
             backgroundColor: floatingOffers[0].bgColor || '#0E1B3D',
             color: floatingOffers[0].textColor || '#FFFFFF',

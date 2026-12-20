@@ -17,10 +17,15 @@ import {
   Flame,
   Focus,
   Gift,
+  Home,
   Languages,
   Layers,
+  LayoutDashboard,
   Lock,
+  LogIn,
+  LogOut,
   MessageCircle,
+  Moon,
   Pause,
   Play,
   Plus,
@@ -30,12 +35,15 @@ import {
   RotateCcw,
   Search,
   Send,
+  Settings,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
   Store,
+  Sun,
   Tag,
   TrendingUp,
+  UserCheck,
   UtensilsCrossed,
   Wallet,
   X,
@@ -229,7 +237,20 @@ export function LandingHub({
   onCloseDrawer,
   onScrollSpyChange,
 }: LandingHubProps) {
-  const { lang, isRtl, darkMode, platformConfig, allThemes } = useApp();
+  const {
+    lang,
+    isRtl,
+    darkMode,
+    toggleLang,
+    toggleDarkMode,
+    platformConfig,
+    allThemes,
+    isAuthenticated,
+    isSuperAdmin,
+    authEmail,
+    signOutSupabase,
+  } = useApp();
+  const [drawerGearOpen, setDrawerGearOpen] = useState(false);
 
   const isEn = lang === 'en';
   const ArrowIcon = isRtl ? ArrowLeft : ArrowRight;
@@ -1015,15 +1036,148 @@ export function LandingHub({
               })}
             </nav>
 
-            <div className="p-4 border-t border-[#E6D9C3] dark:border-slate-800 bg-[#F3EBDD]/70 dark:bg-slate-900/80 space-y-2">
-              <button
-                type="button"
-                onClick={() => jumpToModule('hero')}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 text-xs font-extrabold flex items-center justify-center gap-2 hover:opacity-95"
-              >
-                <ArrowUp className="w-4 h-4" />
-                <span>{isEn ? 'Back to Top' : 'العودة لأعلى الصفحة'}</span>
-              </button>
+            <div className="p-3.5 border-t border-[#E6D9C3] dark:border-slate-800 bg-[#F3EBDD]/80 dark:bg-slate-900/90 space-y-2">
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => jumpToModule('hero')}
+                  className="py-2 px-2.5 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-800 text-[#0E1B3D] dark:text-slate-100 text-[11px] font-bold flex items-center justify-center gap-1 hover:bg-[#FBF7EF]"
+                >
+                  <ArrowUp className="w-3.5 h-3.5 text-[#E8833A]" />
+                  <span>{isEn ? 'Top' : 'الأعلى'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onCloseDrawer?.();
+                    onNavigate('landing');
+                  }}
+                  className="py-2 px-2.5 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-800 text-[#0E1B3D] dark:text-slate-100 text-[11px] font-bold flex items-center justify-center gap-1 hover:bg-[#FBF7EF]"
+                >
+                  <Home className="w-3.5 h-3.5 text-[#14285A] dark:text-[#E8833A]" />
+                  <span>{isEn ? 'TYGOS Hub' : 'منصة TYGOS'}</span>
+                </button>
+              </div>
+
+              <div className="rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-950 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setDrawerGearOpen((v) => !v)}
+                  className="w-full p-2.5 flex items-center justify-between gap-2 text-start hover:bg-[#F3EBDD]/50 dark:hover:bg-slate-900"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-7 h-7 rounded-lg bg-[#14285A] text-[#FDBA74] flex items-center justify-center shrink-0">
+                      <Settings className="w-3.5 h-3.5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-extrabold text-[#0E1B3D] dark:text-white truncate">
+                        {isEn ? 'Account & Settings' : 'حسابي والإعدادات'}
+                      </div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate" dir="ltr">
+                        {isAuthenticated
+                          ? authEmail || (isSuperAdmin ? 'Super Admin' : 'Owner')
+                          : isEn
+                            ? 'Sign In / Preferences'
+                            : 'دخول الحساب والتفضيلات'}
+                      </div>
+                    </div>
+                  </div>
+                  <ArrowIcon className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                </button>
+
+                {drawerGearOpen && (
+                  <div className="px-2 pb-2 pt-1.5 border-t border-[#E6D9C3] dark:border-slate-800 grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={toggleLang}
+                      className="py-1.5 px-2 rounded-lg border border-[#E6D9C3] dark:border-slate-700 text-[11px] font-bold text-[#0E1B3D] dark:text-white"
+                    >
+                      {isEn ? 'العربية' : 'English'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={toggleDarkMode}
+                      className="py-1.5 px-2 rounded-lg border border-[#E6D9C3] dark:border-slate-700 text-[11px] font-bold text-[#0E1B3D] dark:text-white inline-flex items-center justify-center gap-1"
+                    >
+                      {darkMode ? <Sun className="w-3 h-3 text-[#E8833A]" /> : <Moon className="w-3 h-3" />}
+                      <span>{darkMode ? (isEn ? 'Light' : 'فاتح') : isEn ? 'Dark' : 'داكن'}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {isAuthenticated ? (
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onCloseDrawer?.();
+                      onNavigate(isSuperAdmin ? 'superadmin' : 'admin');
+                    }}
+                    className="w-full py-2 px-3 rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5"
+                  >
+                    <LayoutDashboard className="w-3.5 h-3.5" />
+                    <span>
+                      {isSuperAdmin
+                        ? isEn
+                          ? 'Open Super Admin'
+                          : 'لوحة السوبر أدمن'
+                        : isEn
+                          ? 'My Dashboard'
+                          : 'لوحة مطعمي'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onCloseDrawer?.();
+                      void signOutSupabase();
+                    }}
+                    className="w-full py-2 px-3 rounded-xl bg-rose-600 text-white hover:bg-rose-700 text-xs font-bold flex items-center justify-center gap-1.5"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>{isEn ? 'Sign Out' : 'تسجيل الخروج'}</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onCloseDrawer?.();
+                      onOpenAuth('register_restaurant');
+                    }}
+                    className="w-full py-2 px-3 rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5"
+                  >
+                    <Store className="w-3.5 h-3.5" />
+                    <span>{isEn ? 'Register Establishment' : 'تسجيل منشأة جديدة'}</span>
+                  </button>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onCloseDrawer?.();
+                        onOpenAuth('signin');
+                      }}
+                      className="py-1.5 px-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-bold text-[#0E1B3D] dark:text-white flex items-center justify-center gap-1"
+                    >
+                      <LogIn className="w-3 h-3 text-[#E8833A]" />
+                      <span>{isEn ? 'Sign In' : 'دخول'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onCloseDrawer?.();
+                        onOpenAuth('staff_portal');
+                      }}
+                      className="py-1.5 px-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-bold text-[#0E1B3D] dark:text-white flex items-center justify-center gap-1"
+                    >
+                      <UserCheck className="w-3 h-3 text-[#2F8F5B]" />
+                      <span>{isEn ? 'Staff' : 'الموظفين'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </aside>
         </div>

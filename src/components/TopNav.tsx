@@ -4,6 +4,7 @@ import {
   Languages,
   LayoutDashboard,
   LogIn,
+  LogOut,
   Menu,
   Moon,
   QrCode,
@@ -70,8 +71,10 @@ export function TopNav({
     platformConfig,
     activeRestaurant,
     activeStaffUser,
+    authEmail,
     isSuperAdmin,
     isAuthenticated,
+    signOutSupabase,
   } = useApp();
   const isEn = lang === 'en';
 
@@ -151,7 +154,7 @@ export function TopNav({
         <header className="fixed top-0 inset-x-0 z-40 border-b border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF]/95 dark:bg-[#090D16]/95 backdrop-blur-md no-print overflow-x-clip">
           <div className="max-w-[1440px] w-full mx-auto px-2.5 sm:px-5 h-14 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1 overflow-hidden">
-              {(currentRoute === 'admin' || currentRoute === 'superadmin') && onToggleSidebar && (
+              {(currentRoute === 'admin' || currentRoute === 'superadmin') && onToggleSidebar ? (
                 <button
                   type="button"
                   onClick={onToggleSidebar}
@@ -161,7 +164,18 @@ export function TopNav({
                 >
                   <Menu className="w-5 h-5" />
                 </button>
-              )}
+              ) : (currentRoute === 'landing' || currentRoute === 'unit' || currentRoute === 'soufra_showcase') &&
+                onToggleLandingDrawer ? (
+                <button
+                  type="button"
+                  onClick={onToggleLandingDrawer}
+                  title={isEn ? 'Toggle Navigation Sidebar' : 'فتح / إغلاق القائمة الجانبية'}
+                  aria-label={isEn ? 'Toggle Menu' : 'القائمة'}
+                  className="p-2 rounded-xl border border-[#E6D9C3] dark:border-slate-800 bg-[#F3EBDD] dark:bg-slate-900 text-[#0E1B3D] dark:text-slate-200 hover:bg-[#E6D9C3]/60 dark:hover:bg-slate-800 shrink-0 transition-colors"
+                >
+                  <Menu className="w-5 h-5" />
+                </button>
+              ) : null}
 
               {(isSuperAdmin || !hasEstablishment) && (
                 <button
@@ -186,7 +200,7 @@ export function TopNav({
                   className="flex items-center gap-1.5 min-w-0 px-2.5 py-1.5 rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A]/15 dark:border dark:border-[#E8833A]/40 dark:text-[#FDBA74] text-xs font-bold truncate"
                 >
                   <ShieldCheck className="w-4 h-4 text-[#E8833A] shrink-0" />
-                  <span className="truncate hidden xs:inline sm:inline">
+                  <span className="truncate hidden sm:inline">
                     {isEn ? 'Super Admin' : 'إدارة المنصة'}
                   </span>
                 </button>
@@ -308,10 +322,187 @@ export function TopNav({
                 onClick={toggleDarkMode}
                 title={darkMode ? (isEn ? 'Light Mode' : 'الوضع الفاتح') : isEn ? 'Dark Mode' : 'الوضع الداكن'}
                 aria-label={isEn ? 'Toggle Theme' : 'تغيير المظهر'}
-                className="p-2 rounded-xl border border-[#E6D9C3] dark:border-slate-800 text-[#0E1B3D] dark:text-slate-300 hover:bg-[#F3EBDD] dark:hover:bg-slate-800 transition-colors"
+                className="hidden sm:inline-flex p-2 rounded-xl border border-[#E6D9C3] dark:border-slate-800 text-[#0E1B3D] dark:text-slate-300 hover:bg-[#F3EBDD] dark:hover:bg-slate-800 transition-colors"
               >
                 {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               </button>
+
+              <div ref={gearRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setGearOpen((v) => !v)}
+                  aria-expanded={gearOpen}
+                  aria-haspopup="menu"
+                  title={isEn ? 'Account & Settings' : 'حسابي والإعدادات وتسجيل الخروج'}
+                  aria-label={isEn ? 'Account & Settings' : 'حسابي والإعدادات'}
+                  className={`p-2 rounded-xl border transition-colors ${
+                    gearOpen
+                      ? 'border-[#14285A] bg-[#14285A] text-[#FBF7EF] dark:border-[#E8833A] dark:bg-[#E8833A] dark:text-slate-950'
+                      : 'border-[#E6D9C3] dark:border-slate-800 bg-[#F3EBDD] dark:bg-slate-900 text-[#0E1B3D] dark:text-slate-200 hover:bg-[#E6D9C3]/70 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <Settings className="w-4 h-4" />
+                </button>
+
+                {gearOpen && (
+                  <div
+                    role="menu"
+                    className="absolute end-0 mt-2 w-64 rounded-2xl border border-[#E6D9C3] dark:border-slate-700 bg-[#FBF7EF] dark:bg-[#0F1624] shadow-2xl p-2.5 space-y-1.5 z-50"
+                  >
+                    <div className="px-2.5 py-2 rounded-xl bg-[#14285A] text-[#FBF7EF] space-y-0.5">
+                      <div className="text-[11px] font-mono truncate text-[#FDBA74]" dir="ltr">
+                        {activeStaffUser
+                          ? `@${activeStaffUser.username}`
+                          : authEmail || (isDemoSession ? 'demo@tygos' : 'account')}
+                      </div>
+                      <div className="text-[11px] font-bold text-[#FBF7EF]/90">
+                        {activeStaffUser
+                          ? activeStaffUser.jobTitleAr
+                          : isSuperAdmin
+                            ? isEn
+                              ? 'Super Admin'
+                              : 'سوبر أدمن المنصة'
+                            : isDemoSession
+                              ? isEn
+                                ? 'Interactive Demo Mode'
+                                : 'بيئة تجربة تفاعلية'
+                              : isEn
+                                ? 'Establishment Owner'
+                                : 'مالك المنشأة'}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          toggleLang();
+                          setGearOpen(false);
+                        }}
+                        className="px-2.5 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#0E1B3D] dark:text-white flex items-center justify-center gap-1.5 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                      >
+                        <Languages className="w-3.5 h-3.5 text-[#E8833A]" />
+                        <span>{isEn ? 'العربية' : 'English'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          toggleDarkMode();
+                          setGearOpen(false);
+                        }}
+                        className="px-2.5 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#0E1B3D] dark:text-white flex items-center justify-center gap-1.5 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                      >
+                        {darkMode ? (
+                          <Sun className="w-3.5 h-3.5 text-[#E8833A]" />
+                        ) : (
+                          <Moon className="w-3.5 h-3.5 text-[#14285A]" />
+                        )}
+                        <span>{darkMode ? (isEn ? 'Light' : 'فاتح') : isEn ? 'Dark' : 'داكن'}</span>
+                      </button>
+                    </div>
+
+                    {isSuperAdmin && currentRoute !== 'superadmin' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setGearOpen(false);
+                          onNavigate('superadmin');
+                        }}
+                        className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#0E1B3D] dark:text-slate-100 flex items-center gap-2 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                      >
+                        <ShieldCheck className="w-4 h-4 text-[#E8833A] shrink-0" />
+                        <span>{isEn ? 'Super Admin Console' : 'لوحة السوبر أدمن'}</span>
+                      </button>
+                    )}
+
+                    {hasEstablishment && currentRoute !== 'admin' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setGearOpen(false);
+                          onNavigate('admin');
+                        }}
+                        className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#0E1B3D] dark:text-slate-100 flex items-center gap-2 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                      >
+                        <LayoutDashboard className="w-4 h-4 text-[#14285A] dark:text-[#E8833A] shrink-0" />
+                        <span>{isEn ? 'Venue Dashboard' : 'لوحة تحكم المنشأة'}</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGearOpen(false);
+                        onNavigate('landing');
+                      }}
+                      className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#0E1B3D] dark:text-slate-100 flex items-center gap-2 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                    >
+                      <Home className="w-4 h-4 text-[#E8833A] shrink-0" />
+                      <span>{isEn ? 'TYGOS Public Hub' : 'العودة لمنصة TYGOS'}</span>
+                    </button>
+
+                    {onOpenGlobalSearch && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setGearOpen(false);
+                          onOpenGlobalSearch();
+                        }}
+                        className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#0E1B3D] dark:text-slate-100 flex items-center justify-between gap-2 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <Search className="w-4 h-4 text-[#E8833A] shrink-0" />
+                          <span>{isEn ? 'Global Search' : 'البحث الشامل'}</span>
+                        </span>
+                        <kbd className="text-[10px] font-mono text-slate-400">⌘K</kbd>
+                      </button>
+                    )}
+
+                    {onOpenCostSimulator && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setGearOpen(false);
+                          onOpenCostSimulator();
+                        }}
+                        className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#0E1B3D] dark:text-slate-100 flex items-center gap-2 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                      >
+                        <Sliders className="w-4 h-4 text-[#14285A] dark:text-[#E8833A] shrink-0" />
+                        <span>{isEn ? 'Price & Margin Simulator' : 'محاكي الأسعار والأرباح'}</span>
+                      </button>
+                    )}
+
+                    <div className="pt-1 border-t border-[#E6D9C3] dark:border-slate-800">
+                      {isAuthenticated ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setGearOpen(false);
+                            void signOutSupabase();
+                          }}
+                          className="w-full px-3 py-2 rounded-xl bg-rose-600 text-white hover:bg-rose-700 text-xs font-extrabold flex items-center justify-center gap-2 transition-colors"
+                        >
+                          <LogOut className="w-4 h-4 shrink-0" />
+                          <span>{isEn ? 'Sign Out' : 'تسجيل الخروج'}</span>
+                        </button>
+                      ) : isDemoSession && onExitDemoWorkspace ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setGearOpen(false);
+                            onExitDemoWorkspace();
+                          }}
+                          className="w-full px-3 py-2 rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 text-xs font-extrabold flex items-center justify-center gap-2"
+                        >
+                          <Home className="w-4 h-4 shrink-0" />
+                          <span>{isEn ? 'Exit Demo' : 'الخروج من التجربة'}</span>
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </header>
@@ -705,7 +896,7 @@ export function TopNav({
                 className="px-2.5 sm:px-3.5 py-2 text-xs font-extrabold rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 hover:opacity-90 transition-opacity inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
                 <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden xs:inline sm:inline">{isEn ? 'Dashboard' : 'لوحة التحكم'}</span>
+                <span className="hidden sm:inline">{isEn ? 'Dashboard' : 'لوحة التحكم'}</span>
               </button>
             ) : isTygosPublic && onOpenAuth ? (
               <button

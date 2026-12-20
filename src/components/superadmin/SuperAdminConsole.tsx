@@ -35,6 +35,7 @@ import {
   PanelLeftOpen,
   Plus,
   RotateCcw,
+  Settings,
   ShieldCheck,
   Sparkles,
   Sun,
@@ -74,6 +75,7 @@ import { ThemeMiniMockup } from '../menu/ThemeMiniMockup';
 import { SmartUserGuideTab } from '../dashboard/SmartUserGuideTab';
 import { SanforKnowledgeFeedTab } from './SanforKnowledgeFeedTab';
 import { SqlAndLinksHubTab } from './SqlAndLinksHubTab';
+import { SUPABASE_SQL_BATCHES } from '../../data/supabaseSqlBatches';
 import { TygosCmsTab } from './TygosCmsTab';
 import { PlatformAnalyticsTab } from './PlatformAnalyticsTab';
 import { TYGOS_UNITS_CATALOG } from '../../data/tygosUnits';
@@ -426,6 +428,9 @@ function daysUntilNextOwnerBday(birthDate?: string): number | null {
 interface SuperAdminConsoleProps {
   onOpenAuth: () => void;
   onEnterRestaurant?: (restaurantId: string) => void;
+  sidebarOpen?: boolean;
+  onSetSidebarOpen?: (open: boolean) => void;
+  onBackToHub?: () => void;
 }
 
 type SuperAdminTab =
@@ -449,10 +454,19 @@ function moveArrayItem<T>(arr: T[], from: number, to: number): T[] {
   return copy;
 }
 
-export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminConsoleProps) {
+export function SuperAdminConsole({
+  onOpenAuth,
+  onEnterRestaurant,
+  sidebarOpen: controlledSidebarOpen,
+  onSetSidebarOpen,
+  onBackToHub,
+}: SuperAdminConsoleProps) {
   const {
     lang,
     isRtl,
+    toggleLang,
+    darkMode,
+    toggleDarkMode,
     authEmail,
     isSuperAdmin,
     supabaseReady,
@@ -489,9 +503,19 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
     }
   });
   const [tabHistory, setTabHistory] = useState<SuperAdminTab[]>([]);
-  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() =>
+  const [localSidebarOpen, setLocalSidebarOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
   );
+  const sidebarOpen = controlledSidebarOpen ?? localSidebarOpen;
+  const setSidebarOpen = (next: boolean | ((prev: boolean) => boolean)) => {
+    const resolved = typeof next === 'function' ? next(sidebarOpen) : next;
+    if (onSetSidebarOpen) {
+      onSetSidebarOpen(resolved);
+    } else {
+      setLocalSidebarOpen(resolved);
+    }
+  };
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [platformLogoNotice, setPlatformLogoNotice] = useState('');
   const [previewSplashOpen, setPreviewSplashOpen] = useState(false);
 
@@ -799,7 +823,7 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
       ar: 'دفعات SQL وروابط Cloudflare',
       en: 'Supabase SQL & Cloudflare URLs',
       Icon: Database,
-      badge: 15,
+      badge: SUPABASE_SQL_BATCHES.length,
     },
     {
       id: 'sanfor_brain',
@@ -851,7 +875,7 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
                   {isEn ? 'Super Admin Console' : 'إدارة السوبر أدمن'}
                 </div>
                 <div className="text-[10px] font-mono text-[#FDBA74] truncate" dir="ltr">
-                  {SUPER_ADMIN_EMAIL}
+                  {authEmail || SUPER_ADMIN_EMAIL}
                 </div>
               </div>
             </div>
@@ -908,7 +932,23 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
         </nav>
       </div>
 
-      <div className="space-y-2.5 pt-2 border-t border-white/15">
+      <div className="space-y-2 pt-2 border-t border-white/15">
+        {onBackToHub && (
+          <button
+            type="button"
+            onClick={() => {
+              if (isMobileDrawer) setSidebarOpen(false);
+              onBackToHub();
+            }}
+            className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-[#FDBA74] hover:bg-white/10 transition-colors text-start border border-white/15"
+          >
+            <Home className="w-4 h-4 shrink-0" />
+            <span className="whitespace-normal break-words">
+              {isEn ? 'Back to TYGOS Hub' : 'العودة لمنصة TYGOS'}
+            </span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={() => handleSelectTab('smart_guide')}
@@ -924,10 +964,71 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
           </span>
         </button>
 
+        {/* Settings & Account Gear Card */}
+        <div className="rounded-xl bg-[#0E1B3D] border border-white/15 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setAccountMenuOpen((v) => !v)}
+            className="w-full p-2.5 flex items-center justify-between gap-2 text-start hover:bg-white/5 transition-colors"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-7 h-7 rounded-lg bg-[#E8833A]/20 border border-[#E8833A]/40 flex items-center justify-center shrink-0">
+                <Settings className="w-3.5 h-3.5 text-[#E8833A]" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[11px] font-extrabold text-[#FBF7EF] truncate">
+                  {isEn ? 'My Account & Settings' : 'حسابي والإعدادات'}
+                </div>
+                <div className="text-[10px] font-mono text-[#FDBA74]/90 truncate" dir="ltr">
+                  {authEmail || (isSuperAdmin ? SUPER_ADMIN_EMAIL : isEn ? 'Preview' : 'وضع المعاينة')}
+                </div>
+              </div>
+            </div>
+            <ChevronRight
+              className={`w-3.5 h-3.5 text-white/60 shrink-0 transition-transform ${
+                accountMenuOpen ? 'rotate-90' : ''
+              }`}
+            />
+          </button>
+
+          {accountMenuOpen && (
+            <div className="p-2 pt-0 space-y-1.5 border-t border-white/10">
+              <div className="grid grid-cols-2 gap-1.5 pt-2">
+                <button
+                  type="button"
+                  onClick={toggleLang}
+                  className="py-1.5 px-2 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-[#FBF7EF]"
+                >
+                  {isEn ? 'العربية' : 'English'}
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleDarkMode}
+                  className="py-1.5 px-2 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-[#FBF7EF] inline-flex items-center justify-center gap-1"
+                >
+                  {darkMode ? <Sun className="w-3 h-3 text-[#FDBA74]" /> : <Moon className="w-3 h-3" />}
+                  <span>{darkMode ? (isEn ? 'Light' : 'فاتح') : isEn ? 'Dark' : 'داكن'}</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleSelectTab('cms_branding')}
+                className="w-full py-1.5 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-[#FBF7EF] flex items-center gap-2 text-start"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#FDBA74] shrink-0" />
+                <span>{isEn ? 'Platform Settings & Logo' : 'إعدادات وشعار المنصة'}</span>
+              </button>
+            </div>
+          )}
+        </div>
+
         {isSuperAdmin ? (
           <button
             type="button"
-            onClick={() => void signOutSupabase()}
+            onClick={() => {
+              setSidebarOpen(false);
+              void signOutSupabase();
+            }}
             className="w-full py-2.5 px-3 rounded-xl border border-rose-400/40 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30 text-xs font-bold flex items-center justify-center gap-2 whitespace-nowrap"
           >
             <LogOut className="w-4 h-4 shrink-0" />
@@ -936,7 +1037,10 @@ export function SuperAdminConsole({ onOpenAuth, onEnterRestaurant }: SuperAdminC
         ) : (
           <button
             type="button"
-            onClick={onOpenAuth}
+            onClick={() => {
+              setSidebarOpen(false);
+              onOpenAuth();
+            }}
             className="w-full py-2.5 px-3 rounded-xl bg-[#E8833A] text-slate-950 hover:opacity-90 text-xs font-bold flex items-center justify-center gap-2 whitespace-nowrap"
           >
             <LogIn className="w-4 h-4 shrink-0" />

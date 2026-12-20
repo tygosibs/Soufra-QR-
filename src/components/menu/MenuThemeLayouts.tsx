@@ -864,7 +864,7 @@ export function MenuThemeLayouts({
         </div>
 
         {cartCount > 0 && (
-          <div className="fixed bottom-4 inset-x-0 z-30 flex justify-center px-4 pointer-events-none">
+          <div className="sticky bottom-3 inset-x-0 z-30 mt-4 flex justify-center px-4 pointer-events-none">
             <button
               type="button"
               onClick={onOpenCart}

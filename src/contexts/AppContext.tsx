@@ -5841,11 +5841,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               currency: r.currency || 'EGP',
               isOpen: r.is_open ?? true,
               isSuspended: r.is_suspended ?? false,
-              lightThemeColors: extractMenuStyleFromWp(r.whatsapp_config).lightThemeColors,
-              darkThemeColors: extractMenuStyleFromWp(r.whatsapp_config).darkThemeColors,
-              menuTypography: extractMenuStyleFromWp(r.whatsapp_config).menuTypography,
-              menuStudio: extractMenuStyleFromWp(r.whatsapp_config).menuStudio,
-              gadaanaMenu: extractMenuStyleFromWp(r.whatsapp_config).gadaanaMenu,
+              lightThemeColors: extractMenuStyleFromWp(r.whatsapp_config).lightThemeColors || readDualColorsMap()[r.id]?.lightThemeColors,
+              darkThemeColors: extractMenuStyleFromWp(r.whatsapp_config).darkThemeColors || readDualColorsMap()[r.id]?.darkThemeColors,
+              menuTypography: extractMenuStyleFromWp(r.whatsapp_config).menuTypography || readDualColorsMap()[r.id]?.menuTypography,
+              menuStudio: extractMenuStyleFromWp(r.whatsapp_config).menuStudio || readDualColorsMap()[r.id]?.menuStudio,
+              gadaanaMenu: extractMenuStyleFromWp(r.whatsapp_config).gadaanaMenu || readDualColorsMap()[r.id]?.gadaanaMenu,
               subscribedUnits:
                 Array.isArray(r.subscribed_units) && r.subscribed_units.length > 0
                   ? (r.subscribed_units as TygosUnitId[])
@@ -6700,11 +6700,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           currency: r.currency || 'EGP',
           isOpen: r.is_open ?? true,
           isSuspended: false,
-          lightThemeColors: extractMenuStyleFromWp(r.whatsapp_config).lightThemeColors,
-          darkThemeColors: extractMenuStyleFromWp(r.whatsapp_config).darkThemeColors,
-          menuTypography: extractMenuStyleFromWp(r.whatsapp_config).menuTypography,
-          menuStudio: extractMenuStyleFromWp(r.whatsapp_config).menuStudio,
-          gadaanaMenu: extractMenuStyleFromWp(r.whatsapp_config).gadaanaMenu,
+          lightThemeColors: extractMenuStyleFromWp(r.whatsapp_config).lightThemeColors || readDualColorsMap()[r.id]?.lightThemeColors,
+          darkThemeColors: extractMenuStyleFromWp(r.whatsapp_config).darkThemeColors || readDualColorsMap()[r.id]?.darkThemeColors,
+          menuTypography: extractMenuStyleFromWp(r.whatsapp_config).menuTypography || readDualColorsMap()[r.id]?.menuTypography,
+          menuStudio: extractMenuStyleFromWp(r.whatsapp_config).menuStudio || readDualColorsMap()[r.id]?.menuStudio,
+          gadaanaMenu: extractMenuStyleFromWp(r.whatsapp_config).gadaanaMenu || readDualColorsMap()[r.id]?.gadaanaMenu,
           subscribedUnits:
             Array.isArray(r.subscribed_units) && r.subscribed_units.length > 0
               ? (r.subscribed_units as TygosUnitId[])
@@ -6970,12 +6970,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           sortOrder: Number(c.sort_order ?? 0),
         }));
         setAllCategories((prev) => [...prev.filter((c) => c.restaurantId !== restId), ...mappedCategories]);
+        if (publicMenuRestIdRef.current === restId) {
+          setPublishedCategoriesByRest((prev) => ({ ...prev, [restId]: mappedCategories }));
+        }
       }
       if (!itemRes.error) {
         const mappedItems: MenuItem[] = (itemRes.data || []).map((m: Record<string, any>) =>
           mapDbMenuItem(m, stationIdToKey.get(m.station_id || '') || 'kitchen'),
         );
         setAllMenuItems((prev) => [...prev.filter((m) => m.restaurantId !== restId), ...mappedItems]);
+        if (publicMenuRestIdRef.current === restId) {
+          setPublishedMenuItemsByRest((prev) => ({ ...prev, [restId]: mappedItems }));
+        }
       }
       if (!offRes.error) {
         const mappedOffers: MenuOffer[] = (offRes.data || []).map((o: Record<string, any>) =>
@@ -7001,6 +7007,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return false;
     }
   }, []);
+
+  refreshPublicCatalogRef.current = refreshPublicCatalogByRestId;
 
   const hydrateRestaurantWorkspace = useCallback(
     async (restId: string): Promise<void> => {

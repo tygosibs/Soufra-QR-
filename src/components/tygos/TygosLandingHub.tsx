@@ -14,14 +14,18 @@ import {
   Layers,
   LayoutDashboard,
   LogIn,
+  LogOut,
+  Moon,
   Play,
   QrCode,
   Search,
+  Settings,
   Shield,
   ShieldCheck,
   Sliders,
   Sparkles,
   Store,
+  Sun,
   TrendingUp,
   UserCheck,
   Users,
@@ -53,6 +57,7 @@ interface TygosLandingHubProps {
   onOpenCostSimulator: () => void;
   onOpenAuditLog: () => void;
   onOpenAuth: (mode: 'signin' | 'register_restaurant' | 'staff_portal', initialUnits?: TygosUnitId[]) => void;
+  onOpenWorkspace?: (route: 'admin' | 'superadmin') => void;
 }
 
 type HubExplorerMode = 'salaty_floor' | 'alqayed_kpi' | 'taklefy_bom' | 'hesabaty_vat';
@@ -110,8 +115,22 @@ export const TygosLandingHub: React.FC<TygosLandingHubProps> = ({
   onOpenCostSimulator,
   onOpenAuditLog,
   onOpenAuth,
+  onOpenWorkspace,
 }) => {
-  const { lang, darkMode, platformConfig, isAuthenticated, activeRestaurant, allThemes } = useApp();
+  const {
+    lang,
+    darkMode,
+    toggleLang,
+    toggleDarkMode,
+    platformConfig,
+    isAuthenticated,
+    isSuperAdmin,
+    authEmail,
+    activeRestaurant,
+    allThemes,
+    signOutSupabase,
+  } = useApp();
+  const [accountGearOpen, setAccountGearOpen] = useState(false);
   const { recipes, inventoryItems, financialSummary, journals } = useTygos();
   const isEn = lang === 'en';
   const ArrowIcon = isEn ? ArrowRight : ArrowLeft;
@@ -489,44 +508,130 @@ export const TygosLandingHub: React.FC<TygosLandingHubProps> = ({
         </div>
       </div>
 
-      {/* Sidebar Bottom Auth Actions */}
+      {/* Sidebar Bottom Settings & Account Gear */}
       <div className="space-y-2 pt-3 border-t border-white/15">
-        <button
-          type="button"
-          onClick={() => {
-            onCloseDrawer();
-            onOpenAuth('register_restaurant');
-          }}
-          className="w-full py-2.5 px-3 rounded-xl bg-white text-[#0E2356] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 hover:opacity-90"
-        >
-          <Store className="w-3.5 h-3.5 text-[#F97316]" />
-          <span>{isEn ? 'Try Free Account' : 'أنشئ حساب تجربة مجاني'}</span>
-        </button>
+        <div className="rounded-xl bg-[#071A3D] border border-white/15 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setAccountGearOpen((v) => !v)}
+            className="w-full p-2.5 flex items-center justify-between gap-2 text-start hover:bg-white/5 transition-colors"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-7 h-7 rounded-lg bg-[#F97316]/20 border border-[#F97316]/40 flex items-center justify-center shrink-0">
+                <Settings className="w-3.5 h-3.5 text-[#F97316]" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[11px] font-extrabold text-white truncate">
+                  {isEn ? 'Account & Settings' : 'حسابي والإعدادات'}
+                </div>
+                <div className="text-[10px] text-[#FDBA74] truncate" dir="ltr">
+                  {isAuthenticated
+                    ? authEmail || (isSuperAdmin ? 'Super Admin' : 'Owner')
+                    : isEn
+                      ? 'Sign In / Preferences'
+                      : 'دخول الحساب والتفضيلات'}
+                </div>
+              </div>
+            </div>
+            <ArrowIcon className="w-3.5 h-3.5 text-white/60 shrink-0" />
+          </button>
 
-        <div className="grid grid-cols-2 gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              onCloseDrawer();
-              onOpenAuth('signin');
-            }}
-            className="py-2 px-2 rounded-xl border border-white/20 text-[11px] font-bold hover:bg-white/10 inline-flex items-center justify-center gap-1"
-          >
-            <LogIn className="w-3 h-3" />
-            <span>{isEn ? 'Sign In' : 'دخول المالك'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              onCloseDrawer();
-              onOpenAuth('staff_portal');
-            }}
-            className="py-2 px-2 rounded-xl border border-white/20 text-[11px] font-bold hover:bg-white/10 inline-flex items-center justify-center gap-1"
-          >
-            <UserCheck className="w-3 h-3 text-[#FDBA74]" />
-            <span>{isEn ? 'Staff' : 'الموظفين'}</span>
-          </button>
+          {accountGearOpen && (
+            <div className="px-2 pb-2 pt-1.5 border-t border-white/10 grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={toggleLang}
+                className="py-1.5 px-2 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white"
+              >
+                {isEn ? 'العربية' : 'English'}
+              </button>
+              <button
+                type="button"
+                onClick={toggleDarkMode}
+                className="py-1.5 px-2 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white inline-flex items-center justify-center gap-1"
+              >
+                {darkMode ? <Sun className="w-3 h-3 text-[#FDBA74]" /> : <Moon className="w-3 h-3" />}
+                <span>{darkMode ? (isEn ? 'Light' : 'فاتح') : isEn ? 'Dark' : 'داكن'}</span>
+              </button>
+            </div>
+          )}
         </div>
+
+        {isAuthenticated ? (
+          <>
+            {onOpenWorkspace && (
+              <button
+                type="button"
+                onClick={() => {
+                  onCloseDrawer();
+                  onOpenWorkspace(isSuperAdmin ? 'superadmin' : 'admin');
+                }}
+                className="w-full py-2.5 px-3 rounded-xl bg-white text-[#0E2356] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 hover:opacity-90"
+              >
+                <LayoutDashboard className="w-3.5 h-3.5 text-[#F97316]" />
+                <span>
+                  {isSuperAdmin
+                    ? isEn
+                      ? 'Open Super Admin'
+                      : 'فتح لوحة السوبر أدمن'
+                    : isEn
+                      ? 'Open My Dashboard'
+                      : 'فتح لوحة مطعمي'}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                onCloseDrawer();
+                void signOutSupabase();
+              }}
+              className="w-full py-2 px-3 rounded-xl border border-rose-400/40 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30 text-xs font-bold inline-flex items-center justify-center gap-1.5"
+            >
+              <LogOut className="w-3.5 h-3.5 shrink-0" />
+              <span>{isEn ? 'Sign Out' : 'تسجيل الخروج'}</span>
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                onCloseDrawer();
+                onOpenAuth('register_restaurant');
+              }}
+              className="w-full py-2.5 px-3 rounded-xl bg-white text-[#0E2356] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 hover:opacity-90"
+            >
+              <Store className="w-3.5 h-3.5 text-[#F97316]" />
+              <span>{isEn ? 'Try Free Account' : 'أنشئ حساب تجربة مجاني'}</span>
+            </button>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  onCloseDrawer();
+                  onOpenAuth('signin');
+                }}
+                className="py-2 px-2 rounded-xl border border-white/20 text-[11px] font-bold hover:bg-white/10 inline-flex items-center justify-center gap-1"
+              >
+                <LogIn className="w-3 h-3" />
+                <span>{isEn ? 'Sign In' : 'دخول المالك'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onCloseDrawer();
+                  onOpenAuth('staff_portal');
+                }}
+                className="py-2 px-2 rounded-xl border border-white/20 text-[11px] font-bold hover:bg-white/10 inline-flex items-center justify-center gap-1"
+              >
+                <UserCheck className="w-3 h-3 text-[#FDBA74]" />
+                <span>{isEn ? 'Staff' : 'الموظفين'}</span>
+              </button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

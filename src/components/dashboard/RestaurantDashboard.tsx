@@ -725,19 +725,36 @@ export function RestaurantDashboard({
           </button>
         )}
 
-        <div className="p-2.5 rounded-xl bg-[#0E1B3D] border border-white/15 text-[11px] space-y-0.5">
-          <div className="text-[#FBF7EF] font-mono truncate" dir="ltr">
-            {activeStaffUser ? `@${activeStaffUser.username}` : authEmail || 'owner'}
+        <div className="p-2.5 rounded-xl bg-[#0E1B3D] border border-white/15 text-[11px] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 rounded-lg bg-[#E8833A]/20 border border-[#E8833A]/40 flex items-center justify-center shrink-0">
+              <Settings className="w-3.5 h-3.5 text-[#E8833A]" />
+            </div>
+            <div className="min-w-0 space-y-0.5">
+              <div className="text-[#FBF7EF] font-mono truncate" dir="ltr">
+                {activeStaffUser ? `@${activeStaffUser.username}` : authEmail || 'owner'}
+              </div>
+              <div className="text-[#FDBA74]/90 truncate">
+                {activeStaffUser
+                  ? activeStaffUser.jobTitleAr
+                  : isSuperAdmin
+                    ? 'Super Admin'
+                    : isEn
+                      ? 'Establishment Owner'
+                      : 'مالك المنشأة'}
+              </div>
+            </div>
           </div>
-          <div className="text-[#FDBA74]/90">
-            {activeStaffUser
-              ? activeStaffUser.jobTitleAr
-              : isSuperAdmin
-                ? 'Super Admin'
-                : isEn
-                  ? 'Establishment Owner'
-                  : 'مالك المنشأة'}
-          </div>
+          {!ownerNeedsSetup && canAccessSettings && (
+            <button
+              type="button"
+              onClick={() => navigateTab('settings')}
+              title={isEn ? 'Account & Restaurant Settings' : 'حسابي وإعدادات المنشأة'}
+              className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-bold text-[#FDBA74] shrink-0"
+            >
+              {isEn ? 'Settings' : 'إعدادات'}
+            </button>
+          )}
         </div>
 
         {isAuthenticated ? (
