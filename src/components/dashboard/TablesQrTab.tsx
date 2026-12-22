@@ -17,6 +17,7 @@ export function TablesQrTab({ onOpenTableMenu }: TablesQrTabProps) {
     staff,
     addHall,
     assignCaptainToHallForShift,
+    updateRestaurant,
     addTable,
     addTablesBatch,
     updateTableQrStyle,
@@ -79,19 +80,34 @@ export function TablesQrTab({ onOpenTableMenu }: TablesQrTabProps) {
       (s.role === 'captain' || s.role === 'hall_manager' || s.role === 'branch_manager' || s.role === 'manager'),
   );
 
-  const getDynamicAssignmentForHall = (hallId: string) => {
+  const getDynamicAssignmentsForHall = (hallId: string) => {
     const assignments = activeRestaurant.dailyHallAssignments || [];
-    return assignments.find(
+    return assignments.filter(
       (a) => a.hallId === hallId && a.date === assignmentDate && a.shiftSlot === selectedShiftSlot,
     );
   };
 
+  const getDynamicAssignmentForHall = (hallId: string) => {
+    return getDynamicAssignmentsForHall(hallId)[0];
+  };
+
   const getDynamicCaptainForHall = (hallId: string) => {
-    return getDynamicAssignmentForHall(hallId)?.captainName || '';
+    const list = getDynamicAssignmentsForHall(hallId);
+    if (list.length === 0) return '';
+    return list
+      .map((a) => `${a.captainName}${a.tableFrom || a.tableTo ? ` (${a.tableFrom || '1'}–${a.tableTo || '∞'})` : ''}`)
+      .join(' · ');
+  };
+
+  const removeHallCaptainAssignment = (assignmentId: string) => {
+    const current = activeRestaurant.dailyHallAssignments || [];
+    updateRestaurant(activeRestaurant.id, {
+      dailyHallAssignments: current.filter((a) => a.id !== assignmentId),
+    });
   };
 
   const [hallRangeDrafts, setHallRangeDrafts] = useState<
-    Record<string, { tableFrom: string; tableTo: string }>
+    Record<string, { captainName: string; tableFrom: string; tableTo: string }>
   >({});
 
   const visibleTables =
@@ -409,96 +425,141 @@ export function TablesQrTab({ onOpenTableMenu }: TablesQrTabProps) {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {halls.map((h) => {
-            const activeAssign = getDynamicAssignmentForHall(h.id);
-            const activeCaptain = activeAssign?.captainName || '';
+            const activeList = getDynamicAssignmentsForHall(h.id);
             const draft = hallRangeDrafts[h.id] || {
-              tableFrom: activeAssign?.tableFrom || '',
-              tableTo: activeAssign?.tableTo || '',
+              captainName: '',
+              tableFrom: '',
+              tableTo: '',
             };
-            const updateAssign = (capName: string, tf: string, tt: string) => {
-              const matched = captainStaffOptions.find((c) => c.name === capName);
+            const handleAddAssign = () => {
+              if (!draft.captainName) return;
+              const matched = captainStaffOptions.find((c) => c.name === draft.captainName);
               assignCaptainToHallForShift({
                 hallId: h.id,
                 shiftSlot: selectedShiftSlot,
                 captainId: matched?.id || '',
-                captainName: capName,
+                captainName: draft.captainName,
                 date: assignmentDate,
-                tableFrom: tf.trim() || undefined,
-                tableTo: tt.trim() || undefined,
+                tableFrom: draft.tableFrom.trim() || undefined,
+                tableTo: draft.tableTo.trim() || undefined,
               });
-              if (capName) {
-                showNotice(
-                  isEn
-                    ? `Assigned ${capName} to ${h.nameEn}${tf || tt ? ` (${tf || '1'}–${tt || '∞'})` : ''}`
-                    : `تم توزيع ${capName} على ${h.nameAr}${tf || tt ? ` (من ${tf || '1'} إلى ${tt || 'النهاية'})` : ''}`,
-                );
-              }
+              showNotice(
+                isEn
+                  ? `Assigned ${draft.captainName} to ${h.nameEn}${draft.tableFrom || draft.tableTo ? ` (${draft.tableFrom || '1'}–${draft.tableTo || '∞'})` : ''}`
+                  : `تم توزيع ${draft.captainName} على ${h.nameAr}${draft.tableFrom || draft.tableTo ? ` (من ${draft.tableFrom || '1'} إلى ${draft.tableTo || 'النهاية'})` : ''}`,
+              );
+              setHallRangeDrafts((prev) => ({
+                ...prev,
+                [h.id]: { captainName: '', tableFrom: '', tableTo: '' },
+              }));
             };
             return (
               <div
                 key={h.id}
-                className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 space-y-2.5"
+                className="p-3.5 rounded-xl border border-slate-200 dark:border-[#254185] bg-slate-50/70 dark:bg-[#081536]/60 space-y-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                    <div className="text-xs font-bold text-slate-900 dark:text-[#F5EDE0] truncate">
                       {isEn ? h.nameEn : h.nameAr}
                     </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    <div className="text-[11px] text-slate-500 dark:text-[#C9BDA8]">
                       {h.hallType.toUpperCase()} · {tables.filter((t) => t.hallId === h.id).length}{' '}
                       {isEn ? 'tables' : 'طاولات'}
                     </div>
                   </div>
+                  <span className="text-[10px] font-bold text-[#EA6A10] dark:text-[#F97316] shrink-0">
+                    {activeList.length} {isEn ? 'captains' : 'كباتن'}
+                  </span>
+                </div>
+
+                {/* Existing Multiple Captain Assignments */}
+                {activeList.length > 0 && (
+                  <div className="space-y-1.5">
+                    {activeList.map((asgn) => (
+                      <div
+                        key={asgn.id}
+                        className="px-2.5 py-1.5 rounded-lg border border-[#DDD0B8] dark:border-[#254185] bg-white dark:bg-[#0F2354] flex items-center justify-between gap-2 text-[11px]"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-bold text-[#0B1E4B] dark:text-[#F5EDE0] truncate">
+                            {asgn.captainName}
+                          </span>
+                          <span className="text-[#626B80] dark:text-[#C9BDA8] ms-1.5 font-mono">
+                            {asgn.tableFrom || asgn.tableTo
+                              ? `(${asgn.tableFrom || '1'}–${asgn.tableTo || '∞'})`
+                              : isEn
+                                ? '(All)'
+                                : '(كل الصالة)'}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removeHallCaptainAssignment(asgn.id)}
+                          className="text-rose-500 hover:text-rose-600 font-bold text-[10px] shrink-0"
+                        >
+                          {isEn ? 'Remove' : 'حذف'}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Add New Captain + Table Range */}
+                <div className="pt-1 border-t border-slate-200 dark:border-[#254185] space-y-1.5">
                   <select
-                    value={activeCaptain}
-                    onChange={(e) => updateAssign(e.target.value, draft.tableFrom, draft.tableTo)}
-                    className="w-36 px-2 py-1.5 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
+                    value={draft.captainName}
+                    onChange={(e) =>
+                      setHallRangeDrafts((prev) => ({
+                        ...prev,
+                        [h.id]: { ...draft, captainName: e.target.value },
+                      }))
+                    }
+                    className="w-full px-2 py-1.5 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-[#254185] bg-white dark:bg-[#0F2354] text-slate-800 dark:text-[#F5EDE0]"
                   >
-                    <option value="">{isEn ? '— Select Captain —' : '— اختر الكابتن —'}</option>
+                    <option value="">{isEn ? '+ Add Captain to Hall...' : '+ إضافة كابتن بنطاق طاولات...'}</option>
                     {captainStaffOptions.map((c) => (
                       <option key={c.id} value={c.name}>
                         {c.name}
                       </option>
                     ))}
                   </select>
-                </div>
 
-                {/* Optional Table Range Scope (Full Hall if left blank) */}
-                <div className="flex items-center gap-1.5 text-[11px]">
-                  <span className="text-slate-500 shrink-0">
-                    {isEn ? 'Tables:' : 'النطاق:'}
-                  </span>
-                  <input
-                    type="text"
-                    value={draft.tableFrom}
-                    onChange={(e) =>
-                      setHallRangeDrafts((prev) => ({
-                        ...prev,
-                        [h.id]: { ...draft, tableFrom: e.target.value },
-                      }))
-                    }
-                    onBlur={() => {
-                      if (activeCaptain) updateAssign(activeCaptain, draft.tableFrom, draft.tableTo);
-                    }}
-                    placeholder={isEn ? 'From (All)' : 'من (الكل)'}
-                    className="w-20 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 font-mono"
-                  />
-                  <span className="text-slate-400">—</span>
-                  <input
-                    type="text"
-                    value={draft.tableTo}
-                    onChange={(e) =>
-                      setHallRangeDrafts((prev) => ({
-                        ...prev,
-                        [h.id]: { ...draft, tableTo: e.target.value },
-                      }))
-                    }
-                    onBlur={() => {
-                      if (activeCaptain) updateAssign(activeCaptain, draft.tableFrom, draft.tableTo);
-                    }}
-                    placeholder={isEn ? 'To' : 'إلى'}
-                    className="w-20 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 font-mono"
-                  />
+                  <div className="flex items-center gap-1.5 text-[11px]">
+                    <input
+                      type="text"
+                      value={draft.tableFrom}
+                      onChange={(e) =>
+                        setHallRangeDrafts((prev) => ({
+                          ...prev,
+                          [h.id]: { ...draft, tableFrom: e.target.value },
+                        }))
+                      }
+                      placeholder={isEn ? 'From' : 'من'}
+                      className="w-full px-2 py-1 rounded border border-slate-200 dark:border-[#254185] bg-white dark:bg-[#0F2354] text-slate-800 dark:text-[#F5EDE0] font-mono"
+                    />
+                    <span className="text-slate-400">—</span>
+                    <input
+                      type="text"
+                      value={draft.tableTo}
+                      onChange={(e) =>
+                        setHallRangeDrafts((prev) => ({
+                          ...prev,
+                          [h.id]: { ...draft, tableTo: e.target.value },
+                        }))
+                      }
+                      placeholder={isEn ? 'To' : 'إلى'}
+                      className="w-full px-2 py-1 rounded border border-slate-200 dark:border-[#254185] bg-white dark:bg-[#0F2354] text-slate-800 dark:text-[#F5EDE0] font-mono"
+                    />
+                    <button
+                      type="button"
+                      disabled={!draft.captainName}
+                      onClick={handleAddAssign}
+                      className="px-2.5 py-1 rounded bg-[#0F2354] text-[#F5EDE0] dark:bg-[#F97316] dark:text-[#081536] font-bold disabled:opacity-40 shrink-0"
+                    >
+                      {isEn ? 'Add' : 'توزيع'}
+                    </button>
+                  </div>
                 </div>
               </div>
             );

@@ -4265,4 +4265,287 @@ SELECT 'ok' AS batch17_status,
   (to_regprocedure('public.guest_submit_order(uuid,jsonb,jsonb)') IS NOT NULL) AS live_order_notif_ready,
   (to_regprocedure('public.telegram_resolve_dispatch(uuid,text,text,text,text)') IS NOT NULL) AS telegram_fixed;`,
   },
+  {
+    id: 'batch-18-blueprint-v2-enterprise',
+    order: 18,
+    titleAr: 'الدفعة ١٨: منظومة Master Blueprint V2 (التكيّف، التحضيرات، الطلبيات، Auto 86، الخزائن الهرمية، الفنادق)',
+    titleEn: 'Batch 18: Master Blueprint V2 Enterprise Tables & RLS',
+    summaryAr:
+      'إنشاء جداول دائمة مع عزل Multi-Tenant وسياسات RLS لإعدادات التكيّف، حركات المخزون والجرد الفعلي، الوصفات الفرعية وأوامر الإنتاج، طلبيات الإدارات، استثناءات Auto 86، توريدات الخزائن الهرمية، الأسباب القياسية، سجل التدقيق غير القابل للحذف، ووحدات الفنادق (PMS، البوفيهات، تطبيقات التوصيل، HACCP، الأصول).',
+    summaryEn:
+      'Adds persistent idempotent tables, indexes, and tenant-scoped RLS policies for Adaptive Blueprint, Stock Movements, Physical Counts, Sub-Recipes, Production Orders, Requisitions, Auto 86 Overrides, 3-Tier Treasury Transfers, Reason Codes, Audit Logs, Hotel PMS, Catering, Aggregators, HACCP, and Assets.',
+    highlightsAr: [
+      'Adaptive Blueprint & Sub-Recipes',
+      'Requisitions & Auto 86 Overrides',
+      '3-Tier Treasury & Audit Trail',
+      'PMS, Catering, HACCP & Assets',
+    ],
+    sql: `-- ============================================================================
+-- TYGOS - BATCH 18/18: MASTER BLUEPRINT V2 ENTERPRISE PERSISTENCE & RLS
+-- Idempotent migration (safe to re-run in Supabase SQL Editor)
+-- ============================================================================
+
+-- 1. Adaptive Operating Blueprint per Restaurant
+CREATE TABLE IF NOT EXISTS public.tygos_operating_blueprints (
+  restaurant_id uuid PRIMARY KEY REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  scale_preset text NOT NULL DEFAULT 'single_restaurant',
+  kitchen_mode text NOT NULL DEFAULT 'prep_and_line',
+  warehouse_mode text NOT NULL DEFAULT 'hierarchical',
+  recipe_mode text NOT NULL DEFAULT 'backflushing',
+  treasury_mode text NOT NULL DEFAULT 'three_tier',
+  blueprint_json jsonb NOT NULL DEFAULT '{}'::jsonb,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- 2. Persistent Stock Movement Audit Ledger (append-only)
+CREATE TABLE IF NOT EXISTS public.tygos_stock_movements (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  item_id text NOT NULL,
+  item_name text NOT NULL,
+  warehouse_id text NOT NULL,
+  movement_type text NOT NULL,
+  quantity_delta numeric(14,3) NOT NULL DEFAULT 0,
+  unit text NOT NULL,
+  unit_cost numeric(14,4) NOT NULL DEFAULT 0,
+  total_value numeric(14,2) NOT NULL DEFAULT 0,
+  reference text NOT NULL DEFAULT '',
+  notes text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_tygos_stock_movements_rest ON public.tygos_stock_movements(restaurant_id, created_at DESC);
+
+-- 3. Physical Stocktake Counts
+CREATE TABLE IF NOT EXISTS public.tygos_physical_counts (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  item_id text NOT NULL,
+  item_name text NOT NULL,
+  system_qty numeric(14,3) NOT NULL DEFAULT 0,
+  counted_qty numeric(14,3) NOT NULL DEFAULT 0,
+  variance_qty numeric(14,3) NOT NULL DEFAULT 0,
+  variance_value numeric(14,2) NOT NULL DEFAULT 0,
+  unit text NOT NULL,
+  notes text NOT NULL DEFAULT '',
+  recorded_by text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_tygos_physical_counts_rest ON public.tygos_physical_counts(restaurant_id, created_at DESC);
+
+-- 4. Multi-Level Sub-Recipes & Production Orders
+CREATE TABLE IF NOT EXISTS public.tygos_sub_recipes (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  name_ar text NOT NULL,
+  name_en text NOT NULL,
+  output_item_id text NOT NULL,
+  output_qty numeric(14,3) NOT NULL DEFAULT 1,
+  output_unit text NOT NULL DEFAULT 'kg',
+  yield_percent numeric(6,2) NOT NULL DEFAULT 100,
+  mode text NOT NULL DEFAULT 'production_orders',
+  ingredients_json jsonb NOT NULL DEFAULT '[]'::jsonb,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_tygos_sub_recipes_rest ON public.tygos_sub_recipes(restaurant_id);
+
+CREATE TABLE IF NOT EXISTS public.tygos_production_orders (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  order_number text NOT NULL,
+  sub_recipe_id text NOT NULL,
+  sub_recipe_name text NOT NULL,
+  planned_qty numeric(14,3) NOT NULL DEFAULT 0,
+  actual_qty numeric(14,3) NOT NULL DEFAULT 0,
+  unit text NOT NULL,
+  source_warehouse_id text NOT NULL,
+  dest_warehouse_id text NOT NULL,
+  total_raw_cost numeric(14,2) NOT NULL DEFAULT 0,
+  unit_cost_produced numeric(14,4) NOT NULL DEFAULT 0,
+  status text NOT NULL DEFAULT 'completed',
+  created_by text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_tygos_prod_orders_rest ON public.tygos_production_orders(restaurant_id, created_at DESC);
+
+-- 5. Automated Department Requisitions (Chef / Bar / Pastry / Hall Manager <-> Storekeeper)
+CREATE TABLE IF NOT EXISTS public.tygos_requisitions (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  req_number text NOT NULL,
+  department_key text NOT NULL,
+  department_label_ar text NOT NULL,
+  department_label_en text NOT NULL,
+  from_warehouse_id text NOT NULL,
+  to_warehouse_id text NOT NULL,
+  status text NOT NULL DEFAULT 'draft',
+  is_auto_generated boolean NOT NULL DEFAULT false,
+  lines_json jsonb NOT NULL DEFAULT '[]'::jsonb,
+  notes text NOT NULL DEFAULT '',
+  requested_by text NOT NULL DEFAULT '',
+  submitted_at timestamptz,
+  dispatched_at timestamptz,
+  dispatched_by text,
+  received_at timestamptz,
+  received_by text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_tygos_reqs_rest ON public.tygos_requisitions(restaurant_id, created_at DESC);
+
+-- 6. Auto 86 Controlled Chef/Barman Overrides
+CREATE TABLE IF NOT EXISTS public.tygos_auto86_overrides (
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  menu_item_id text NOT NULL,
+  remaining_orders integer NOT NULL DEFAULT 0,
+  approved_by text NOT NULL DEFAULT '',
+  approved_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (restaurant_id, menu_item_id)
+);
+
+-- 7. 3-Tier Treasury Transfers (Cashier Drawer -> Branch Sub-Safe -> HQ Main Safe)
+CREATE TABLE IF NOT EXISTS public.tygos_treasury_transfers (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  from_tier text NOT NULL,
+  to_tier text NOT NULL,
+  branch_id text,
+  amount numeric(14,2) NOT NULL DEFAULT 0,
+  note text NOT NULL DEFAULT '',
+  created_by text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_tygos_tr_transfers_rest ON public.tygos_treasury_transfers(restaurant_id, created_at DESC);
+
+-- 8. Governed Standard Reason Codes
+CREATE TABLE IF NOT EXISTS public.tygos_reason_codes (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  code text NOT NULL,
+  category text NOT NULL,
+  label_ar text NOT NULL,
+  label_en text NOT NULL,
+  is_system boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_tygos_reason_codes_rest ON public.tygos_reason_codes(restaurant_id);
+
+-- 9. Immutable Audit Trail
+CREATE TABLE IF NOT EXISTS public.tygos_audit_logs (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  actor_name text NOT NULL,
+  actor_role text NOT NULL,
+  module text NOT NULL,
+  action text NOT NULL,
+  summary_ar text NOT NULL,
+  summary_en text NOT NULL,
+  financial_impact numeric(14,2) NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_tygos_audit_logs_rest ON public.tygos_audit_logs(restaurant_id, created_at DESC);
+
+-- 10. Chapter 9 Hospitality & Expansion Suite Tables
+CREATE TABLE IF NOT EXISTS public.tygos_hotel_rooms (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  room_number text NOT NULL,
+  floor text NOT NULL DEFAULT '1',
+  guest_name text,
+  status text NOT NULL DEFAULT 'vacant_clean',
+  folio_balance numeric(14,2) NOT NULL DEFAULT 0,
+  check_in_date text,
+  charges_json jsonb NOT NULL DEFAULT '[]'::jsonb,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_tygos_hotel_rooms_rest ON public.tygos_hotel_rooms(restaurant_id);
+
+CREATE TABLE IF NOT EXISTS public.tygos_catering_events (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  title_ar text NOT NULL,
+  title_en text NOT NULL,
+  event_date text NOT NULL,
+  pax_count integer NOT NULL DEFAULT 1,
+  price_per_pax numeric(14,2) NOT NULL DEFAULT 0,
+  estimated_cost_per_pax numeric(14,2) NOT NULL DEFAULT 0,
+  status text NOT NULL DEFAULT 'confirmed',
+  notes text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_tygos_catering_rest ON public.tygos_catering_events(restaurant_id, event_date DESC);
+
+CREATE TABLE IF NOT EXISTS public.tygos_aggregator_channels (
+  id text NOT NULL,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  commission_pct numeric(6,2) NOT NULL DEFAULT 0,
+  packaging_fee_per_order numeric(10,2) NOT NULL DEFAULT 0,
+  markup_pct numeric(6,2) NOT NULL DEFAULT 0,
+  monthly_orders integer NOT NULL DEFAULT 0,
+  avg_base_order_value numeric(12,2) NOT NULL DEFAULT 0,
+  active boolean NOT NULL DEFAULT true,
+  PRIMARY KEY (restaurant_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS public.tygos_haccp_logs (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  check_type text NOT NULL,
+  zone_name text NOT NULL,
+  reading_value text NOT NULL,
+  passed boolean NOT NULL DEFAULT true,
+  notes text NOT NULL DEFAULT '',
+  recorded_by text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_tygos_haccp_rest ON public.tygos_haccp_logs(restaurant_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS public.tygos_assets (
+  id text PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  name_ar text NOT NULL,
+  name_en text NOT NULL,
+  category text NOT NULL,
+  location text NOT NULL,
+  status text NOT NULL DEFAULT 'operational',
+  next_maintenance_date text,
+  last_repair_cost numeric(14,2) NOT NULL DEFAULT 0,
+  notes text NOT NULL DEFAULT '',
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_tygos_assets_rest ON public.tygos_assets(restaurant_id);
+
+-- 11. Enable RLS & Create Strict Multi-Tenant Policies (Immutable Audit Logs)
+DO $do18$
+DECLARE
+  t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'tygos_operating_blueprints','tygos_stock_movements','tygos_physical_counts',
+    'tygos_sub_recipes','tygos_production_orders','tygos_requisitions',
+    'tygos_auto86_overrides','tygos_treasury_transfers','tygos_reason_codes',
+    'tygos_audit_logs','tygos_hotel_rooms','tygos_catering_events',
+    'tygos_aggregator_channels','tygos_haccp_logs','tygos_assets'
+  ] LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY;', t);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I;', t || '_select_pol', t);
+    EXECUTE format('CREATE POLICY %I ON public.%I FOR SELECT TO authenticated USING (public.is_super_admin() OR public.has_restaurant_access(restaurant_id));', t || '_select_pol', t);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I;', t || '_insert_pol', t);
+    EXECUTE format('CREATE POLICY %I ON public.%I FOR INSERT TO authenticated WITH CHECK (public.is_super_admin() OR public.has_restaurant_access(restaurant_id));', t || '_insert_pol', t);
+    IF t <> 'tygos_audit_logs' AND t <> 'tygos_stock_movements' THEN
+      EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I;', t || '_update_pol', t);
+      EXECUTE format('CREATE POLICY %I ON public.%I FOR UPDATE TO authenticated USING (public.is_super_admin() OR public.has_restaurant_access(restaurant_id)) WITH CHECK (public.is_super_admin() OR public.has_restaurant_access(restaurant_id));', t || '_update_pol', t);
+      EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I;', t || '_delete_pol', t);
+      EXECUTE format('CREATE POLICY %I ON public.%I FOR DELETE TO authenticated USING (public.is_super_admin() OR public.is_restaurant_owner(restaurant_id));', t || '_delete_pol', t);
+    END IF;
+  END LOOP;
+END; $do18$;
+
+-- 12. Verification Query
+SELECT 'ok' AS batch18_status,
+  (to_regclass('public.tygos_operating_blueprints') IS NOT NULL) AS blueprint_ready,
+  (to_regclass('public.tygos_requisitions') IS NOT NULL) AS requisitions_ready,
+  (to_regclass('public.tygos_stock_movements') IS NOT NULL) AS stock_ledger_ready,
+  (to_regclass('public.tygos_audit_logs') IS NOT NULL) AS audit_trail_ready,
+  (to_regclass('public.tygos_hotel_rooms') IS NOT NULL) AS pms_ready;`,
+  },
 ];

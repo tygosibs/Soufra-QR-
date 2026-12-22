@@ -179,6 +179,8 @@ export function AuthModal({
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [ownerBirthDate, setOwnerBirthDate] = useState('');
+  const [ownerLoginMethod, setOwnerLoginMethod] = useState<'email' | 'phone'>('email');
+  const [authPhone, setAuthPhone] = useState('');
   const [email, setEmail] = useState('');
   const [confirmEmail, setConfirmEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -538,17 +540,36 @@ export function AuthModal({
     }
   };
 
+  const normalizePhoneToAuthEmail = (raw: string): string | null => {
+    const digits = raw.replace(/\D/g, '');
+    if (digits.length < 8 || digits.length > 15) return null;
+    return `p${digits}@phone.tygos.app`;
+  };
+
   const handleAccountSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setNotice('');
     clearAuthError();
 
-    const cleanEmail = email.trim();
+    const isPhoneAuth = ownerLoginMethod === 'phone';
+    const rawPhoneInput = (isPhoneAuth ? authPhone : phone).trim();
+    const cleanEmail = isPhoneAuth
+      ? normalizePhoneToAuthEmail(authPhone) || ''
+      : email.trim();
+
+    if (isPhoneAuth && !cleanEmail) {
+      setError(
+        isEn
+          ? 'Please enter a valid phone number (8–15 digits).'
+          : 'يرجى إدخال رقم هاتف صحيح مكوّن من 8 إلى 15 رقماً.',
+      );
+      return;
+    }
     if (!cleanEmail || !password) return;
 
     if (accountMode === 'signup') {
-      if (!fullName.trim() || !phone.trim()) {
+      if (!fullName.trim() || !rawPhoneInput) {
         setError(
           isEn
             ? 'Please enter your full name and phone number.'
@@ -556,7 +577,7 @@ export function AuthModal({
         );
         return;
       }
-      if (cleanEmail.toLowerCase() !== confirmEmail.trim().toLowerCase()) {
+      if (!isPhoneAuth && cleanEmail.toLowerCase() !== confirmEmail.trim().toLowerCase()) {
         setError(
           isEn
             ? 'Email addresses do not match. Please check both fields.'
@@ -583,7 +604,7 @@ export function AuthModal({
 
       setLoading(true);
       try {
-        const res = await signUpWithSupabase(cleanEmail, password, fullName.trim(), phone.trim());
+        const res = await signUpWithSupabase(cleanEmail, password, fullName.trim(), rawPhoneInput);
         if (!res.ok) {
           setError(res.error || (isEn ? 'Could not create account' : 'تعذر إنشاء الحساب'));
           return;
@@ -591,8 +612,8 @@ export function AuthModal({
         if (res.needsEmailConfirm) {
           setNotice(
             isEn
-              ? 'Confirmation email sent! Note: if your Supabase project has "Confirm email" ON, turn it OFF in Supabase Auth → Providers → Email for instant login without 403 preview redirects.'
-              : 'تم إرسال رسالة تأكيد لبريدك. ملاحظة مهمة: رابط المعاينة الحالي (ais-dev) محمي من جوجل وقد يعطي 403 عند فتحه من تطبيق Gmail — لتسجيل الدخول الفوري بدون تأكيد بريد، عطّل خيار Confirm email من لوحة Supabase → Authentication → Providers → Email.',
+              ? 'Confirmation email sent. If you want instant sign-in without email verification, turn off "Confirm email" inside Supabase Auth email settings.'
+              : 'تم إرسال رسالة تأكيد لبريدك. لتسجيل الدخول الفوري بدون انتظار رابط التأكيد، عطّل خيار تأكيد البريد من إعدادات المصادقة في قاعدة البيانات.',
           );
           setAccountMode('signin');
           return;
@@ -604,8 +625,9 @@ export function AuthModal({
           return;
         }
 
-        // Automatically move straight to Step 2: Restaurant Details!
-        if (!restWhatsapp) setRestWhatsapp(phone.trim());
+        // Sync real phone into Step 2 fields
+        if (!phone && rawPhoneInput) setPhone(rawPhoneInput);
+        if (!restWhatsapp && rawPhoneInput) setRestWhatsapp(rawPhoneInput);
         setOwnerStep('restaurant');
       } finally {
         setLoading(false);
@@ -627,6 +649,10 @@ export function AuthModal({
         return;
       }
       if (wantsRestaurantAfterAuth && !res.hasOwnedRestaurant) {
+        if (isPhoneAuth && rawPhoneInput) {
+          if (!phone) setPhone(rawPhoneInput);
+          if (!restWhatsapp) setRestWhatsapp(rawPhoneInput);
+        }
         setOwnerStep('restaurant');
         return;
       }
@@ -1498,9 +1524,43 @@ export function AuthModal({
                   )}
 
                   <form onSubmit={handleAccountSubmit} className="space-y-3">
+                    {/* Auth Identifier Switcher: Email or Phone + Password */}
+                    <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11px] font-bold">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOwnerLoginMethod('email');
+                          setError('');
+                        }}
+                        className={`py-1.5 rounded-lg inline-flex items-center justify-center gap-1.5 transition-colors ${
+                          ownerLoginMethod === 'email'
+                            ? 'bg-[#0F2354] text-[#F5EDE0] shadow-sm'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        <Mail className="w-3.5 h-3.5" />
+                        <span>{isEn ? 'Email' : 'البريد الإلكتروني'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOwnerLoginMethod('phone');
+                          setError('');
+                        }}
+                        className={`py-1.5 rounded-lg inline-flex items-center justify-center gap-1.5 transition-colors ${
+                          ownerLoginMethod === 'phone'
+                            ? 'bg-[#0F2354] text-[#F5EDE0] shadow-sm'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        <Phone className="w-3.5 h-3.5" />
+                        <span>{isEn ? 'Phone Number' : 'رقم الهاتف'}</span>
+                      </button>
+                    </div>
+
                     {accountMode === 'signup' && (
                       <div className="space-y-2.5">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className={`grid grid-cols-1 ${ownerLoginMethod === 'email' ? 'sm:grid-cols-2' : ''} gap-3`}>
                           <div className="relative">
                             <User className="w-4 h-4 text-slate-400 absolute top-3 start-3" />
                             <input
@@ -1512,18 +1572,20 @@ export function AuthModal({
                               className="w-full ps-9 pe-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
                             />
                           </div>
-                          <div className="relative">
-                            <Phone className="w-4 h-4 text-slate-400 absolute top-3 start-3" />
-                            <input
-                              type="tel"
-                              value={phone}
-                              onChange={(e) => setPhone(e.target.value)}
-                              placeholder={isEn ? 'Phone / WhatsApp *' : 'رقم الهاتف / واتساب *'}
-                              dir="ltr"
-                              required
-                              className="w-full ps-9 pe-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
-                            />
-                          </div>
+                          {ownerLoginMethod === 'email' && (
+                            <div className="relative">
+                              <Phone className="w-4 h-4 text-slate-400 absolute top-3 start-3" />
+                              <input
+                                type="tel"
+                                value={phone}
+                                onChange={(e) => setPhone(e.target.value)}
+                                placeholder={isEn ? 'Phone / WhatsApp *' : 'رقم الهاتف / واتساب *'}
+                                dir="ltr"
+                                required
+                                className="w-full ps-9 pe-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+                              />
+                            </div>
+                          )}
                         </div>
                         <div className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950">
                           <Cake className="w-4 h-4 text-amber-500 shrink-0" />
@@ -1541,32 +1603,56 @@ export function AuthModal({
                       </div>
                     )}
 
-                    <div className="relative">
-                      <Mail className="w-4 h-4 text-slate-400 absolute top-3 start-3" />
-                      <input
-                        type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder={isEn ? 'Email address *' : 'البريد الإلكتروني *'}
-                        dir="ltr"
-                        required
-                        className="w-full ps-9 pe-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
-                      />
-                    </div>
-
-                    {accountMode === 'signup' && (
-                      <div className="relative">
-                        <Mail className="w-4 h-4 text-slate-400 absolute top-3 start-3" />
-                        <input
-                          type="email"
-                          value={confirmEmail}
-                          onChange={(e) => setConfirmEmail(e.target.value)}
-                          placeholder={isEn ? 'Confirm Email Address *' : 'تأكيد البريد الإلكتروني *'}
-                          dir="ltr"
-                          required
-                          className="w-full ps-9 pe-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
-                        />
+                    {ownerLoginMethod === 'phone' ? (
+                      <div className="space-y-1.5">
+                        <div className="relative">
+                          <Phone className="w-4 h-4 text-slate-400 absolute top-3 start-3" />
+                          <input
+                            type="tel"
+                            value={authPhone}
+                            onChange={(e) => setAuthPhone(e.target.value)}
+                            placeholder={isEn ? 'Phone number (e.g. 201001234567) *' : 'رقم الهاتف مع كود الدولة (مثال: 201001234567) *'}
+                            dir="ltr"
+                            required
+                            className="w-full ps-9 pe-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+                          />
+                        </div>
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400 px-1">
+                          {isEn
+                            ? 'Sign in instantly with your phone number and password — no SMS code required.'
+                            : 'دخول فوري برقم هاتفك وكلمة المرور بدون انتظار رسائل نصية.'}
+                        </p>
                       </div>
+                    ) : (
+                      <>
+                        <div className="relative">
+                          <Mail className="w-4 h-4 text-slate-400 absolute top-3 start-3" />
+                          <input
+                            type="email"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            placeholder={isEn ? 'Email address *' : 'البريد الإلكتروني *'}
+                            dir="ltr"
+                            required
+                            className="w-full ps-9 pe-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                          />
+                        </div>
+
+                        {accountMode === 'signup' && (
+                          <div className="relative">
+                            <Mail className="w-4 h-4 text-slate-400 absolute top-3 start-3" />
+                            <input
+                              type="email"
+                              value={confirmEmail}
+                              onChange={(e) => setConfirmEmail(e.target.value)}
+                              placeholder={isEn ? 'Confirm Email Address *' : 'تأكيد البريد الإلكتروني *'}
+                              dir="ltr"
+                              required
+                              className="w-full ps-9 pe-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                            />
+                          </div>
+                        )}
+                      </>
                     )}
 
                     <div className="relative">

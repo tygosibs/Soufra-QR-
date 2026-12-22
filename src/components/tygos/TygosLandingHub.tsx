@@ -4,12 +4,16 @@ import {
   ArrowRight,
   BarChart3,
   BookOpen,
+  Building2,
   Calculator,
   Check,
   ChefHat,
-  Copy,
+  ClipboardCheck,
+  Coffee,
   CreditCard,
-  Gift,
+  FileUp,
+  Flame,
+  Hotel,
   Landmark,
   Layers,
   LayoutDashboard,
@@ -20,28 +24,30 @@ import {
   QrCode,
   Search,
   Settings,
-  Shield,
+  ShieldAlert,
   ShieldCheck,
   Sliders,
   Sparkles,
   Store,
   Sun,
   TrendingUp,
+  Truck,
   UserCheck,
   Users,
+  UtensilsCrossed,
   X,
 } from 'lucide-react';
+import heroDiningImg from '../../assets/images/tygos_hero_hospitality_1797975611845.jpg';
+import prepKitchenImg from '../../assets/images/tygos_prep_kitchen_1797975613454.jpg';
+import qrDiningTableImg from '../../assets/images/tygos_qr_dining_table_1797975613333.jpg';
 import { useApp } from '../../contexts/AppContext';
 import { useTygos } from '../../contexts/TygosContext';
-import { DEFAULT_HUB_HERO_BACKDROP } from '../../data/landingBackdrops';
 import { DEFAULT_LANDING_STUDIO } from '../../data/landingSkins';
 import { buildBilingualFontCssVars } from '../../data/typographyCatalog';
 import { createDefaultTygosCms, TYGOS_UNITS_CATALOG } from '../../data/tygosUnits';
-import { resolvePolaritySafeThemeColors } from '../../lib/contrastGuard';
 import { calculateRecipeTrueCost } from '../../services/tygosEngines';
-import { TygosHubSectionCms, TygosUnitId } from '../../types/tygos';
+import { TygosUnitId } from '../../types/tygos';
 import type { DashboardTab } from '../dashboard/RestaurantDashboard';
-import { SmartMediaFrame } from '../SmartMediaFrame';
 import { TygosBrandLogo } from './TygosBrandLogo';
 import { UnitPreviewCard } from './UnitPreviewCard';
 
@@ -60,36 +66,39 @@ interface TygosLandingHubProps {
   onOpenWorkspace?: (route: 'admin' | 'superadmin') => void;
 }
 
-type HubExplorerMode = 'salaty_floor' | 'alqayed_kpi' | 'taklefy_bom' | 'hesabaty_vat';
+type HubExplorerMode =
+  | 'salaty_floor'
+  | 'taklefy_bom'
+  | 'hesabaty_vat'
+  | 'hospitality_suite'
+  | 'alqayed_kpi';
+
+type VenueBlueprintPreset = 'cafe' | 'restaurant' | 'central_kitchen' | 'hotel_pms';
 
 const SAMPLE_FLOOR_TABLES = [
-  { id: 'T1', status: 'free' as const, seats: 4, duration: '', check: 0, guests: 0 },
-  { id: 'T2', status: 'occupied' as const, seats: 4, duration: '00:42', check: 845, guests: 2 },
-  { id: 'T3', status: 'reserved' as const, seats: 4, duration: '18:30', check: 0, guests: 4 },
-  { id: 'T4', status: 'free' as const, seats: 2, duration: '', check: 0, guests: 0 },
-  { id: 'T5', status: 'occupied' as const, seats: 4, duration: '01:12', check: 1320, guests: 4 },
-  { id: 'T6', status: 'free' as const, seats: 6, duration: '', check: 0, guests: 0 },
-  { id: 'T7', status: 'occupied' as const, seats: 2, duration: '00:23', check: 562, guests: 2 },
-  { id: 'T8', status: 'reserved' as const, seats: 2, duration: '19:00', check: 0, guests: 2 },
-  { id: 'T9', status: 'free' as const, seats: 4, duration: '', check: 0, guests: 0 },
-  { id: 'T10', status: 'occupied' as const, seats: 4, duration: '00:55', check: 987.5, guests: 3 },
-  { id: 'T11', status: 'free' as const, seats: 4, duration: '', check: 0, guests: 0 },
-  { id: 'T12', status: 'reserved' as const, seats: 6, duration: '18:45', check: 0, guests: 6 },
-  { id: 'T13', status: 'free' as const, seats: 2, duration: '', check: 0, guests: 0 },
-  { id: 'T14', status: 'occupied' as const, seats: 4, duration: '01:06', check: 1128, guests: 4 },
-  { id: 'T15', status: 'free' as const, seats: 4, duration: '', check: 0, guests: 0 },
-  { id: 'T16', status: 'occupied' as const, seats: 2, duration: '00:31', check: 643, guests: 2 },
+  { id: '1', zone: 'indoor', captainAr: 'أحمد', captainEn: 'Ahmed', status: 'free' as const, seats: 4, check: 0 },
+  { id: '2', zone: 'indoor', captainAr: 'أحمد', captainEn: 'Ahmed', status: 'occupied' as const, seats: 4, check: 845 },
+  { id: '3', zone: 'indoor', captainAr: 'أحمد', captainEn: 'Ahmed', status: 'reserved' as const, seats: 4, check: 0 },
+  { id: '4', zone: 'indoor', captainAr: 'أحمد', captainEn: 'Ahmed', status: 'free' as const, seats: 2, check: 0 },
+  { id: '5', zone: 'indoor', captainAr: 'أحمد', captainEn: 'Ahmed', status: 'occupied' as const, seats: 4, check: 1320 },
+  { id: '6', zone: 'indoor', captainAr: 'أحمد', captainEn: 'Ahmed', status: 'free' as const, seats: 6, check: 0 },
+  { id: '7', zone: 'outdoor', captainAr: 'كريم', captainEn: 'Karim', status: 'occupied' as const, seats: 2, check: 562 },
+  { id: '8', zone: 'outdoor', captainAr: 'كريم', captainEn: 'Karim', status: 'reserved' as const, seats: 2, check: 0 },
+  { id: '9', zone: 'outdoor', captainAr: 'كريم', captainEn: 'Karim', status: 'occupied' as const, seats: 4, check: 987.5 },
+  { id: '10', zone: 'outdoor', captainAr: 'كريم', captainEn: 'Karim', status: 'free' as const, seats: 4, check: 0 },
+  { id: '11', zone: 'vip', captainAr: 'سامح', captainEn: 'Sameh', status: 'occupied' as const, seats: 6, check: 2140 },
+  { id: '12', zone: 'vip', captainAr: 'سامح', captainEn: 'Sameh', status: 'reserved' as const, seats: 6, check: 0 },
 ];
 
 const HOURLY_BARS = [
-  { label: '9AM', val: 380 },
-  { label: '10AM', val: 620 },
-  { label: '11AM', val: 870 },
-  { label: '12PM', val: 1320, peak: true },
-  { label: '1PM', val: 1180 },
-  { label: '2PM', val: 940 },
-  { label: '3PM', val: 780 },
-  { label: '4PM', val: 560 },
+  { labelAr: '١٠ ص', labelEn: '10 AM', val: 420 },
+  { labelAr: '١٢ م', labelEn: '12 PM', val: 980 },
+  { labelAr: '٢ م', labelEn: '2 PM', val: 1320, peak: true },
+  { labelAr: '٤ م', labelEn: '4 PM', val: 860 },
+  { labelAr: '٦ م', labelEn: '6 PM', val: 1120 },
+  { labelAr: '٨ م', labelEn: '8 PM', val: 1580, peak: true },
+  { labelAr: '١٠ م', labelEn: '10 PM', val: 1290 },
+  { labelAr: '١٢ ص', labelEn: '12 AM', val: 640 },
 ];
 
 const UNIT_SIDEBAR_ICONS: Record<TygosUnitId, typeof QrCode> = {
@@ -101,6 +110,86 @@ const UNIT_SIDEBAR_ICONS: Record<TygosUnitId, typeof QrCode> = {
   amelai: Sparkles,
   kayan: Layers,
   alqayed: TrendingUp,
+};
+
+const PRESET_CONFIGS: Record<
+  VenueBlueprintPreset,
+  {
+    labelAr: string;
+    labelEn: string;
+    storesAr: string[];
+    storesEn: string[];
+    screensAr: string[];
+    screensEn: string[];
+    recipeModeAr: string;
+    recipeModeEn: string;
+    treasuryAr: string;
+    treasuryEn: string;
+    extrasAr: string;
+    extrasEn: string;
+    icon: typeof Coffee;
+  }
+> = {
+  cafe: {
+    labelAr: 'كافيه أو منفذ سريع',
+    labelEn: 'Cafe or Express',
+    storesAr: ['مخزن رئيسي واحد', 'مخزن بار التشغيل'],
+    storesEn: ['Single Main Store', 'Bar Operating Store'],
+    screensAr: ['الكاشير', 'تحضير المشروبات', 'المنيو الرقمي'],
+    screensEn: ['Cashier', 'Barista Station', 'Digital Menu'],
+    recipeModeAr: 'تفكيك تلقائي عند البيع',
+    recipeModeEn: 'Automatic Backflushing on Sale',
+    treasuryAr: 'خزينة درج الكاشير فقط',
+    treasuryEn: 'Cashier Drawer Only',
+    extrasAr: 'خصم لحظي للخامات مع إخفاء تلقائي للصنف النافد',
+    extrasEn: 'Live ingredient deduction with automatic sold-out hiding',
+    icon: Coffee,
+  },
+  restaurant: {
+    labelAr: 'مطعم متعدد المحطات',
+    labelEn: 'Multi-Station Restaurant',
+    storesAr: ['المخزن الرئيسي', 'مخزن المطبخ', 'مخزن المشروبات'],
+    storesEn: ['Main Store', 'Kitchen Store', 'Beverage Store'],
+    screensAr: ['الكاشير', 'المطبخ', 'الشواية', 'المشروبات', 'الكابتن'],
+    screensEn: ['Cashier', 'Kitchen', 'Grill', 'Bar', 'Captain'],
+    recipeModeAr: 'وصفات فرعية وتفكيك تلقائي أو أمر إنتاج',
+    recipeModeEn: 'Sub-Recipes with Backflush or Batch Production',
+    treasuryAr: 'درج الكاشير ثم الخزينة الفرعية',
+    treasuryEn: 'Cashier Drawer to Branch Safe',
+    extrasAr: 'نطاق طاولات مستقل لكل كابتن مع جرس خدمة الطاولة',
+    extrasEn: 'Strict table ranges per captain with guest service bell',
+    icon: UtensilsCrossed,
+  },
+  central_kitchen: {
+    labelAr: 'مطبخ تجهيزات وفروع',
+    labelEn: 'Prep Kitchen & Branches',
+    storesAr: ['المخزن الرئيسي', 'مخزن فرعي', 'مطبخ التجهيزات', 'مخازن التشغيل'],
+    storesEn: ['Main Store', 'Sub-Store', 'Prep Kitchen', 'Station Stores'],
+    screensAr: ['كافة المحطات', 'بوابة الفروع', 'أوامر التصنيع', 'المشتريات'],
+    screensEn: ['All Stations', 'Branch Portal', 'Production Orders', 'Procurement'],
+    recipeModeAr: 'أوامر تصنيع يومية بمعامل تصافي',
+    recipeModeEn: 'Daily Batch Production Orders with Yield',
+    treasuryAr: 'درج ثم خزينة فرعية ثم خزينة رئيسية',
+    treasuryEn: 'Drawer to Branch Safe to Main Safe',
+    extrasAr: 'طلبيات الإدارات وجرد أعمى ومقارنة النظري بالفعلي',
+    extrasEn: 'Department requisitions, blind count, and variance audit',
+    icon: Building2,
+  },
+  hotel_pms: {
+    labelAr: 'فندق أو قرية سياحية',
+    labelEn: 'Hotel or Resort',
+    storesAr: ['المخزن المركزي', 'المطبخ المركزي', 'المطاعم والمقاهي'],
+    storesEn: ['Hotel Central Store', 'Main Kitchen', 'Outlets and Cafes'],
+    screensAr: ['نقطة البيع الفندقية', 'خدمة الغرف', 'القاعات والفعاليات', 'سلامة الغذاء'],
+    screensEn: ['Hotel Cashier', 'Room Service', 'Banquets', 'Food Safety'],
+    recipeModeAr: 'وصفات متعددة المستويات وتسعير الفعاليات بالفرد',
+    recipeModeEn: 'Multi-Level Recipes and Per-Guest Event Pricing',
+    treasuryAr: 'ثلاث خزائن مع ترحيل مباشر على رقم الغرفة',
+    treasuryEn: 'Three-Tier Treasury with Direct Room Charge',
+    extrasAr: 'تقارير ضيافة قياسية وتتبع الأصول والصيانة الدورية',
+    extrasEn: 'Standard hospitality reports, asset tracking, and maintenance',
+    icon: Hotel,
+  },
 };
 
 export const TygosLandingHub: React.FC<TygosLandingHubProps> = ({
@@ -130,33 +219,30 @@ export const TygosLandingHub: React.FC<TygosLandingHubProps> = ({
     allThemes,
     signOutSupabase,
   } = useApp();
-  const [accountGearOpen, setAccountGearOpen] = useState(false);
-  const { recipes, inventoryItems, financialSummary, journals } = useTygos();
+  const { recipes, inventoryItems, financialSummary } = useTygos();
   const isEn = lang === 'en';
   const ArrowIcon = isEn ? ArrowRight : ArrowLeft;
-  const currency = activeRestaurant.currency || (isEn ? 'EGP' : 'ج.م');
+  const currency = isEn ? activeRestaurant.currency || 'EGP' : 'ج.م';
+
+  const [accountGearOpen, setAccountGearOpen] = useState(false);
+  const [selectedPreset, setSelectedPreset] = useState<VenueBlueprintPreset>('restaurant');
+  const [explorerTab, setExplorerTab] = useState<HubExplorerMode>('salaty_floor');
+  const [floorZoneFilter, setFloorZoneFilter] = useState<'all' | 'indoor' | 'outdoor' | 'vip'>('all');
+  const [selectedTableId, setSelectedTableId] = useState<string>('2');
+
+  const [auto86StockRemaining, setAuto86StockRemaining] = useState<number>(2);
+  const [auto86ChefOverrideCount, setAuto86ChefOverrideCount] = useState<number>(0);
+
+  const [aggBasePrice, setAggBasePrice] = useState<number>(180);
+  const [aggCommissionPct, setAggCommissionPct] = useState<number>(22);
+  const [aggPackagingCost, setAggPackagingCost] = useState<number>(14);
 
   const studio = platformConfig.landingStudio || DEFAULT_LANDING_STUDIO;
   const typographyVars = useMemo(
     () => buildBilingualFontCssVars(studio.typography, lang) as React.CSSProperties,
     [studio.typography, lang],
   );
-  const customColors = useMemo(
-    () => resolvePolaritySafeThemeColors(darkMode, studio.lightColors, studio.darkColors),
-    [darkMode, studio.lightColors, studio.darkColors],
-  );
   const canvasRef = useRef<HTMLDivElement | null>(null);
-  const [heroTilt, setHeroTilt] = useState({ rx: 0, ry: 0 });
-  const hero3DActive =
-    studio.hero3DMode === '3d' || (studio.hero3DMode === 'auto' && studio.tilt3D);
-
-  const handleHeroMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!hero3DActive) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / rect.width - 0.5;
-    const y = (e.clientY - rect.top) / rect.height - 0.5;
-    setHeroTilt({ rx: -(y * 7), ry: x * 9 });
-  };
 
   const defaultCms = useMemo(() => createDefaultTygosCms(), []);
   const cms = useMemo(
@@ -166,25 +252,6 @@ export const TygosLandingHub: React.FC<TygosLandingHubProps> = ({
     }),
     [defaultCms, platformConfig.tygosCms],
   );
-
-  // Resolve sections merging defaults seamlessly (so newly added CMS sections appear automatically)
-  const resolvedSections = useMemo(() => {
-    const map = new Map<string, TygosHubSectionCms>();
-    for (const defSec of defaultCms.sections) {
-      map.set(defSec.id, defSec);
-    }
-    for (const savedSec of cms.sections || []) {
-      const def = map.get(savedSec.id);
-      map.set(savedSec.id, { ...(def || {}), ...savedSec });
-    }
-    return {
-      story: map.get('story'),
-      units_grid: map.get('units_grid'),
-      live_preview: map.get('live_preview'),
-      interconnection: map.get('interconnection'),
-      single_account: map.get('single_account'),
-    };
-  }, [cms.sections, defaultCms.sections]);
 
   useEffect(() => {
     const root = canvasRef.current;
@@ -204,10 +271,10 @@ export const TygosLandingHub: React.FC<TygosLandingHubProps> = ({
           }
         });
       },
-      { threshold: 0.08, rootMargin: '0px 0px -30px 0px' },
+      { threshold: 0.08, rootMargin: '0px 0px -24px 0px' },
     );
     targets.forEach((el) => observer.observe(el));
-    const timer = window.setTimeout(() => targets.forEach((el) => el.classList.add('is-visible')), 700);
+    const timer = window.setTimeout(() => targets.forEach((el) => el.classList.add('is-visible')), 650);
     return () => {
       observer.disconnect();
       window.clearTimeout(timer);
@@ -215,7 +282,6 @@ export const TygosLandingHub: React.FC<TygosLandingHubProps> = ({
   }, [studio.motionStyle, studio.skinId]);
 
   const disabledUnits = platformConfig.disabledTygosUnits || [];
-
   const orderedUnits = useMemo(() => {
     const order = cms.unitOrder?.length
       ? cms.unitOrder
@@ -239,398 +305,265 @@ export const TygosLandingHub: React.FC<TygosLandingHubProps> = ({
     [allThemes, platformConfig.disabledThemes],
   );
 
-  const [copiedUnitId, setCopiedUnitId] = useState<string>('');
-  const [explorerMode, setExplorerMode] = useState<HubExplorerMode>('salaty_floor');
-  const [floorFilter, setFloorFilter] = useState<'all' | 'free' | 'occupied' | 'reserved'>('all');
-  const [selectedDemoTable, setSelectedDemoTable] = useState<string>('T7');
-  const [selectedRecipeIdx, setSelectedRecipeIdx] = useState<number>(0);
+  const sampleRecipe = useMemo(() => {
+    const first = recipes[0];
+    if (!first) return null;
+    const cost = calculateRecipeTrueCost(first, inventoryItems);
+    return { recipe: first, cost };
+  }, [recipes, inventoryItems]);
 
-  const filteredDemoTables = useMemo(
+  const activePreset = PRESET_CONFIGS[selectedPreset];
+  const visibleFloorTables = useMemo(
     () =>
-      floorFilter === 'all'
+      floorZoneFilter === 'all'
         ? SAMPLE_FLOOR_TABLES
-        : SAMPLE_FLOOR_TABLES.filter((t) => t.status === floorFilter),
-    [floorFilter],
+        : SAMPLE_FLOOR_TABLES.filter((t) => t.zone === floorZoneFilter),
+    [floorZoneFilter],
   );
+  const selectedTable =
+    SAMPLE_FLOOR_TABLES.find((t) => t.id === selectedTableId) || SAMPLE_FLOOR_TABLES[1];
 
-  const activeDemoTableObj = useMemo(
-    () => SAMPLE_FLOOR_TABLES.find((t) => t.id === selectedDemoTable) || SAMPLE_FLOOR_TABLES[6],
-    [selectedDemoTable],
-  );
-
-  const activeRecipe = recipes[selectedRecipeIdx] || recipes[0];
-  const recipeCostBreakdown = useMemo(
-    () => (activeRecipe ? calculateRecipeTrueCost(activeRecipe, inventoryItems) : null),
-    [activeRecipe, inventoryItems],
-  );
-
-  const handleCopyUnitLink = async (unitId: TygosUnitId) => {
-    if (typeof window === 'undefined') return;
-    const unitSlug = unitId === 'soufra' ? 'soufra-qr' : unitId;
-    const url = `${window.location.origin}/u/${unitSlug}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopiedUnitId(unitId);
-      window.setTimeout(() => setCopiedUnitId(''), 1800);
-    } catch {
-      // ignore clipboard errors
-    }
-  };
+  const isDishAuto86Blocked = auto86StockRemaining <= 0 && auto86ChefOverrideCount <= 0;
+  const recommendedAggPrice = useMemo(() => {
+    const netTarget = aggBasePrice + aggPackagingCost;
+    const divisor = Math.max(0.25, 1 - aggCommissionPct / 100);
+    return Math.ceil(netTarget / divisor);
+  }, [aggBasePrice, aggCommissionPct, aggPackagingCost]);
 
   const scrollToSection = (sectionId: string) => {
     onCloseDrawer();
-    document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const el = document.getElementById(sectionId);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const heroBgUrl = cms.heroBgImageUrl?.trim() ? cms.heroBgImageUrl : DEFAULT_HUB_HERO_BACKDROP;
-  const heroBgOpacity = Math.min(70, Math.max(0, cms.heroBgOpacity ?? 18)) / 100;
-  const isFreeOfferActive = cms.freeLaunchMode !== false;
-
-  const renderSectionBackdrop = (sec?: TygosHubSectionCms) => {
-    if (!sec?.backgroundImageUrl || !sec.backgroundImageUrl.trim()) return null;
-    const op = Math.min(65, Math.max(0, sec.backgroundOpacity ?? 10)) / 100;
-    if (op <= 0) return null;
-    return (
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 overflow-hidden select-none rounded-2xl">
-        <img
-          src={sec.backgroundImageUrl}
-          alt=""
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          style={{ opacity: op }}
-          className="w-full h-full object-cover"
-        />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#FAF6EE]/75 via-[#FAF6EE]/60 to-[#FAF6EE]/85 dark:from-[#0F172A]/85 dark:via-[#0F172A]/75 dark:to-[#0F172A]/90" />
-      </div>
-    );
-  };
-
-  const renderSidebarInner = (isMobile: boolean) => (
-    <div className="flex flex-col h-full justify-between gap-4 rounded-2xl bg-[#0E2356] text-[#FAF6EE] p-3.5 border border-[#1E3A7A] shadow-xl">
-      <div className="space-y-4">
-        <div className="p-3 rounded-xl bg-white/10 border border-white/15 flex items-center justify-between gap-2">
+  const renderSidebarNav = (isDrawer: boolean) => (
+    <div className="flex flex-col h-full justify-between gap-4 rounded-2xl bg-[#0F2354] text-[#F5EDE0] p-3.5 border border-[#254185] shadow-xl">
+      <div className="space-y-3">
+        <div className="p-3 rounded-xl bg-[#081536] border border-[#254185] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <img
-              src="/assets/aistudio/Tygos_icon_9e90f87f.png"
-              alt="TYGOS"
-              referrerPolicy="no-referrer"
-              className="w-8 h-8 object-contain shrink-0"
-            />
+            <TygosBrandLogo variant="icon" className="w-7 h-7" />
             <div className="min-w-0">
-              <div className="text-xs font-extrabold text-white truncate">TYGOS</div>
-              <div className="text-[10px] text-[#FDBA74] truncate">
-                {isEn ? 'Hospitality OS Explorer' : 'دليل المنظومة والباقات'}
+              <div className="text-xs font-extrabold text-[#F5EDE0] truncate">
+                {isEn ? 'TYGOS Hub' : 'منصة تايجوس'}
+              </div>
+              <div className="text-[10px] text-[#C9BDA8] truncate">
+                {isEn ? 'Hospitality System' : 'منظومة الضيافة الشاملة'}
               </div>
             </div>
           </div>
-
-          {isMobile ? (
+          {isDrawer && (
             <button
               type="button"
               onClick={onCloseDrawer}
-              aria-label={isEn ? 'Close Sidebar' : 'إغلاق القائمة'}
-              className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onToggleDesktopSidebar}
-              title={isEn ? 'Collapse Sidebar' : 'طي القائمة الجانبية'}
-              className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white"
+              aria-label={isEn ? 'Close Menu' : 'إغلاق القائمة'}
+              className="p-1.5 rounded-lg border border-[#254185] text-[#F5EDE0] hover:bg-[#152E6B]"
             >
               <X className="w-4 h-4" />
             </button>
           )}
         </div>
 
-        {/* Live Workspaces */}
-        <div className="space-y-1">
-          <div className="px-2.5 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-[#FDBA74]">
-            {isEn ? 'Test Screens Directly' : 'جرّب الشاشات مباشرة'}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              onCloseDrawer();
-              onEnterDemoWorkspace('analytics', 'admin');
-            }}
-            className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-[#F97316] text-slate-950 text-xs font-extrabold hover:opacity-95 transition-opacity text-start"
-          >
-            <span className="inline-flex items-center gap-2 truncate">
-              <Play className="w-4 h-4 shrink-0" />
-              <span className="truncate">
-                {isEn ? 'Open Live Venue Workspace' : 'فتح بيئة التجربة الكاملة'}
-              </span>
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              onCloseDrawer();
-              onEnterDemoWorkspace('cashier_pos', 'admin');
-            }}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#FAF6EE]/90 hover:bg-white/10 text-start transition-colors"
-          >
-            <CreditCard className="w-4 h-4 text-[#FDBA74] shrink-0" />
-            <span className="truncate">
-              {isEn ? 'Salaty POS & 16-Table Floor' : 'كاشير صالتي والطاولات'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              onCloseDrawer();
-              onEnterDemoWorkspace(undefined, 'kds');
-            }}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#FAF6EE]/90 hover:bg-white/10 text-start transition-colors"
-          >
-            <ChefHat className="w-4 h-4 text-[#FDBA74] shrink-0" />
-            <span className="truncate">
-              {isEn ? 'Live Kitchen KDS Screens' : 'شاشات المطبخ الحية'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              onCloseDrawer();
-              onOpenSoufraShowcase();
-            }}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#FAF6EE]/90 hover:bg-white/10 text-start transition-colors"
-          >
-            <QrCode className="w-4 h-4 text-[#FDBA74] shrink-0" />
-            <span className="truncate">
-              {isEn ? `Soufra ${activeThemeCount}+ Menu Themes` : `منيوهات سفرة (${activeThemeCount}+ سمة)`}
-            </span>
-          </button>
-        </div>
-
-        {/* All 8 Independent Modules */}
-        <div className="space-y-1 pt-2 border-t border-white/15">
-          <div className="px-2.5 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-[#FDBA74]">
-            {isEn ? '8 Free Packages (Details)' : 'الباقات الثمانية (اقرأ وجرّب)'}
-          </div>
-          {orderedUnits.map((unit) => {
-            const Icon = UNIT_SIDEBAR_ICONS[unit.id] || Layers;
-            return (
-              <button
-                key={unit.id}
-                type="button"
-                onClick={() => {
-                  onCloseDrawer();
-                  onOpenUnit(unit.id);
-                }}
-                className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#FAF6EE]/90 hover:bg-white/10 text-start transition-colors"
-              >
-                <span className="inline-flex items-center gap-2 min-w-0">
-                  <Icon className="w-4 h-4 shrink-0 text-[#F97316]" />
-                  <span className="truncate">{isEn ? unit.nameEn : unit.nameAr}</span>
-                </span>
-                <ArrowIcon className="w-3.5 h-3.5 opacity-60 shrink-0" />
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Interactive Decision & Search Tools */}
-        <div className="space-y-1 pt-2 border-t border-white/15">
-          <div className="px-2.5 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-[#FDBA74]">
-            {isEn ? 'Quick Tools' : 'أدوات سريعة'}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              onCloseDrawer();
-              onOpenGlobalSearch();
-            }}
-            className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#FAF6EE]/90 hover:bg-white/10 text-start transition-colors"
-          >
-            <span className="inline-flex items-center gap-2">
-              <Search className="w-4 h-4 text-[#FDBA74] shrink-0" />
-              <span>{isEn ? 'Global Search' : 'ابحث في النظام'}</span>
-            </span>
-            <span className="text-[10px] font-mono bg-white/10 px-1.5 py-0.5 rounded" dir="ltr">
-              Ctrl+K
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              onCloseDrawer();
-              onOpenCostSimulator();
-            }}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#FAF6EE]/90 hover:bg-white/10 text-start transition-colors"
-          >
-            <Sliders className="w-4 h-4 text-[#FDBA74] shrink-0" />
-            <span>{isEn ? 'Price & Profit Simulator' : 'احسب ربح وسعر الطبق'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              onCloseDrawer();
-              onOpenAuditLog();
-            }}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#FAF6EE]/90 hover:bg-white/10 text-start transition-colors"
-          >
-            <Shield className="w-4 h-4 text-[#FDBA74] shrink-0" />
-            <span>{isEn ? 'Audit & Security Log' : 'سجل المراجعة والأمان'}</span>
-          </button>
-        </div>
-
-        {/* Page Section Anchors */}
-        <div className="space-y-1 pt-2 border-t border-white/15">
-          <div className="px-2.5 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-300">
-            {isEn ? 'Page Sections' : 'أقسام الصفحة'}
+        <nav className="space-y-1">
+          <div className="px-2.5 pb-1 text-[10px] font-bold text-[#F97316]">
+            {isEn ? 'Sections' : 'الأقسام الرئيسية'}
           </div>
           {[
-            { id: 'tygos-story', ar: 'فكرة المنظومة والتكامل', en: 'How TYGOS Connects' },
-            { id: 'tygos-units', ar: 'الباقات الثمانية المجانية', en: '8 Free Packages' },
-            { id: 'tygos-live-preview', ar: 'معاينة حية للشاشات', en: 'Live Screen Preview' },
-            { id: 'tygos-pipeline', ar: 'كيف تتدفق البيانات', en: 'Live Data Flow' },
-          ].map((sec) => (
+            { id: 'tygos-hero', ar: 'نظرة عامة', en: 'Overview', Icon: Store },
+            { id: 'tygos-adaptive', ar: 'التكيّف على مقاس المكان', en: 'Adaptive Setup', Icon: Sliders },
+            { id: 'tygos-explorer', ar: 'استكشاف تفاعلي حي', en: 'Live Explorer', Icon: LayoutDashboard },
+            { id: 'tygos-units', ar: 'الوحدات الثماني المترابطة', en: 'Eight Connected Units', Icon: Layers },
+            { id: 'tygos-onboarding', ar: 'تجهيز المنشأة الكامل', en: 'Turnkey Launch', Icon: FileUp },
+          ].map(({ id, ar, en, Icon }) => (
             <button
-              key={sec.id}
+              key={id}
               type="button"
-              onClick={() => scrollToSection(sec.id)}
-              className="w-full px-3 py-1.5 rounded-lg text-[11px] font-medium text-slate-300 hover:text-white hover:bg-white/10 text-start transition-colors"
+              onClick={() => scrollToSection(id)}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#EDE3D2] hover:bg-[#152E6B] hover:text-[#F5EDE0] transition-colors text-start"
             >
-              {isEn ? sec.en : sec.ar}
+              <Icon className="w-3.5 h-3.5 text-[#F97316] shrink-0" />
+              <span className="truncate">{isEn ? en : ar}</span>
             </button>
           ))}
-        </div>
+
+          <div className="px-2.5 pt-3 pb-1 text-[10px] font-bold text-[#F97316]">
+            {isEn ? 'Modules' : 'الوحدات'}
+          </div>
+          <div className="space-y-0.5 max-h-52 overflow-y-auto pe-0.5">
+            {orderedUnits.map((unit) => {
+              const Icon = UNIT_SIDEBAR_ICONS[unit.id] || Layers;
+              return (
+                <button
+                  key={unit.id}
+                  type="button"
+                  onClick={() => {
+                    onCloseDrawer();
+                    onOpenUnit(unit.id);
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-[11px] font-semibold text-[#D5C9B5] hover:bg-[#152E6B] hover:text-[#F5EDE0] transition-colors text-start"
+                >
+                  <span className="inline-flex items-center gap-2 min-w-0">
+                    <Icon className="w-3.5 h-3.5 text-[#C9BDA8] shrink-0" />
+                    <span className="truncate">{isEn ? unit.nameEn : unit.nameAr}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
       </div>
 
-      {/* Sidebar Bottom Settings & Account Gear */}
-      <div className="space-y-2 pt-3 border-t border-white/15">
-        <div className="rounded-xl bg-[#071A3D] border border-white/15 overflow-hidden">
+      {/* Sidebar Bottom Controls + Account Gear */}
+      <div className="space-y-2 pt-2 border-t border-[#254185]">
+        <button
+          type="button"
+          onClick={() => {
+            onCloseDrawer();
+            onEnterDemoWorkspace('analytics');
+          }}
+          className="w-full py-2 px-3 rounded-xl bg-[#F97316] text-[#081536] text-xs font-extrabold flex items-center justify-center gap-2 hover:opacity-95 transition-opacity"
+        >
+          <Play className="w-3.5 h-3.5 shrink-0" />
+          <span>{isEn ? 'Open Live Demo' : 'جرّب النظام مباشرة'}</span>
+        </button>
+
+        <div className="rounded-xl bg-[#081536] border border-[#254185] overflow-hidden">
           <button
             type="button"
             onClick={() => setAccountGearOpen((v) => !v)}
-            className="w-full p-2.5 flex items-center justify-between gap-2 text-start hover:bg-white/5 transition-colors"
+            className="w-full p-2.5 flex items-center justify-between gap-2 text-start hover:bg-[#152E6B]/60 transition-colors"
           >
             <div className="flex items-center gap-2 min-w-0">
-              <div className="w-7 h-7 rounded-lg bg-[#F97316]/20 border border-[#F97316]/40 flex items-center justify-center shrink-0">
+              <div className="w-7 h-7 rounded-lg bg-[#F97316]/15 border border-[#F97316]/35 flex items-center justify-center shrink-0">
                 <Settings className="w-3.5 h-3.5 text-[#F97316]" />
               </div>
               <div className="min-w-0">
-                <div className="text-[11px] font-extrabold text-white truncate">
-                  {isEn ? 'Account & Settings' : 'حسابي والإعدادات'}
-                </div>
-                <div className="text-[10px] text-[#FDBA74] truncate" dir="ltr">
+                <div className="text-[11px] font-bold text-[#F5EDE0] truncate">
                   {isAuthenticated
-                    ? authEmail || (isSuperAdmin ? 'Super Admin' : 'Owner')
+                    ? isEn
+                      ? 'My Account & Settings'
+                      : 'حسابي والإعدادات'
                     : isEn
-                      ? 'Sign In / Preferences'
-                      : 'دخول الحساب والتفضيلات'}
+                      ? 'Account & Preferences'
+                      : 'دخول الحساب والإعدادات'}
+                </div>
+                <div className="text-[10px] text-[#C9BDA8] truncate" dir="ltr">
+                  {authEmail || (isEn ? 'Guest Mode' : 'وضع الزائر')}
                 </div>
               </div>
             </div>
-            <ArrowIcon className="w-3.5 h-3.5 text-white/60 shrink-0" />
           </button>
 
           {accountGearOpen && (
-            <div className="px-2 pb-2 pt-1.5 border-t border-white/10 grid grid-cols-2 gap-1.5">
+            <div className="p-2 pt-1 space-y-1.5 border-t border-[#254185]">
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={toggleLang}
+                  className="py-1.5 px-2 rounded-lg bg-[#152E6B] hover:bg-[#1E3A85] text-[11px] font-bold text-[#F5EDE0]"
+                >
+                  {isEn ? 'العربية' : 'English'}
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleDarkMode}
+                  className="py-1.5 px-2 rounded-lg bg-[#152E6B] hover:bg-[#1E3A85] text-[11px] font-bold text-[#F5EDE0] inline-flex items-center justify-center gap-1"
+                >
+                  {darkMode ? <Sun className="w-3 h-3 text-[#F97316]" /> : <Moon className="w-3 h-3" />}
+                  <span>{darkMode ? (isEn ? 'Light' : 'نهاري') : isEn ? 'Dark' : 'ليلي'}</span>
+                </button>
+              </div>
+              {isAuthenticated && onOpenWorkspace && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onCloseDrawer();
+                    onOpenWorkspace(isSuperAdmin ? 'superadmin' : 'admin');
+                  }}
+                  className="w-full py-1.5 px-2.5 rounded-lg bg-[#152E6B] hover:bg-[#1E3A85] text-[11px] font-bold text-[#F5EDE0] text-start"
+                >
+                  {isSuperAdmin
+                    ? isEn
+                      ? 'Super Admin Console'
+                      : 'لوحة السوبر أدمن'
+                    : isEn
+                      ? 'Restaurant Dashboard'
+                      : 'لوحة إدارة المطعم'}
+                </button>
+              )}
               <button
                 type="button"
-                onClick={toggleLang}
-                className="py-1.5 px-2 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white"
+                onClick={() => {
+                  onCloseDrawer();
+                  onOpenGlobalSearch();
+                }}
+                className="w-full py-1.5 px-2.5 rounded-lg bg-[#152E6B] hover:bg-[#1E3A85] text-[11px] font-semibold text-[#EDE3D2] flex items-center gap-2 text-start"
               >
-                {isEn ? 'العربية' : 'English'}
+                <Search className="w-3 h-3 text-[#F97316]" />
+                <span>{isEn ? 'Global Search' : 'البحث الشامل'}</span>
               </button>
               <button
                 type="button"
-                onClick={toggleDarkMode}
-                className="py-1.5 px-2 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white inline-flex items-center justify-center gap-1"
+                onClick={() => {
+                  onCloseDrawer();
+                  onOpenCostSimulator();
+                }}
+                className="w-full py-1.5 px-2.5 rounded-lg bg-[#152E6B] hover:bg-[#1E3A85] text-[11px] font-semibold text-[#EDE3D2] flex items-center gap-2 text-start"
               >
-                {darkMode ? <Sun className="w-3 h-3 text-[#FDBA74]" /> : <Moon className="w-3 h-3" />}
-                <span>{darkMode ? (isEn ? 'Light' : 'فاتح') : isEn ? 'Dark' : 'داكن'}</span>
+                <Calculator className="w-3 h-3 text-[#F97316]" />
+                <span>{isEn ? 'Price & Margin Simulator' : 'محاكي التكلفة والسعر'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onCloseDrawer();
+                  onOpenAuditLog();
+                }}
+                className="w-full py-1.5 px-2.5 rounded-lg bg-[#152E6B] hover:bg-[#1E3A85] text-[11px] font-semibold text-[#EDE3D2] flex items-center gap-2 text-start"
+              >
+                <ShieldCheck className="w-3 h-3 text-[#F97316]" />
+                <span>{isEn ? 'Audit & Security Log' : 'سجل التدقيق والأمان'}</span>
               </button>
             </div>
           )}
         </div>
 
         {isAuthenticated ? (
-          <>
-            {onOpenWorkspace && (
-              <button
-                type="button"
-                onClick={() => {
-                  onCloseDrawer();
-                  onOpenWorkspace(isSuperAdmin ? 'superadmin' : 'admin');
-                }}
-                className="w-full py-2.5 px-3 rounded-xl bg-white text-[#0E2356] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 hover:opacity-90"
-              >
-                <LayoutDashboard className="w-3.5 h-3.5 text-[#F97316]" />
-                <span>
-                  {isSuperAdmin
-                    ? isEn
-                      ? 'Open Super Admin'
-                      : 'فتح لوحة السوبر أدمن'
-                    : isEn
-                      ? 'Open My Dashboard'
-                      : 'فتح لوحة مطعمي'}
-                </span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                onCloseDrawer();
-                void signOutSupabase();
-              }}
-              className="w-full py-2 px-3 rounded-xl border border-rose-400/40 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30 text-xs font-bold inline-flex items-center justify-center gap-1.5"
-            >
-              <LogOut className="w-3.5 h-3.5 shrink-0" />
-              <span>{isEn ? 'Sign Out' : 'تسجيل الخروج'}</span>
-            </button>
-          </>
+          <button
+            type="button"
+            onClick={() => {
+              onCloseDrawer();
+              void signOutSupabase();
+            }}
+            className="w-full py-2 px-3 rounded-xl border border-rose-400/35 bg-rose-500/15 text-rose-100 hover:bg-rose-500/25 text-xs font-bold flex items-center justify-center gap-2"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>{isEn ? 'Sign Out' : 'تسجيل الخروج'}</span>
+          </button>
         ) : (
-          <>
+          <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
               onClick={() => {
                 onCloseDrawer();
-                onOpenAuth('register_restaurant');
+                onOpenAuth('signin');
               }}
-              className="w-full py-2.5 px-3 rounded-xl bg-white text-[#0E2356] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 hover:opacity-90"
+              className="py-2 px-2 rounded-xl border border-[#254185] bg-[#152E6B] hover:bg-[#1E3A85] text-[#F5EDE0] text-[11px] font-bold flex items-center justify-center gap-1"
             >
-              <Store className="w-3.5 h-3.5 text-[#F97316]" />
-              <span>{isEn ? 'Try Free Account' : 'أنشئ حساب تجربة مجاني'}</span>
+              <LogIn className="w-3 h-3" />
+              <span>{isEn ? 'Sign In' : 'دخول'}</span>
             </button>
-
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  onCloseDrawer();
-                  onOpenAuth('signin');
-                }}
-                className="py-2 px-2 rounded-xl border border-white/20 text-[11px] font-bold hover:bg-white/10 inline-flex items-center justify-center gap-1"
-              >
-                <LogIn className="w-3 h-3" />
-                <span>{isEn ? 'Sign In' : 'دخول المالك'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onCloseDrawer();
-                  onOpenAuth('staff_portal');
-                }}
-                className="py-2 px-2 rounded-xl border border-white/20 text-[11px] font-bold hover:bg-white/10 inline-flex items-center justify-center gap-1"
-              >
-                <UserCheck className="w-3 h-3 text-[#FDBA74]" />
-                <span>{isEn ? 'Staff' : 'الموظفين'}</span>
-              </button>
-            </div>
-          </>
+            <button
+              type="button"
+              onClick={() => {
+                onCloseDrawer();
+                onOpenAuth('staff_portal');
+              }}
+              className="py-2 px-2 rounded-xl border border-[#254185] bg-[#081536] hover:bg-[#152E6B] text-[#EDE3D2] text-[11px] font-bold flex items-center justify-center gap-1"
+            >
+              <UserCheck className="w-3 h-3 text-[#F97316]" />
+              <span>{isEn ? 'Staff' : 'الموظفين'}</span>
+            </button>
+          </div>
         )}
       </div>
     </div>
@@ -639,916 +572,921 @@ export const TygosLandingHub: React.FC<TygosLandingHubProps> = ({
   return (
     <div
       ref={canvasRef}
-      data-motion={studio.motionStyle}
-      data-shine={studio.shineEffect ? 'on' : 'off'}
-      data-tilt={studio.tilt3D ? 'on' : 'off'}
-      data-engine={studio.layoutEngine}
-      data-custom-colors={studio.useCustomColors ? 'on' : 'off'}
-      data-custom-radius={studio.skinId !== 'soufra-original' || studio.cardRadiusPx !== 20 ? 'on' : 'off'}
-      style={
-        {
-          ...typographyVars,
-          '--landing-bg': customColors.bgHex,
-          '--landing-card': customColors.cardHex,
-          '--landing-heading': customColors.headingHex,
-          '--landing-text': customColors.textHex,
-          '--landing-accent': customColors.accentHex,
-          '--landing-border': customColors.borderHex,
-          '--landing-radius': `${studio.cardRadiusPx ?? 20}px`,
-        } as React.CSSProperties
-      }
-      className="min-h-screen overflow-x-clip soufra-landing-canvas bg-[#F7F2E8] text-[#0E2356] dark:bg-[#090D16] dark:text-[#FAF6EE] transition-colors"
+      style={typographyVars}
+      className="min-h-screen bg-[#F5EEE1] text-[#0B1E4B] dark:bg-[#081536] dark:text-[#F5EDE0] transition-colors overflow-x-clip"
     >
-      {/* Mobile Drawer Sidebar */}
+      {/* Mobile Slide-Over Sidebar Drawer */}
       {drawerOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex no-print">
-          <div className="fixed inset-0 bg-[#071A3D]/65 backdrop-blur-sm" onClick={onCloseDrawer} />
-          <aside className="relative z-10 w-72 max-w-[86vw] h-full overflow-y-auto bg-[#0E2356] p-3 shadow-2xl">
-            {renderSidebarInner(true)}
+        <div className="lg:hidden fixed inset-0 z-50 flex">
+          <div className="fixed inset-0 bg-[#081536]/65 backdrop-blur-sm" onClick={onCloseDrawer} />
+          <aside className="relative z-10 w-72 max-w-[85vw] h-full overflow-y-auto bg-[#0F2354] p-3 shadow-2xl">
+            {renderSidebarNav(true)}
           </aside>
         </div>
       )}
 
-      {/* Main Split Workspace Layout */}
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 flex flex-col lg:flex-row gap-6 items-start">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-4 sm:py-6 flex gap-6 items-start">
+        {/* Desktop Collapsible Sidebar */}
         {desktopSidebarOpen && (
-          <aside className="hidden lg:block w-72 shrink-0 no-print">
+          <aside className="hidden lg:block w-68 shrink-0">
             <div className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto rounded-2xl">
-              {renderSidebarInner(false)}
+              {renderSidebarNav(false)}
             </div>
           </aside>
         )}
 
-        <div className="flex-1 min-w-0 space-y-8">
-          {/* 1. HERO SECTION — Editorial Backdrop + Problem/Value Story + Clear Guided Navigation */}
-          <section className="relative overflow-hidden rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-[#FAF6EE] dark:bg-[#0B1120] p-6 sm:p-8 soufra-surface-card">
-            {/* Translucent Editorial Photography Layer */}
-            {heroBgUrl && heroBgOpacity > 0 && (
-              <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 overflow-hidden select-none">
-                <img
-                  src={heroBgUrl}
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  style={{ opacity: heroBgOpacity }}
-                  className="w-full h-full object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-b from-[#FAF6EE]/80 via-[#FAF6EE]/65 to-[#FAF6EE]/92 dark:from-[#0B1120]/85 dark:via-[#0B1120]/75 dark:to-[#0B1120]/95" />
-              </div>
-            )}
+        {/* Main Content Canvas */}
+        <main className="flex-1 min-w-0 space-y-10 sm:space-y-12">
+          {/* ═══════════════════ 1. CALM EDITORIAL HERO ═══════════════════ */}
+          <section
+            id="tygos-hero"
+            className="rouh-reveal rounded-3xl overflow-hidden border border-[#DDD0B8] dark:border-[#254185] bg-[#0F2354] text-[#F5EDE0] shadow-lg relative"
+          >
+            <img
+              src={heroDiningImg}
+              alt={isEn ? 'Modern hospitality dining hall and open kitchen' : 'قاعة ضيافة ومطبخ مفتوح بتصميم تايجوس'}
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 w-full h-full object-cover object-center opacity-32 dark:opacity-28 pointer-events-none"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#081536] via-[#0F2354]/86 to-[#0F2354]/72 pointer-events-none" />
 
-            <div className="relative z-10 grid grid-cols-1 xl:grid-cols-12 gap-6 items-center">
-              <div className="xl:col-span-7 space-y-4 animate-hero-fade-up">
-                {isFreeOfferActive && (
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#F97316]/15 border border-[#F97316]/40 text-[#9A3412] dark:text-[#FDBA74] text-xs font-extrabold">
-                    <Gift className="w-3.5 h-3.5 text-[#F97316] shrink-0" />
-                    <span>
-                      {isEn
-                        ? cms.freeBadgeEn || 'Launch Offer · All 8 Packages Free for a Limited Time'
-                        : cms.freeBadgeAr || 'عرض الإطلاق · جميع الباقات مجانية لفترة محدودة'}
-                    </span>
-                  </div>
-                )}
+            <div className="relative z-10 p-6 sm:p-8 lg:p-9 grid grid-cols-1 lg:grid-cols-12 gap-7 items-center">
+              <div className="lg:col-span-7 space-y-4">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-[#C9BDA8]">
+                  <span className="text-[#F97316] font-extrabold">{isEn ? 'TYGOS' : 'تايجوس'}</span>
+                  <span>·</span>
+                  <span>{isEn ? 'Restaurants' : 'مطاعم'}</span>
+                  <span>·</span>
+                  <span>{isEn ? 'Cafes' : 'كافيهات'}</span>
+                  <span>·</span>
+                  <span>{isEn ? 'Hotels' : 'فنادق'}</span>
+                  <span>·</span>
+                  <span>{isEn ? 'Resorts' : 'قرى سياحية'}</span>
+                </div>
 
-                <h1
-                  className="text-2xl sm:text-3xl lg:text-[2.15rem] font-extrabold tracking-tight leading-[1.25] text-[#0E2356] dark:text-white soufra-ink-heading"
-                  style={{ textWrap: 'balance' }}
-                >
-                  {isEn ? cms.heroTitleEn || cms.hubHeadlineEn : cms.heroTitleAr || cms.hubHeadlineAr}
+                <h1 className="text-lg sm:text-xl lg:text-[1.45rem] font-extrabold leading-[1.42] text-[#F5EDE0] [text-wrap:balance]">
+                  {isEn
+                    ? 'A unified cloud hospitality system designed to fit every venue — from a single cafe to a hotel chain.'
+                    : 'منظومة ضيافة سحابية متكاملة بتتكيّف على مقاس منشأتك — من كافيه فرع واحد إلى سلسلة فنادق.'}
                 </h1>
 
-                <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed max-w-2xl soufra-ink-body">
-                  {isEn ? cms.heroSubtitleEn || cms.hubSubtitleEn : cms.heroSubtitleAr || cms.hubSubtitleAr}
+                <p className="text-xs sm:text-[13px] text-[#EDE3D2]/90 leading-relaxed max-w-xl">
+                  {isEn
+                    ? 'Digital menus, point of sale, captain and kitchen screens, prep sub-recipes, automatic sold-out hiding, three-tier treasury, tax journals, staff payroll, loyalty, and hotel room billing — connected on one shared core.'
+                    : 'منيو رقمي أنيق، نقطة بيع وصالة، شاشات الكابتن والمطبخ، كروت تحضير وتصنيع، إخفاء تلقائي للأصناف النافدة، ثلاث خزائن متدرجة، قيود وضرائب، موارد بشرية وولاء عملاء، وترحيل حسابات الغرف الفندقية في نواة واحدة مترابطة.'}
                 </p>
 
                 <div className="flex flex-wrap items-center gap-2.5 pt-1">
                   <button
                     type="button"
-                    onClick={() => scrollToSection('tygos-story')}
-                    className="px-5 py-2.5 rounded-xl bg-[#0E2356] text-[#FAF6EE] dark:bg-[#F97316] dark:text-slate-950 text-xs font-extrabold inline-flex items-center gap-2 hover:opacity-95 transition-opacity soufra-accent-cta shadow"
+                    onClick={() => onEnterDemoWorkspace('analytics')}
+                    className="px-4 py-2.5 rounded-xl bg-[#F97316] text-[#081536] text-xs font-extrabold hover:opacity-95 transition-opacity inline-flex items-center gap-2 whitespace-nowrap"
+                  >
+                    <Play className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isEn ? 'Explore Live Sandbox' : 'جرّب النظام الحي'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onOpenAuth('register_restaurant')}
+                    className="px-4 py-2.5 rounded-xl border border-[#F5EDE0]/30 bg-[#081536]/60 hover:bg-[#152E6B] text-[#F5EDE0] text-xs font-bold transition-colors whitespace-nowrap"
+                  >
+                    {isEn ? 'Register Venue' : 'سجّل منشأتك'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onOpenSoufraShowcase}
+                    className="px-2.5 py-2 text-xs font-semibold text-[#C9BDA8] hover:text-[#F97316] inline-flex items-center gap-1 transition-colors whitespace-nowrap"
                   >
                     <span>
                       {isEn
-                        ? cms.heroCtaEn || 'See How Everything Connects'
-                        : cms.heroCtaAr || 'افهم فكرة المنظومة والتكامل'}
+                        ? `${activeThemeCount}+ Menu Themes`
+                        : `استعرض أكثر من ${activeThemeCount} تصميم منيو`}
                     </span>
-                    <ArrowIcon className="w-3.5 h-3.5 shrink-0" />
+                    <ArrowIcon className="w-3.5 h-3.5" />
                   </button>
-
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection('tygos-units')}
-                    className="px-4 py-2.5 rounded-xl bg-[#F97316]/15 border border-[#F97316]/45 text-[#9A3412] dark:text-[#FDBA74] text-xs font-extrabold inline-flex items-center gap-1.5 hover:bg-[#F97316]/25 transition-colors"
-                  >
-                    <Layers className="w-3.5 h-3.5 shrink-0" />
-                    <span>
-                      {isEn ? 'Browse All 8 Free Packages' : 'استكشف الباقات الثمانية (مجانية)'}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onEnterDemoWorkspace('analytics', 'admin')}
-                    className="px-4 py-2.5 rounded-xl border border-[#D8CBB4] dark:border-slate-700 bg-white/85 dark:bg-slate-900/85 text-[#0E2356] dark:text-slate-100 text-xs font-bold hover:border-[#F97316] transition-colors inline-flex items-center gap-1.5"
-                  >
-                    <Play className="w-3.5 h-3.5 text-[#F97316] shrink-0" />
-                    <span>{isEn ? 'Live Interactive Demo' : 'جرّب الشاشات عملياً'}</span>
-                  </button>
-
-                  {isAuthenticated && activeRestaurant.id !== 'empty_placeholder' && (
-                    <button
-                      type="button"
-                      onClick={() => onOpenAuth('signin')}
-                      className="px-4 py-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold inline-flex items-center gap-1.5"
-                    >
-                      <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
-                      <span>{isEn ? 'Open My Venue Dashboard' : 'دخول لوحة مطعمي'}</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Right Column: Hero Media OR 4-Unit Guided Showcase Box */}
-              <div
-                className="xl:col-span-5"
-                onMouseMove={handleHeroMouseMove}
-                onMouseLeave={() => setHeroTilt({ rx: 0, ry: 0 })}
-              >
-                {cms.heroMediaType && cms.heroMediaType !== 'none' && cms.heroMediaUrl ? (
-                  <div
-                    className="rounded-2xl overflow-hidden border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900 shadow-lg soufra-tilt-card"
-                    style={
-                      hero3DActive
-                        ? {
-                            transform: `perspective(1100px) rotateX(${heroTilt.rx}deg) rotateY(${heroTilt.ry}deg)`,
-                            transition: 'transform 160ms ease-out',
-                          }
-                        : undefined
-                    }
-                  >
-                    <SmartMediaFrame
-                      url={cms.heroMediaUrl}
-                      kindHint={cms.heroMediaType}
-                      title={isEn ? cms.heroTitleEn : cms.heroTitleAr}
-                    />
-                  </div>
-                ) : (
-                  <div
-                    className="rounded-2xl border border-[#E4D8C5] dark:border-slate-800 bg-white/95 dark:bg-[#0F172A]/95 p-4 space-y-3 shadow-lg soufra-tilt-card soufra-surface-card"
-                    style={
-                      hero3DActive
-                        ? {
-                            transform: `perspective(1100px) rotateX(${heroTilt.rx}deg) rotateY(${heroTilt.ry}deg)`,
-                            transition: 'transform 160ms ease-out',
-                          }
-                        : undefined
-                    }
-                  >
-                    <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#E4D8C5] dark:border-slate-800">
-                      <TygosBrandLogo
-                        variant="compact"
-                        showSubtitle
-                        subtitle={
-                          isEn ? 'Tap any package below to read & test' : 'افتح أي باقة لقراءة تفاصيلها وتجربتها'
-                        }
-                      />
-                      <span className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-lg shrink-0">
-                        {isEn ? 'Free Offer' : 'مجانية مؤقتاً'}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      {orderedUnits.slice(0, 8).map((unit) => {
-                        const shortName = isEn
-                          ? unit.nameEn.split('|')[0].trim()
-                          : unit.nameAr.split('|')[0].trim();
-                        return (
-                          <button
-                            key={unit.id}
-                            type="button"
-                            onClick={() => onOpenUnit(unit.id)}
-                            className="text-start p-2.5 rounded-xl border border-[#E4D8C5] dark:border-slate-800 bg-[#FAF6EE] dark:bg-slate-900 hover:border-[#F97316] transition-all space-y-1 min-w-0"
-                          >
-                            <div className="text-[11px] font-extrabold text-[#0E2356] dark:text-white flex items-center justify-between gap-1">
-                              <span className="inline-flex items-center gap-1.5 min-w-0">
-                                <span
-                                  className="w-2 h-2 rounded-full shrink-0"
-                                  style={{ backgroundColor: unit.accentHex }}
-                                />
-                                <span className="truncate">{shortName}</span>
-                              </span>
-                              <ArrowIcon className="w-3 h-3 text-[#F97316] shrink-0" />
-                            </div>
-                            <p className="text-[10px] text-slate-600 dark:text-slate-400 line-clamp-1">
-                              {isEn ? unit.subtitleEn : unit.subtitleAr}
-                            </p>
-                          </button>
-                        );
-                      })}
-                      <button
-                        type="button"
-                        onClick={() => onEnterDemoWorkspace('analytics', 'admin')}
-                        className="col-span-2 sm:col-span-1 text-start p-2.5 rounded-xl border border-[#F97316]/50 bg-[#0E2356] text-[#FAF6EE] hover:border-[#F97316] transition-all space-y-1 min-w-0"
-                      >
-                        <div className="text-[11px] font-extrabold text-[#FDBA74] flex items-center justify-between gap-1">
-                          <span className="truncate">{isEn ? 'All-in-One OS' : 'المنظومة الكاملة'}</span>
-                          <Play className="w-3 h-3 text-[#F97316] shrink-0" />
-                        </div>
-                        <p className="text-[10px] text-slate-300 line-clamp-1">
-                          {isEn ? 'Try 8 in 1 Free' : 'جرّب الـ 8 مجاناً'}
-                        </p>
-                      </button>
-                    </div>
-
-                    <div className="p-3 rounded-xl bg-[#0E2356] text-[#FAF6EE] flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-extrabold text-[#FDBA74] truncate">
-                          {isEn ? 'Single Establishment Account' : 'حساب واحد يربط كل الأقسام ببعض'}
-                        </div>
-                        <div className="text-[11px] text-slate-300 truncate">
-                          {isEn
-                            ? 'Start with 1 package → expand anytime'
-                            : 'ابدأ بباقة واحدة وأضف الباقي في أي وقت'}
-                        </div>
-                      </div>
-                      <img
-                        src="/assets/aistudio/Tygos_chat_icon_f27f2f19.png"
-                        alt="Tigo"
-                        referrerPolicy="no-referrer"
-                        className="w-9 h-9 object-contain shrink-0 tygos-mascot-contour"
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          </section>
-
-          {/* 2. STORY & INTEGRATION EXPLANATION SECTION (SECTION 01) */}
-          {(resolvedSections.story?.visible ?? true) && (
-            <section
-              id="tygos-story"
-              className="relative overflow-hidden rounded-2xl border border-[#E4D8C5] dark:border-slate-800 bg-white dark:bg-[#0F172A] p-5 sm:p-7 space-y-6 soufra-surface-card rouh-reveal"
-            >
-              {renderSectionBackdrop(resolvedSections.story)}
-              <div className="relative z-10 space-y-6">
-                <div className="max-w-3xl space-y-2">
-                  <div className="text-xs font-extrabold text-[#F97316]">
-                    {isEn
-                      ? resolvedSections.story?.labelEn || '01 · Concept & Cross-Module Synergy'
-                      : resolvedSections.story?.labelAr || '01 · فكرة المنظومة وكيف تتكامل أقسام مطعمك'}
-                  </div>
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-[#0E2356] dark:text-white soufra-ink-heading">
-                    {isEn
-                      ? cms.storyTitleEn || 'Why Choose Connected Hospitality Instead of Scattered Software?'
-                      : cms.storyTitleAr || 'ليه تختار منظومة مترابطة بدل ما كل قسم شغال لوحده؟'}
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed soufra-ink-body">
-                    {isEn
-                      ? cms.storySubtitleEn ||
-                        resolvedSections.story?.subtitleEn ||
-                        'Every table order updates the kitchen, deducts exact recipe stock, posts accounting journals, and shows the owner net margin immediately — or use any single package independently.'
-                      : cms.storySubtitleAr ||
-                        resolvedSections.story?.subtitleAr ||
-                        'في أغلب المطاعم الكاشير في ناحية والمخازن في ملف إكسيل والحسابات في حتة تانية؛ في TYGOS كل باقة قوية لوحدها وبتسمّع في باقي المنظومة لحظياً فور تشغيلها.'}
-                  </p>
                 </div>
 
-                {/* 4 Clear Written Integration Pillars */}
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+                {/* Quiet balanced summary strip */}
+                <div className="pt-3.5 border-t border-[#F5EDE0]/15 grid grid-cols-2 sm:grid-cols-4 gap-4">
                   {[
-                    {
-                      step: '01',
-                      unitId: 'soufra' as TygosUnitId,
-                      titleAr: 'تجربة الضيف بالصالة والمنيو',
-                      titleEn: 'Guest Experience (QR & Dining)',
-                      bodyAr:
-                        'العميل يمسح الباركود في الصالة، يتصفح منيو بصور احترافية (45+ سمة)، يطلب باسمه أو يفصل الشيك مع أصحابه على نفس الطاولة وينادي الكابتن.',
-                      bodyEn:
-                        'Guest scans table QR, browses 45+ interactive layouts, splits shared table checks cleanly, and calls staff or requests the check with zero fees.',
-                    },
-                    {
-                      step: '02',
-                      unitId: 'salaty' as TygosUnitId,
-                      titleAr: 'الكاشير والمطبخ وإدارة الدور',
-                      titleEn: 'POS, Kitchen KDS & Floor Ops',
-                      bodyAr:
-                        'الأوردر ينزل فورياً على الكاشير وشاشة الكابتن والمطبخ KDS متوزع حسب المحطة (جريل/بار/حلويات) مع عدّ درج النقدية وتقفيل الوردية بدقة.',
-                      bodyEn:
-                        'Orders route automatically across Touch POS, Captain Floor, Host table timers, and 4-column KDS stations with exact bill denomination drawer lock.',
-                    },
-                    {
-                      step: '03',
-                      unitId: 'taklefy' as TygosUnitId,
-                      titleAr: 'المخزون والوصفات والتكلفة الفعلية',
-                      titleEn: 'Inventory, Recipes & True Cost',
-                      bodyAr:
-                        'مع كل وجبة بتتباع، خاماتها بتتخصم أوتوماتيك من المخزن بالجرام والمللي، وتعرف نسبة Food Cost والهدر الفعلي vs النظري لكل طبق.',
-                      bodyEn:
-                        'Every plate sold automatically depletes exact BOM raw stock, tracks weighted purchase cost, and isolates kitchen waste from theoretical yield.',
-                    },
-                    {
-                      step: '04',
-                      unitId: 'hesabaty' as TygosUnitId,
-                      titleAr: 'الحسابات والضرائب وقرارات المالك',
-                      titleEn: 'Finance, Payroll & Owner Profit',
-                      bodyAr:
-                        'المبيعات والمشتريات والرواتب تتحول قيود يومية أوتوماتيك في حساباتي مع صافي ضريبة القيمة المضافة، ولوحة القائد تشخص لك أين الربح وأين التسريب.',
-                      bodyEn:
-                        'Sales, purchases & payroll generate balanced double-entry journals and Net VAT automatically while Al Qayed explains exact profit drivers.',
-                    },
-                  ].map((pillar) => (
-                    <div
-                      key={pillar.step}
-                      className="p-4 rounded-2xl border border-[#E4D8C5] dark:border-slate-800 bg-[#FAF6EE]/90 dark:bg-[#0B1120]/90 flex flex-col justify-between gap-3 soufra-tilt-card soufra-surface-card"
-                    >
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-xs font-extrabold px-2 py-0.5 rounded-lg bg-[#0E2356] text-white dark:bg-[#F97316] dark:text-slate-950">
-                            {pillar.step}
-                          </span>
-                          <span className="text-[11px] font-bold text-[#F97316]">
-                            {isEn ? 'Connected Step' : 'حلقة متصلة'}
-                          </span>
-                        </div>
-                        <h3 className="text-sm font-extrabold text-[#0E2356] dark:text-white soufra-ink-heading">
-                          {isEn ? pillar.titleEn : pillar.titleAr}
-                        </h3>
-                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed soufra-ink-body">
-                          {isEn ? pillar.bodyEn : pillar.bodyAr}
-                        </p>
+                    { val: '8', labelAr: 'وحدات مترابطة', labelEn: 'Connected Units' },
+                    { val: `${activeThemeCount}+`, labelAr: 'تصميم منيو', labelEn: 'Menu Themes' },
+                    { val: '18', labelAr: 'دفعة قاعدة بيانات', labelEn: 'Database Batches' },
+                    { val: '13', labelAr: 'دوراً بصلاحيات دقيقة', labelEn: 'Access Roles' },
+                  ].map((stat) => (
+                    <div key={stat.labelEn} className="space-y-0.5">
+                      <div className="text-base sm:text-lg font-extrabold font-mono tabular-nums text-[#F5EDE0]">
+                        {stat.val}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => onOpenUnit(pillar.unitId)}
-                        className="text-[11px] font-extrabold text-[#0E2356] dark:text-[#FDBA74] hover:underline inline-flex items-center gap-1 self-start pt-1"
-                      >
-                        <span>{isEn ? 'Explore this package →' : 'اقرأ عن الباقة المختصة'}</span>
-                        <ArrowIcon className="w-3 h-3" />
-                      </button>
+                      <div className="text-[11px] text-[#C9BDA8]">
+                        {isEn ? stat.labelEn : stat.labelAr}
+                      </div>
                     </div>
                   ))}
                 </div>
               </div>
-            </section>
-          )}
 
-          {/* 3. THE 8 FREE PACKAGES CARDS (CLICK TO READ FULL LANDING PAGE /u/:unitId) */}
-          {(resolvedSections.units_grid?.visible ?? true) && (
-            <section
-              id="tygos-units"
-              className="relative overflow-hidden rounded-2xl border border-[#E4D8C5] dark:border-slate-800 bg-[#FAF6EE]/60 dark:bg-[#0B1120]/60 p-5 sm:p-7 space-y-6 rouh-reveal"
-            >
-              {renderSectionBackdrop(resolvedSections.units_grid)}
-              <div className="relative z-10 space-y-6">
-                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-                  <div className="space-y-1.5 max-w-3xl">
-                    <div className="text-xs font-extrabold text-[#F97316]">
-                      {isEn
-                        ? resolvedSections.units_grid?.labelEn || '02 · The 8 Packages — Free Limited-Time Launch'
-                        : resolvedSections.units_grid?.labelAr || '02 · الباقات الثمانية (كلها مجانية لفترة محدودة)'}
-                    </div>
-                    <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0E2356] dark:text-white soufra-ink-heading">
-                      {isEn
-                        ? 'Select Any Package to Read How It Works & Test Its Screens'
-                        : 'اضغط على أي باقة لمعرفة تفاصيلها وتشغيلها مجاناً'}
-                    </h2>
-                    <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 soufra-ink-body">
-                      {isEn
-                        ? resolvedSections.units_grid?.subtitleEn
-                        : resolvedSections.units_grid?.subtitleAr}
-                    </p>
-                  </div>
+              {/* Interactive Quick Fit Preview Card */}
+              <div className="lg:col-span-5 rounded-2xl border border-[#254185] bg-[#081536]/88 backdrop-blur-md p-4 sm:p-5 space-y-3.5">
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#254185]">
+                  <span className="text-xs font-extrabold text-[#F5EDE0]">
+                    {isEn ? 'Choose your venue size' : 'اختر حجم منشأتك'}
+                  </span>
+                  <span className="text-[10px] font-semibold text-[#F97316]">
+                    {isEn ? 'Adapts Instantly' : 'يتكيّف تلقائياً'}
+                  </span>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
-                  {orderedUnits.map((unit) => {
-                    const pageOverride = cms.unitPages?.[unit.id];
-                    const title = isEn
-                      ? pageOverride?.titleEn || `${unit.nameEn}`
-                      : pageOverride?.titleAr || `${unit.nameAr}`;
-                    const tagline = isEn
-                      ? pageOverride?.subtitleEn || unit.subtitleEn
-                      : pageOverride?.subtitleAr || unit.subtitleAr;
-
+                <div className="grid grid-cols-2 gap-2">
+                  {(Object.keys(PRESET_CONFIGS) as VenueBlueprintPreset[]).map((key) => {
+                    const p = PRESET_CONFIGS[key];
+                    const Icon = p.icon;
+                    const active = selectedPreset === key;
                     return (
-                      <article
-                        key={unit.id}
-                        className="rounded-2xl border border-[#E4D8C5] dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 flex flex-col justify-between gap-4 hover:border-[#F97316]/80 transition-all soufra-surface-card soufra-tilt-card"
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setSelectedPreset(key)}
+                        className={`p-2.5 rounded-xl border text-start transition-colors flex items-center gap-2 ${
+                          active
+                            ? 'border-[#F97316] bg-[#F97316]/15 text-[#F5EDE0]'
+                            : 'border-[#254185] bg-[#0F2354]/70 text-[#C9BDA8] hover:border-[#F97316]/50'
+                        }`}
                       >
-                        <div className="space-y-3">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <h3 className="text-base font-extrabold text-[#0E2356] dark:text-white soufra-ink-heading">
-                                {title}
-                              </h3>
-                              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 line-clamp-2 soufra-ink-body">
-                                {tagline}
-                              </p>
-                            </div>
-                            <span className="text-[10px] font-extrabold px-2 py-1 rounded-lg bg-emerald-500/12 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 shrink-0 whitespace-nowrap">
-                              {isEn ? 'Free Offer' : 'مجانية مؤقتاً'}
-                            </span>
-                          </div>
-
-                          <UnitPreviewCard
-                            unitId={unit.id}
-                            lang={lang}
-                            accentHex={unit.accentHex}
-                          />
-
-                          <ul className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
-                            {(isEn ? unit.highlightsEn : unit.highlightsAr).slice(0, 3).map((hl, idx) => (
-                              <li key={idx} className="flex items-start gap-2">
-                                <Check className="w-3.5 h-3.5 text-[#F97316] shrink-0 mt-0.5" />
-                                <span>{hl}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-
-                        <div className="pt-3 border-t border-[#E6D9C3]/70 dark:border-slate-800 flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => onOpenUnit(unit.id)}
-                            className="flex-1 py-2.5 px-3 rounded-xl bg-[#0E2356] text-[#FAF6EE] dark:bg-[#F97316] dark:text-slate-950 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 hover:opacity-90 whitespace-nowrap soufra-accent-cta"
-                          >
-                            <span>{isEn ? 'Read Details & Try Free' : 'اعرف التفاصيل وجرّبها'}</span>
-                            <ArrowIcon className="w-3.5 h-3.5 shrink-0" />
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => void handleCopyUnitLink(unit.id)}
-                            title={isEn ? 'Copy unit link' : 'نسخ رابط الباقة'}
-                            className="p-2.5 rounded-xl border border-[#E4D8C5] dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[#F97316] transition-colors shrink-0"
-                          >
-                            {copiedUnitId === unit.id ? (
-                              <Check className="w-4 h-4 text-emerald-600" />
-                            ) : (
-                              <Copy className="w-4 h-4" />
-                            )}
-                          </button>
-                        </div>
-                      </article>
+                        <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[#F97316]' : 'text-[#C9BDA8]'}`} />
+                        <span className="text-[11px] font-bold leading-tight">
+                          {isEn ? p.labelEn : p.labelAr}
+                        </span>
+                      </button>
                     );
                   })}
                 </div>
-              </div>
-            </section>
-          )}
 
-          {/* 4. LIVE INTERACTIVE SYSTEM EXPLORER */}
-          {(resolvedSections.live_preview?.visible ?? true) && (
-            <section
-              id="tygos-live-preview"
-              className="relative overflow-hidden rounded-2xl border border-[#E4D8C5] dark:border-slate-800 bg-white dark:bg-[#0F172A] p-5 sm:p-6 space-y-5 soufra-surface-card rouh-reveal"
-            >
-              {renderSectionBackdrop(resolvedSections.live_preview)}
-              <div className="relative z-10 space-y-5">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-[#E4D8C5] dark:border-slate-800">
-                  <div>
-                    <div className="text-xs font-bold text-[#F97316]">
-                      {isEn
-                        ? resolvedSections.live_preview?.labelEn || '03 · Live Interactive Preview'
-                        : resolvedSections.live_preview?.labelAr || '03 · معاينة حية قبل التسجيل'}
-                    </div>
-                    <h2 className="text-lg sm:text-2xl font-extrabold text-[#0E2356] dark:text-white mt-0.5 soufra-ink-heading">
-                      {isEn
-                        ? 'Test Floor Plan, Hourly Sales, Dish Cost & Tax Ledger'
-                        : 'تصفّح الطاولات، مبيعات اليوم، تكلفة الطبق، والضرائب مباشرة'}
-                    </h2>
+                <div className="space-y-2 text-[11px] pt-1">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-[#C9BDA8] shrink-0">{isEn ? 'Stores:' : 'المخازن:'}</span>
+                    <span className="text-[#F5EDE0] font-semibold text-end">
+                      {(isEn ? activePreset.storesEn : activePreset.storesAr).join(' · ')}
+                    </span>
                   </div>
-
-                  <div className="flex flex-wrap p-1 rounded-xl border border-[#E4D8C5] dark:border-slate-700 bg-[#FAF6EE] dark:bg-[#0B1120] gap-1">
-                    {[
-                      { id: 'salaty_floor' as const, ar: 'خريطة الطاولات 16', en: '16-Table Floor' },
-                      { id: 'alqayed_kpi' as const, ar: 'مبيعات الساعات والأرباح', en: 'Hourly KPIs' },
-                      { id: 'taklefy_bom' as const, ar: 'تكلفة الأطباق', en: 'Recipe Cost' },
-                      { id: 'hesabaty_vat' as const, ar: 'القيود والضرائب 14%', en: 'Ledger & 14% VAT' },
-                    ].map((tab) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setExplorerMode(tab.id)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                          explorerMode === tab.id
-                            ? 'bg-[#0E2356] text-white dark:bg-[#F97316] dark:text-slate-950'
-                            : 'text-slate-600 dark:text-slate-300 hover:text-[#0E2356] dark:hover:text-white'
-                        }`}
-                      >
-                        {isEn ? tab.en : tab.ar}
-                      </button>
-                    ))}
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-[#C9BDA8] shrink-0">{isEn ? 'Screens:' : 'الشاشات:'}</span>
+                    <span className="text-[#F5EDE0] font-semibold text-end">
+                      {(isEn ? activePreset.screensEn : activePreset.screensAr).join(' · ')}
+                    </span>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-[#C9BDA8] shrink-0">{isEn ? 'Recipes:' : 'الوصفات:'}</span>
+                    <span className="text-[#F97316] font-bold text-end">
+                      {isEn ? activePreset.recipeModeEn : activePreset.recipeModeAr}
+                    </span>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-[#C9BDA8] shrink-0">{isEn ? 'Treasury:' : 'الخزينة:'}</span>
+                    <span className="text-[#EDE3D2] font-semibold text-end">
+                      {isEn ? activePreset.treasuryEn : activePreset.treasuryAr}
+                    </span>
                   </div>
                 </div>
 
-                {explorerMode === 'salaty_floor' && (
-                  <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-                    <div className="xl:col-span-8 space-y-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {(
-                            [
-                              { id: 'all', ar: 'الكل (16)', en: 'All (16)' },
-                              { id: 'free', ar: 'متاح (7)', en: 'Free (7)' },
-                              { id: 'occupied', ar: 'مشغول (6)', en: 'Occupied (6)' },
-                              { id: 'reserved', ar: 'محجوز (3)', en: 'Reserved (3)' },
-                            ] as const
-                          ).map((f) => (
-                            <button
-                              key={f.id}
-                              type="button"
-                              onClick={() => setFloorFilter(f.id)}
-                              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-                                floorFilter === f.id
-                                  ? 'bg-[#0E2356] text-white border-[#0E2356] dark:bg-[#F97316] dark:text-slate-950 dark:border-[#F97316]'
-                                  : 'bg-[#FAF6EE] dark:bg-slate-900 border-[#E4D8C5] dark:border-slate-700'
-                              }`}
-                            >
-                              {isEn ? f.en : f.ar}
-                            </button>
-                          ))}
-                        </div>
+                <div className="pt-2 border-t border-[#254185] flex items-center justify-between gap-2 text-[11px]">
+                  <span className="text-[#C9BDA8] leading-snug">
+                    {isEn ? activePreset.extrasEn : activePreset.extrasAr}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('tygos-adaptive')}
+                    className="text-[#F97316] font-bold shrink-0 hover:underline whitespace-nowrap"
+                  >
+                    {isEn ? 'Details' : 'التفاصيل'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
 
-                        <button
-                          type="button"
-                          onClick={() => onEnterDemoWorkspace('cashier_pos', 'admin')}
-                          className="px-3.5 py-1.5 rounded-xl bg-[#F97316] text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 hover:opacity-90"
-                        >
-                          <Play className="w-3.5 h-3.5" />
-                          <span>{isEn ? 'Open Full Salaty POS' : 'فتح شاشة الكاشير الكاملة'}</span>
-                        </button>
-                      </div>
+          {/* ═══════════════════ 2. ADAPTIVE ARCHITECTURE ═══════════════════ */}
+          <section id="tygos-adaptive" className="rouh-reveal space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#DDD0B8] dark:border-[#254185] pb-2.5">
+              <div className="space-y-0.5">
+                <div className="text-[11px] font-bold text-[#EA6A10] dark:text-[#F97316]">
+                  {isEn ? 'ADAPTIVE SETUP WIZARD' : 'معالج التكيّف الذكي'}
+                </div>
+                <h2 className="text-base sm:text-lg font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0]">
+                  {isEn
+                    ? 'Simple for small venues, complete for multi-branch chains'
+                    : 'بسيط للمكان الصغير ومتكامل للسلاسل والفنادق الكبرى'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => onEnterDemoWorkspace('adaptive_setup')}
+                className="text-xs font-extrabold text-[#0F2354] dark:text-[#F97316] hover:underline inline-flex items-center gap-1 whitespace-nowrap"
+              >
+                <span>{isEn ? 'Open Setup Wizard' : 'جرّب معالج التكيّف'}</span>
+                <ArrowIcon className="w-3.5 h-3.5" />
+              </button>
+            </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                        {filteredDemoTables.map((tb) => {
-                          const isSelected = selectedDemoTable === tb.id;
-                          const styleCls =
-                            tb.status === 'occupied'
-                              ? 'bg-[#0E2356] text-white border-[#0E2356]'
-                              : tb.status === 'reserved'
-                                ? 'bg-[#F97316] text-white border-[#F97316]'
-                                : 'bg-[#FAF6EE] dark:bg-slate-900 text-[#0E2356] dark:text-slate-100 border-[#E4D8C5] dark:border-slate-700';
-
-                          return (
-                            <button
-                              key={tb.id}
-                              type="button"
-                              onClick={() => setSelectedDemoTable(tb.id)}
-                              className={`p-3.5 rounded-xl border text-start transition-transform ${styleCls} ${
-                                isSelected ? 'ring-2 ring-[#F97316] ring-offset-2 dark:ring-offset-slate-900' : ''
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-sm font-black tabular-nums">{tb.id}</span>
-                                <span className="text-[11px] font-bold opacity-90">
-                                  {tb.status === 'occupied'
-                                    ? isEn
-                                      ? 'Occupied'
-                                      : 'مشغولة'
-                                    : tb.status === 'reserved'
-                                      ? isEn
-                                        ? 'Reserved'
-                                        : 'محجوزة'
-                                      : isEn
-                                        ? 'Free'
-                                        : 'متاحة'}
-                                </span>
-                              </div>
-                              <div className="text-[11px] mt-2 font-mono tabular-nums opacity-90" dir="ltr">
-                                {tb.status === 'occupied'
-                                  ? `${tb.duration} · ${tb.check} ${currency} · ${tb.guests}g`
-                                  : tb.status === 'reserved'
-                                    ? `${tb.duration} · ${tb.guests} guests`
-                                    : `Seats: ${tb.seats}`}
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="xl:col-span-4 rounded-2xl border border-[#E4D8C5] dark:border-slate-800 bg-[#FAF6EE] dark:bg-[#0B1120] p-4 space-y-4">
-                      <div className="flex items-center justify-between border-b border-[#E4D8C5] dark:border-slate-800 pb-3">
-                        <div>
-                          <div className="text-xs font-bold text-[#F97316]">
-                            {isEn ? 'Selected Table Inspector' : 'تفاصيل الطاولة المحددة'}
-                          </div>
-                          <div className="text-lg font-black text-[#0E2356] dark:text-white">
-                            {activeDemoTableObj.id} ·{' '}
-                            {activeDemoTableObj.status === 'occupied'
-                              ? isEn
-                                ? 'Active Check'
-                                : 'شيك مفتوح'
-                              : activeDemoTableObj.status === 'reserved'
-                                ? isEn
-                                  ? 'Reserved'
-                                  : 'حجز مؤكد'
-                                : isEn
-                                  ? 'Ready for Seating'
-                                  : 'جاهزة لاستقبال الضيوف'}
-                          </div>
-                        </div>
-                        <BookOpen className="w-5 h-5 text-[#F97316]" />
-                      </div>
-
-                      <div className="space-y-2 text-xs">
-                        <div className="flex justify-between">
-                          <span className="text-slate-500">{isEn ? 'Seats Capacity' : 'عدد المقاعد'}</span>
-                          <span className="font-mono font-bold tabular-nums">{activeDemoTableObj.seats}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-slate-500">{isEn ? 'Current Open Total' : 'إجمالي الشيك الحالي'}</span>
-                          <span className="font-mono font-black text-[#F97316] tabular-nums" dir="ltr">
-                            {activeDemoTableObj.check} {currency}
-                          </span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-slate-500">{isEn ? 'Split Checks & QR' : 'فصل الشيك وطلبات QR'}</span>
-                          <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                            {isEn ? 'Synced with Soufra' : 'مربوط مع سفرة QR'}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 gap-2 pt-2">
-                        <button
-                          type="button"
-                          onClick={() => onEnterDemoWorkspace('cashier_pos', 'admin')}
-                          className="w-full py-2.5 px-3 rounded-xl bg-[#0E2356] text-white dark:bg-[#F97316] dark:text-slate-950 text-xs font-extrabold hover:opacity-90"
-                        >
-                          {isEn ? 'Open Live POS & Settle Check' : 'فتح الكاشير وإدارة الشيكات'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onOpenUnit('salaty')}
-                          className="w-full py-2 px-3 rounded-xl border border-[#D8CBB4] dark:border-slate-700 text-xs font-bold hover:border-[#F97316]"
-                        >
-                          {isEn ? 'Read Full Salaty Unit Page (/u/salaty)' : 'استكشاف باقة صالتي الكاملة (/u/salaty)'}
-                        </button>
-                      </div>
-                    </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              {[
+                {
+                  num: '01',
+                  Icon: ChefHat,
+                  titleAr: 'هيكل المطابخ والمحطات',
+                  titleEn: 'Kitchen & Station Topology',
+                  descAr: 'مطبخ واحد أو مطبخ تجهيزات وتشغيل أو مطبخ مركزي، مع توجيه الطلبات لشاشة كل محطة بوضوح.',
+                  descEn: 'Single kitchen, prep and line, or central commissary with clear ticket routing per station.',
+                },
+                {
+                  num: '02',
+                  Icon: Layers,
+                  titleAr: 'سلسلة المخازن المتدرجة',
+                  titleEn: 'Hierarchical Stores',
+                  descAr: 'من المورد للمخزن الرئيسي ثم الفرعي ثم التجهيزات ثم مخزن التشغيل بدون خصم عشوائي.',
+                  descEn: 'Supplier to main store to sub-store to prep kitchen to operating station stores.',
+                },
+                {
+                  num: '03',
+                  Icon: Flame,
+                  titleAr: 'كروت تصنيع أو تفكيك تلقائي',
+                  titleEn: 'Batch Orders or Backflushing',
+                  descAr: 'أوامر تصنيع يومية للصوصات والتتبيلات بمعامل تصافي، أو تفكيك تلقائي لحظي عند البيع.',
+                  descEn: 'Daily production orders with yield percentages or automatic deduction on every sale.',
+                },
+                {
+                  num: '04',
+                  Icon: Landmark,
+                  titleAr: 'ثلاث خزائن وذمم مستقلة',
+                  titleEn: 'Three-Tier Treasury',
+                  descAr: 'درج الكاشير بجرد أعمى ثم الخزينة الفرعية ثم الخزينة الرئيسية مع عزل ذمة كل فرع.',
+                  descEn: 'Cashier drawer with blind close, branch safe, and headquarters treasury with isolated balances.',
+                },
+              ].map((item) => (
+                <div
+                  key={item.num}
+                  className="p-4 rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-[#FCF8F0] dark:bg-[#0F2354] space-y-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <item.Icon className="w-4 h-4 text-[#EA6A10] dark:text-[#F97316]" />
+                    <span className="font-mono text-[11px] font-bold text-[#626B80] dark:text-[#B9AC96]">
+                      {item.num}
+                    </span>
                   </div>
-                )}
+                  <h3 className="text-xs sm:text-[13px] font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0]">
+                    {isEn ? item.titleEn : item.titleAr}
+                  </h3>
+                  <p className="text-[11px] text-[#4A556E] dark:text-[#C9BDA8] leading-relaxed">
+                    {isEn ? item.descEn : item.descAr}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
 
-                {explorerMode === 'alqayed_kpi' && (
-                  <div className="space-y-5">
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                      <div className="p-4 rounded-xl border border-[#E4D8C5] dark:border-slate-800 bg-[#FAF6EE] dark:bg-slate-900">
-                        <div className="text-xs font-bold text-slate-500">{isEn ? 'Revenue' : 'المبيعات الحية'}</div>
-                        <div className="text-2xl font-black font-mono mt-1.5 tabular-nums" dir="ltr">
-                          {Math.round(financialSummary.revenue).toLocaleString()} {currency}
-                        </div>
+          {/* ═══════════════════ 3. INTERACTIVE 5-TAB LIVE EXPLORER ═══════════════════ */}
+          <section
+            id="tygos-explorer"
+            className="rouh-reveal rounded-3xl border border-[#DDD0B8] dark:border-[#254185] bg-[#FCF8F0] dark:bg-[#0F2354] overflow-hidden shadow-sm"
+          >
+            <div className="px-5 py-3.5 border-b border-[#DDD0B8] dark:border-[#254185] bg-[#EFE5D4]/60 dark:bg-[#081536]/70 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm sm:text-base font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0]">
+                  {isEn ? 'Interactive System Explorer' : 'استكشف شاشات المنظومة مباشرة'}
+                </h2>
+                <p className="text-[11px] text-[#4A556E] dark:text-[#C9BDA8]">
+                  {isEn
+                    ? 'Switch tabs to test captain floor ranges, automatic sold-out override, treasury, hotel suite, and reports.'
+                    : 'بدّل بين التبويبات لتجربة تقسيم الكباتن، الإخفاء التلقائي للنواقص، الخزائن، الفنادق والتقارير.'}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: 'salaty_floor' as const, ar: 'الصالة وتوزيع الكباتن', en: 'Floor & Captains' },
+                  { id: 'taklefy_bom' as const, ar: 'التحضيرات والنواقص', en: 'Prep & Sold-Out' },
+                  { id: 'hesabaty_vat' as const, ar: 'الخزائن والضرائب', en: 'Treasury & Tax' },
+                  { id: 'hospitality_suite' as const, ar: 'الفنادق والتوصيل', en: 'Hotels & Delivery' },
+                  { id: 'alqayed_kpi' as const, ar: 'التقارير والربحية', en: 'Analytics' },
+                ].map((tab) => {
+                  const active = explorerTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setExplorerTab(tab.id)}
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-[#0F2354] text-[#F5EDE0] dark:bg-[#F97316] dark:text-[#081536]'
+                          : 'text-[#4A556E] dark:text-[#D5C9B5] hover:bg-[#DDD0B8]/50 dark:hover:bg-[#152E6B]'
+                      }`}
+                    >
+                      {isEn ? tab.en : tab.ar}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="p-5 sm:p-6">
+              {explorerTab === 'salaty_floor' && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                  <div className="lg:col-span-8 space-y-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs font-bold text-[#0B1E4B] dark:text-[#F5EDE0]">
+                        {isEn
+                          ? 'Strict table-range scoping for captains inside every hall'
+                          : 'تقسيم صارم لنطاق طاولات الكباتن داخل كل صالة'}
                       </div>
-                      <div className="p-4 rounded-xl border border-[#E4D8C5] dark:border-slate-800 bg-[#FAF6EE] dark:bg-slate-900">
-                        <div className="text-xs font-bold text-slate-500">{isEn ? 'Food Cost %' : 'تكلفة الطعام %'}</div>
-                        <div className="text-2xl font-black font-mono text-[#F97316] mt-1.5 tabular-nums" dir="ltr">
-                          {financialSummary.foodCostPct.toFixed(1)}%
-                        </div>
-                      </div>
-                      <div className="p-4 rounded-xl border border-[#E4D8C5] dark:border-slate-800 bg-[#FAF6EE] dark:bg-slate-900">
-                        <div className="text-xs font-bold text-slate-500">{isEn ? 'Labor Ratio %' : 'نسبة العمالة %'}</div>
-                        <div className="text-2xl font-black font-mono mt-1.5 tabular-nums" dir="ltr">
-                          {financialSummary.laborCostPct.toFixed(1)}%
-                        </div>
-                      </div>
-                      <div className="p-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10">
-                        <div className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                          {isEn ? 'Net Profit' : 'صافي الربح الفعلي'}
-                        </div>
-                        <div className="text-2xl font-black font-mono text-emerald-700 dark:text-emerald-300 mt-1.5 tabular-nums" dir="ltr">
-                          {Math.round(financialSummary.netProfit).toLocaleString()} {currency}
-                        </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {[
+                          { id: 'all' as const, ar: 'الكل', en: 'All' },
+                          { id: 'indoor' as const, ar: 'داخلي · أحمد (١–٦)', en: 'Indoor · Ahmed (1–6)' },
+                          { id: 'outdoor' as const, ar: 'خارجي · كريم (٧–١٠)', en: 'Outdoor · Karim (7–10)' },
+                          { id: 'vip' as const, ar: 'كبار الشخصيات · سامح', en: 'Private Lounge · Sameh' },
+                        ].map((z) => (
+                          <button
+                            key={z.id}
+                            type="button"
+                            onClick={() => setFloorZoneFilter(z.id)}
+                            className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
+                              floorZoneFilter === z.id
+                                ? 'border-[#EA6A10] bg-[#EA6A10] text-white dark:border-[#F97316] dark:bg-[#F97316] dark:text-[#081536]'
+                                : 'border-[#DDD0B8] dark:border-[#254185] text-[#4A556E] dark:text-[#D5C9B5]'
+                            }`}
+                          >
+                            {isEn ? z.en : z.ar}
+                          </button>
+                        ))}
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-end">
-                      <div className="lg:col-span-8 p-4 rounded-xl border border-[#E4D8C5] dark:border-slate-800 bg-[#FAF6EE]/60 dark:bg-slate-900 space-y-3">
-                        <div className="flex items-center justify-between text-xs font-bold">
-                          <span>{isEn ? 'Sales by Hour · Peak at 12PM' : 'توزيع المبيعات بالساعة · ذروة 12 ظهراً'}</span>
-                          <span className="font-mono text-[#F97316] tabular-nums">1,320 {currency} Peak</span>
-                        </div>
-                        <div className="grid grid-cols-8 gap-2 h-36 items-end pt-3" dir="ltr">
-                          {HOURLY_BARS.map((bar) => (
-                            <div key={bar.label} className="flex flex-col items-center gap-1 h-full justify-end">
-                              <div
-                                className={`w-full rounded-t-lg transition-all ${
-                                  bar.peak ? 'bg-[#F97316]' : 'bg-[#0E2356] dark:bg-sky-600'
-                                }`}
-                                style={{ height: `${Math.round((bar.val / 1320) * 100)}%` }}
-                              />
-                              <span className="text-[10px] font-mono text-slate-500">{bar.label}</span>
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+                      {visibleFloorTables.map((t) => {
+                        const isSelected = selectedTable.id === t.id;
+                        const statusStyle =
+                          t.status === 'occupied'
+                            ? 'border-[#EA6A10]/60 bg-[#EA6A10]/10 dark:border-[#F97316]/60 dark:bg-[#F97316]/15'
+                            : t.status === 'reserved'
+                              ? 'border-[#0F2354]/40 bg-[#0F2354]/8 dark:border-[#5D82D6]/50 dark:bg-[#152E6B]'
+                              : 'border-[#DDD0B8] dark:border-[#254185] bg-white/70 dark:bg-[#081536]/60';
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => setSelectedTableId(t.id)}
+                            className={`p-3 rounded-xl border text-start transition-all ${statusStyle} ${
+                              isSelected ? 'ring-2 ring-[#EA6A10] dark:ring-[#F97316]' : ''
+                            }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="font-mono font-extrabold text-xs text-[#0B1E4B] dark:text-[#F5EDE0]">
+                                {isEn ? `Table ${t.id}` : `طاولة ${t.id}`}
+                              </span>
+                              <span className="text-[10px] text-[#4A556E] dark:text-[#C9BDA8]">
+                                {t.seats} {isEn ? 'seats' : 'مقاعد'}
+                              </span>
                             </div>
-                          ))}
-                        </div>
-                      </div>
+                            <div className="mt-1 text-[10px] font-semibold text-[#626B80] dark:text-[#B9AC96]">
+                              {isEn ? t.captainEn : t.captainAr} ·{' '}
+                              {t.status === 'occupied'
+                                ? isEn
+                                  ? 'Open'
+                                  : 'مفتوحة'
+                                : t.status === 'reserved'
+                                  ? isEn
+                                    ? 'Reserved'
+                                    : 'محجوزة'
+                                  : isEn
+                                    ? 'Available'
+                                    : 'متاحة'}
+                            </div>
+                            {t.check > 0 && (
+                              <div className="mt-1 font-mono text-xs font-extrabold text-[#0B1E4B] dark:text-[#F97316] tabular-nums">
+                                {t.check.toLocaleString()} {currency}
+                              </div>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
 
-                      <div className="lg:col-span-4 space-y-2.5">
-                        <button
-                          type="button"
-                          onClick={() => onOpenUnit('alqayed')}
-                          className="w-full py-3 px-4 rounded-xl bg-[#0E2356] text-white dark:bg-[#F97316] dark:text-slate-950 text-xs font-extrabold inline-flex items-center justify-center gap-2"
+                  <div className="lg:col-span-4 rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-[#F5EEE1] dark:bg-[#081536] p-4 space-y-3">
+                    <div className="flex items-center justify-between border-b border-[#DDD0B8] dark:border-[#254185] pb-2">
+                      <span className="text-xs font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0]">
+                        {isEn ? `Table ${selectedTable.id} Ticket Routing` : `توجيه طلبات طاولة ${selectedTable.id}`}
+                      </span>
+                      <span className="text-[11px] font-bold text-[#EA6A10] dark:text-[#F97316]">
+                        {isEn ? selectedTable.captainEn : selectedTable.captainAr}
+                      </span>
+                    </div>
+                    <div className="space-y-2 text-xs">
+                      {[
+                        { stAr: 'المطبخ الرئيسي', stEn: 'Main Kitchen', itemAr: 'مشويات مشكلة عائلية', itemEn: 'Family Mixed Grill', qty: 1 },
+                        { stAr: 'قسم المشروبات', stEn: 'Beverage Station', itemAr: 'ليمون نعناع طازج', itemEn: 'Fresh Lemon Mint', qty: 2 },
+                        { stAr: 'قسم الحلواني', stEn: 'Pastry Station', itemAr: 'تشيز كيك بالتوت', itemEn: 'Berry Cheesecake', qty: 1 },
+                      ].map((row) => (
+                        <div
+                          key={row.stEn}
+                          className="p-2.5 rounded-xl bg-[#FCF8F0] dark:bg-[#0F2354] border border-[#DDD0B8] dark:border-[#254185] flex items-center justify-between gap-2"
                         >
-                          <BarChart3 className="w-4 h-4" />
-                          <span>{isEn ? 'Open Al Qayed Unit Page' : 'صفحة باقة القائد BI'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={onOpenCostSimulator}
-                          className="w-full py-2.5 px-4 rounded-xl border border-[#D8CBB4] dark:border-slate-700 text-xs font-bold inline-flex items-center justify-center gap-2 hover:border-[#F97316]"
-                        >
-                          <Sliders className="w-4 h-4 text-[#F97316]" />
-                          <span>{isEn ? 'Launch Price & Margin Simulator' : 'تشغيل حاسبة الأسعار والأرباح'}</span>
-                        </button>
+                          <div>
+                            <div className="font-bold text-[#0B1E4B] dark:text-[#F5EDE0]">
+                              {row.qty}× {isEn ? row.itemEn : row.itemAr}
+                            </div>
+                            <div className="text-[10px] text-[#626B80] dark:text-[#C9BDA8]">
+                              {isEn ? `Sent directly to ${row.stEn}` : `يُوجّه مباشرة إلى ${row.stAr}`}
+                            </div>
+                          </div>
+                          <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-[#4A556E] dark:text-[#C9BDA8] leading-relaxed">
+                      {isEn
+                        ? 'Guests can call their captain to order, ask for water and cutlery, request a printed menu, clean the table, or request the bill.'
+                        : 'يقدر الضيف من المنيو يطلب كابتن للأوردر، أو مياه وأدوات مائدة، أو منيو ورقي، أو تنظيف الطاولة، أو الفاتورة نقداً أو بالبطاقة.'}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {explorerTab === 'taklefy_bom' && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+                  <div className="lg:col-span-5 rounded-2xl overflow-hidden border border-[#DDD0B8] dark:border-[#254185] aspect-[4/3] relative">
+                    <img
+                      src={prepKitchenImg}
+                      alt={isEn ? 'Prep kitchen station' : 'محطة تجهيزات ومطبخ تحضير'}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#081536]/90 to-transparent p-4 text-[#F5EDE0]">
+                      <div className="text-xs font-extrabold">
+                        {isEn ? 'Sub-Recipes & Yield Control' : 'كارت التحضير ومعامل التصافي'}
+                      </div>
+                      <div className="text-[11px] text-[#C9BDA8]">
+                        {isEn
+                          ? 'Real-time station deduction the moment an order is sent.'
+                          : 'خصم الخامات لحظة إرسال الطلب للمطبخ وليس عند إغلاق الفاتورة.'}
                       </div>
                     </div>
                   </div>
-                )}
 
-                {explorerMode === 'taklefy_bom' && activeRecipe && recipeCostBreakdown && (
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                    <div className="lg:col-span-5 space-y-2">
-                      <div className="text-xs font-extrabold text-slate-500">
-                        {isEn ? 'Select a Live Recipe (BOM):' : 'اختر وصفة طبق لحساب تكلفتها الحقيقية:'}
-                      </div>
-                      {recipes.map((rec, idx) => (
-                        <button
-                          key={rec.id}
-                          type="button"
-                          onClick={() => setSelectedRecipeIdx(idx)}
-                          className={`w-full p-3 rounded-xl border text-start flex items-center justify-between text-xs transition-colors ${
-                            idx === selectedRecipeIdx
-                              ? 'border-[#F97316] bg-[#FAF6EE] dark:bg-slate-900 font-extrabold'
-                              : 'border-[#E4D8C5] dark:border-slate-800 hover:border-slate-400'
+                  <div className="lg:col-span-7 space-y-3.5">
+                    <div className="p-4 rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-[#F5EEE1] dark:bg-[#081536] space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0]">
+                            {isEn ? 'Automatic Sold-Out Hiding & Chef Override' : 'محاكاة الإخفاء التلقائي للصنف النافد وموافقة الشيف'}
+                          </div>
+                          <div className="text-[11px] text-[#4A556E] dark:text-[#C9BDA8]">
+                            {isEn
+                              ? 'Deduct an order and watch availability update across the menu and cashier.'
+                              : 'جرّب خصم طلب وشاهد كيف يختفي الصنف تلقائياً عند نفاد الرصيد.'}
+                          </div>
+                        </div>
+                        <span
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold ${
+                            isDishAuto86Blocked
+                              ? 'bg-rose-600 text-white'
+                              : auto86ChefOverrideCount > 0 && auto86StockRemaining === 0
+                                ? 'bg-[#F97316] text-[#081536]'
+                                : 'bg-emerald-600 text-white'
                           }`}
                         >
-                          <span>{isEn ? rec.nameEn : rec.nameAr}</span>
-                          <span className="font-mono text-[#F97316] tabular-nums" dir="ltr">
-                            {rec.sellingPrice} {currency}
-                          </span>
-                        </button>
-                      ))}
-                      <button
-                        type="button"
-                        onClick={() => onOpenUnit('taklefy')}
-                        className="w-full py-2.5 px-4 rounded-xl bg-[#0E2356] text-white dark:bg-[#F97316] dark:text-slate-950 text-xs font-extrabold mt-2"
-                      >
-                        {isEn ? 'Open Full Taklefy Studio (/u/taklefy)' : 'فتح صفحة باقة تكاليفي (/u/taklefy)'}
-                      </button>
-                    </div>
-
-                    <div className="lg:col-span-7 p-4 rounded-2xl border border-[#E4D8C5] dark:border-slate-800 bg-[#FAF6EE] dark:bg-[#0B1120] space-y-4">
-                      <div className="flex items-center justify-between border-b border-[#E4D8C5] dark:border-slate-800 pb-3">
-                        <div>
-                          <h3 className="text-sm font-extrabold">{isEn ? activeRecipe.nameEn : activeRecipe.nameAr}</h3>
-                          <p className="text-[11px] text-slate-500">
-                            {isEn ? 'Weighted Average Cost + Waste + Direct Prep Labor' : 'حساب التكلفة بالمتوسط المرجح + الهدر + عمالة التحضير'}
-                          </p>
-                        </div>
-                        <span className="text-sm font-mono font-black text-emerald-600 tabular-nums" dir="ltr">
-                          {recipeCostBreakdown.foodCostPercent.toFixed(1)}% Food Cost
+                          {isDishAuto86Blocked
+                            ? isEn
+                              ? 'SOLD OUT · HIDDEN'
+                              : 'موقوف تلقائياً من المنيو'
+                            : auto86ChefOverrideCount > 0 && auto86StockRemaining === 0
+                              ? isEn
+                                ? `CHEF OVERRIDE (+${auto86ChefOverrideCount})`
+                                : `تشغيل استثنائي (${auto86ChefOverrideCount}+)`
+                              : isEn
+                                ? `AVAILABLE (${auto86StockRemaining})`
+                                : `متاح (${auto86StockRemaining} طلبات)`}
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-3 text-xs">
-                        <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-[#E4D8C5] dark:border-slate-800">
-                          <div className="text-[10px] text-slate-500">{isEn ? 'Ingredients Cost' : 'تكلفة الخامات'}</div>
-                          <div className="text-base font-black font-mono mt-1 tabular-nums" dir="ltr">
-                            {recipeCostBreakdown.ingredientCostPerServing.toFixed(1)} {currency}
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (auto86StockRemaining > 0) {
+                              setAuto86StockRemaining((v) => v - 1);
+                            } else if (auto86ChefOverrideCount > 0) {
+                              setAuto86ChefOverrideCount((v) => v - 1);
+                            }
+                          }}
+                          disabled={isDishAuto86Blocked}
+                          className="px-3.5 py-2 rounded-xl bg-[#0F2354] text-[#F5EDE0] dark:bg-[#F97316] dark:text-[#081536] text-xs font-extrabold disabled:opacity-40"
+                        >
+                          {isEn ? 'Send Order to Kitchen (-1)' : 'إرسال طلب للمطبخ (-1)'}
+                        </button>
+
+                        {auto86StockRemaining === 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setAuto86ChefOverrideCount((v) => v + 2)}
+                            className="px-3.5 py-2 rounded-xl border border-[#EA6A10] text-[#EA6A10] dark:border-[#F97316] dark:text-[#F97316] text-xs font-extrabold hover:bg-[#F97316]/10"
+                          >
+                            {isEn ? 'Chef Override: Allow 2 More' : 'قرار الشيف: اسمح بطلبين إضافيين'}
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAuto86StockRemaining(2);
+                            setAuto86ChefOverrideCount(0);
+                          }}
+                          className="px-3 py-2 rounded-xl border border-[#DDD0B8] dark:border-[#254185] text-xs font-semibold text-[#4A556E] dark:text-[#C9BDA8]"
+                        >
+                          {isEn ? 'Restock (2)' : 'إعادة توريد (2)'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {sampleRecipe && (
+                      <div className="p-4 rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-white/80 dark:bg-[#081536]/70 flex flex-wrap items-center justify-between gap-4 text-xs">
+                        <div>
+                          <div className="text-[#626B80] dark:text-[#C9BDA8] text-[11px]">
+                            {isEn ? 'Sample Recipe Card' : 'عينة حية من كارت وصفة داخل النظام'}
+                          </div>
+                          <div className="font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0] text-sm">
+                            {isEn ? sampleRecipe.recipe.nameEn : sampleRecipe.recipe.nameAr}
                           </div>
                         </div>
-                        <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-[#E4D8C5] dark:border-slate-800">
-                          <div className="text-[10px] text-slate-500">{isEn ? 'True Unit Cost' : 'التكلفة الحقيقية'}</div>
-                          <div className="text-base font-black font-mono mt-1 tabular-nums text-[#F97316]" dir="ltr">
-                            {recipeCostBreakdown.trueProductCost.toFixed(1)} {currency}
+                        <div className="flex items-center gap-5 font-mono tabular-nums">
+                          <div>
+                            <div className="text-[10px] text-[#626B80] dark:text-[#C9BDA8]">{isEn ? 'Cost' : 'التكلفة'}</div>
+                            <div className="font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0]">
+                              {sampleRecipe.cost.trueProductCost.toFixed(1)} {currency}
+                            </div>
                           </div>
-                        </div>
-                        <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-[#E4D8C5] dark:border-slate-800">
-                          <div className="text-[10px] text-slate-500">{isEn ? 'Gross Profit / Dish' : 'ربح الطبق الصافي'}</div>
-                          <div className="text-base font-black font-mono mt-1 tabular-nums text-emerald-600" dir="ltr">
-                            {recipeCostBreakdown.grossMargin.toFixed(1)} {currency}
+                          <div>
+                            <div className="text-[10px] text-[#626B80] dark:text-[#C9BDA8]">{isEn ? 'Price' : 'سعر البيع'}</div>
+                            <div className="font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0]">
+                              {sampleRecipe.recipe.sellingPrice.toFixed(1)} {currency}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] text-[#626B80] dark:text-[#C9BDA8]">{isEn ? 'Food Cost' : 'نسبة التكلفة'}</div>
+                            <div className="font-extrabold text-[#EA6A10] dark:text-[#F97316]">
+                              {sampleRecipe.cost.foodCostPercent.toFixed(1)}%
+                            </div>
                           </div>
                         </div>
                       </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {explorerTab === 'hesabaty_vat' && (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {[
+                    {
+                      stepAr: 'المستوى الأول',
+                      stepEn: 'First Tier',
+                      titleAr: 'خزينة درج الكاشير',
+                      titleEn: 'Cashier Drawer',
+                      descAr: 'تستقبل مقبوضات الوردية وتُقفل بجرد أعمى مع تسجيل مصاريف الدرج والفروقات.',
+                      descEn: 'Collects shift tenders, enforces blind close counting, and records drawer expenses.',
+                    },
+                    {
+                      stepAr: 'المستوى الثاني',
+                      stepEn: 'Second Tier',
+                      titleAr: 'الخزينة الفرعية للفرع',
+                      titleEn: 'Branch Safe',
+                      descAr: 'تستلم التوريدات من كل وردية كاشير داخل الفرع مع فصل حسابات كل فرع.',
+                      descEn: 'Receives cashier shift drops per branch with isolated payables and reconciliation.',
+                    },
+                    {
+                      stepAr: 'المستوى الثالث',
+                      stepEn: 'Third Tier',
+                      titleAr: 'الخزينة الرئيسية',
+                      titleEn: 'Main Treasury',
+                      descAr: 'تجمع الإيداعات والضرائب وفواتير الموردين والرواتب تلقائياً في دليل الحسابات.',
+                      descEn: 'Consolidates branch deposits, taxes, supplier invoices, and payroll automatically.',
+                    },
+                  ].map((t) => (
+                    <div
+                      key={t.stepEn}
+                      className="p-4 rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-[#F5EEE1] dark:bg-[#081536] space-y-1.5"
+                    >
+                      <div className="text-[11px] font-bold text-[#EA6A10] dark:text-[#F97316]">
+                        {isEn ? t.stepEn : t.stepAr}
+                      </div>
+                      <div className="text-sm font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0]">
+                        {isEn ? t.titleEn : t.titleAr}
+                      </div>
+                      <p className="text-xs text-[#4A556E] dark:text-[#C9BDA8] leading-relaxed">
+                        {isEn ? t.descEn : t.descAr}
+                      </p>
+                    </div>
+                  ))}
+                  <div className="md:col-span-3 p-4 rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-white/80 dark:bg-[#081536]/80 flex flex-wrap items-center justify-between gap-4 text-xs">
+                    <span className="font-bold text-[#0B1E4B] dark:text-[#F5EDE0]">
+                      {isEn ? 'Live Sample Ledger Summary' : 'لقطة حية من القيود المالية التلقائية'}
+                    </span>
+                    <div className="flex flex-wrap gap-6 font-mono tabular-nums">
+                      <span>
+                        <span className="text-[#626B80] dark:text-[#C9BDA8]">{isEn ? 'Revenue: ' : 'الإيرادات: '}</span>
+                        <strong className="text-[#0B1E4B] dark:text-[#F5EDE0]">
+                          {financialSummary.revenue.toLocaleString()} {currency}
+                        </strong>
+                      </span>
+                      <span>
+                        <span className="text-[#626B80] dark:text-[#C9BDA8]">{isEn ? 'Net Tax: ' : 'صافي الضريبة: '}</span>
+                        <strong className="text-[#EA6A10] dark:text-[#F97316]">
+                          {financialSummary.netVat.toLocaleString()} {currency}
+                        </strong>
+                      </span>
                     </div>
                   </div>
-                )}
+                </div>
+              )}
 
-                {explorerMode === 'hesabaty_vat' && (
-                  <div className="space-y-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                      <div className="p-4 rounded-xl border border-[#E4D8C5] dark:border-slate-800 bg-[#FAF6EE] dark:bg-slate-900">
-                        <div className="text-xs text-slate-500">{isEn ? 'Output VAT (Sales 14%)' : 'ضريبة المخرجات (المبيعات 14%)'}</div>
-                        <div className="text-xl font-black font-mono mt-1 tabular-nums" dir="ltr">
-                          {financialSummary.outputVat.toFixed(2)} {currency}
-                        </div>
-                      </div>
-                      <div className="p-4 rounded-xl border border-[#E4D8C5] dark:border-slate-800 bg-[#FAF6EE] dark:bg-slate-900">
-                        <div className="text-xs text-slate-500">{isEn ? 'Input VAT (Purchases)' : 'ضريبة المدخلات (المشتريات)'}</div>
-                        <div className="text-xl font-black font-mono text-emerald-600 mt-1 tabular-nums" dir="ltr">
-                          {financialSummary.inputVat.toFixed(2)} {currency}
-                        </div>
-                      </div>
-                      <div className="p-4 rounded-xl border border-[#F97316]/50 bg-[#F97316]/10">
-                        <div className="text-xs font-bold text-[#F97316]">{isEn ? 'Net VAT Payable' : 'صافي الضريبة المستحقة'}</div>
-                        <div className="text-xl font-black font-mono text-[#F97316] mt-1 tabular-nums" dir="ltr">
-                          {financialSummary.netVat.toFixed(2)} {currency}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="overflow-x-auto rounded-xl border border-[#E4D8C5] dark:border-slate-800">
-                      <table className="w-full text-start text-xs">
-                        <thead className="bg-[#FAF6EE] dark:bg-[#0B1120] border-b border-[#E4D8C5] dark:border-slate-800 font-bold">
-                          <tr>
-                            <th className="py-2.5 px-3 text-start">{isEn ? 'Journal #' : 'رقم القيد'}</th>
-                            <th className="py-2.5 px-3 text-start">{isEn ? 'Source' : 'المصدر'}</th>
-                            <th className="py-2.5 px-3 text-start">{isEn ? 'Description' : 'البيان المحاسبي'}</th>
-                            <th className="py-2.5 px-3 text-end">{isEn ? 'Amount' : 'الإجمالي'}</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#E4D8C5] dark:divide-slate-800">
-                          {journals.slice(0, 3).map((je) => (
-                            <tr key={je.id}>
-                              <td className="py-2.5 px-3 font-mono font-bold text-[#F97316]">{je.entryNumber}</td>
-                              <td className="py-2.5 px-3 font-mono text-[11px]">{je.sourceModule}</td>
-                              <td className="py-2.5 px-3">{isEn ? je.descriptionEn : je.descriptionAr}</td>
-                              <td className="py-2.5 px-3 text-end font-mono font-bold tabular-nums" dir="ltr">
-                                {je.totalAmount.toLocaleString()} {currency}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => onOpenUnit('hesabaty')}
-                        className="px-4 py-2.5 rounded-xl bg-[#0E2356] text-white dark:bg-[#F97316] dark:text-slate-950 text-xs font-extrabold"
+              {explorerTab === 'hospitality_suite' && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                  <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    {[
+                      {
+                        Icon: Hotel,
+                        titleAr: 'إدارة الفنادق والغرف',
+                        titleEn: 'Hotel Rooms & Billing',
+                        descAr: 'ترحيل مباشر لفواتير المطعم والمقاهي على رقم الغرفة مع تسجيل الدخول والمغادرة.',
+                        descEn: 'Post restaurant and outlet checks directly onto guest room folios at checkout.',
+                      },
+                      {
+                        Icon: UtensilsCrossed,
+                        titleAr: 'القاعات والبوفيهات والفعاليات',
+                        titleEn: 'Catering & Banquets',
+                        descAr: 'تسعير الحفلات بعدد الأفراد وخصم خاماتها بشكل مستقل عن طلبات الصالة.',
+                        descEn: 'Per-guest event menus with isolated inventory deduction separate from dine-in.',
+                      },
+                      {
+                        Icon: ClipboardCheck,
+                        titleAr: 'الأمان الغذائي وتتبع الصلاحية',
+                        titleEn: 'Food Safety & Rotation',
+                        descAr: 'متابعة حرارة الثلاجات وتواريخ الصلاحية لضمان خروج الدفعات الأقدم أولاً.',
+                        descEn: 'Daily fridge temperatures, expiry dates, and first-in-first-out batch rotation.',
+                      },
+                      {
+                        Icon: TrendingUp,
+                        titleAr: 'تقارير الضيافة القياسية',
+                        titleEn: 'Standard Hospitality Reports',
+                        descAr: 'فصل تكلفة الطعام عن المشروبات وحساب التكلفة الأساسية ورسوم الخدمة.',
+                        descEn: 'Separate food and beverage costs with prime cost and service charge breakdowns.',
+                      },
+                    ].map((card) => (
+                      <div
+                        key={card.titleEn}
+                        className="p-4 rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-[#F5EEE1] dark:bg-[#081536] space-y-1.5"
                       >
-                        {isEn ? 'Open Full Hesabaty Accounting (/u/hesabaty)' : 'فتح باقة حساباتي والقيود الكاملة (/u/hesabaty)'}
-                      </button>
+                        <card.Icon className="w-4 h-4 text-[#EA6A10] dark:text-[#F97316]" />
+                        <div className="text-xs font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0]">
+                          {isEn ? card.titleEn : card.titleAr}
+                        </div>
+                        <p className="text-[11px] text-[#4A556E] dark:text-[#C9BDA8] leading-relaxed">
+                          {isEn ? card.descEn : card.descAr}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Interactive Delivery Pricing Calculator */}
+                  <div className="lg:col-span-5 p-4 sm:p-5 rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-[#F5EEE1] dark:bg-[#081536] space-y-3">
+                    <div className="flex items-center gap-2 text-xs font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0]">
+                      <Truck className="w-4 h-4 text-[#EA6A10] dark:text-[#F97316]" />
+                      <span>
+                        {isEn ? 'Delivery App Pricing Calculator' : 'حاسبة تسعير منصات التوصيل'}
+                      </span>
+                    </div>
+                    <div className="space-y-2.5 text-xs">
+                      <label className="block space-y-1">
+                        <span className="text-[#4A556E] dark:text-[#C9BDA8]">
+                          {isEn ? 'Dine-in Price' : 'سعر الصالة الأساسي'}:{' '}
+                          <strong className="font-mono text-[#0B1E4B] dark:text-[#F5EDE0]">{aggBasePrice} {currency}</strong>
+                        </span>
+                        <input
+                          type="range"
+                          min={50}
+                          max={600}
+                          value={aggBasePrice}
+                          onChange={(e) => setAggBasePrice(Number(e.target.value))}
+                          className="w-full accent-[#F97316]"
+                        />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-[#4A556E] dark:text-[#C9BDA8]">
+                          {isEn ? 'Platform Commission' : 'عمولة المنصة'}:{' '}
+                          <strong className="font-mono text-[#0B1E4B] dark:text-[#F5EDE0]">{aggCommissionPct}%</strong>
+                        </span>
+                        <input
+                          type="range"
+                          min={10}
+                          max={35}
+                          value={aggCommissionPct}
+                          onChange={(e) => setAggCommissionPct(Number(e.target.value))}
+                          className="w-full accent-[#F97316]"
+                        />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-[#4A556E] dark:text-[#C9BDA8]">
+                          {isEn ? 'Packaging Cost' : 'تكلفة التغليف'}:{' '}
+                          <strong className="font-mono text-[#0B1E4B] dark:text-[#F5EDE0]">{aggPackagingCost} {currency}</strong>
+                        </span>
+                        <input
+                          type="range"
+                          min={5}
+                          max={50}
+                          value={aggPackagingCost}
+                          onChange={(e) => setAggPackagingCost(Number(e.target.value))}
+                          className="w-full accent-[#F97316]"
+                        />
+                      </label>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[#0F2354] text-[#F5EDE0] flex items-center justify-between">
+                      <span className="text-xs font-semibold">
+                        {isEn ? 'Suggested App Price' : 'السعر المقترح على المنصة'}
+                      </span>
+                      <span className="font-mono text-sm font-extrabold text-[#F97316] tabular-nums">
+                        {recommendedAggPrice} {currency}
+                      </span>
                     </div>
                   </div>
-                )}
-              </div>
-            </section>
-          )}
+                </div>
+              )}
 
-          {/* 5. INTERCONNECTION & FREE SINGLE-ACCOUNT LAUNCH SECTION */}
-          {(cms.showCrossModuleEquation !== false || (resolvedSections.interconnection?.visible ?? true)) && (
-            <section id="tygos-pipeline" className="relative overflow-hidden rounded-2xl border border-[#E4D8C5] dark:border-slate-800 bg-[#0E2356] text-[#FAF6EE] p-6 sm:p-8 rouh-reveal">
-              {renderSectionBackdrop(resolvedSections.single_account || resolvedSections.interconnection)}
-              <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-                <div className="lg:col-span-8 space-y-2.5">
-                  <div className="text-xs font-bold text-[#F97316] inline-flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>
-                      {isEn
-                        ? resolvedSections.single_account?.labelEn || 'Start With 1 Free Package & Expand Without Re-Entry'
-                        : resolvedSections.single_account?.labelAr || 'ابدأ بباقة واحدة مجاناً وكبّر نظامك على نفس البيانات'}
-                    </span>
+              {explorerTab === 'alqayed_kpi' && (
+                <div className="space-y-3.5">
+                  <div className="flex flex-wrap items-end justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0]">
+                        {isEn ? 'Hourly Sales Peak Curve' : 'منحنى ذروة المبيعات بالساعة'}
+                      </div>
+                      <p className="text-[11px] text-[#4A556E] dark:text-[#C9BDA8]">
+                        {isEn
+                          ? 'Real-time branch comparisons, ingredient and labor ratios, and executive assistant insights.'
+                          : 'مقارنة فروع فورية ومراقبة نسبة الخامات والعمالة واستفسارات المساعد التنفيذي تيجو.'}
+                      </p>
+                    </div>
+                    <div className="text-xs text-[#EA6A10] dark:text-[#F97316] font-bold">
+                      {isEn ? 'Prime Cost: 54.2% · Target under 60%' : 'التكلفة الأساسية: 54.2% · المستهدف أقل من 60%'}
+                    </div>
                   </div>
-                  <h3 className="text-xl sm:text-2xl font-extrabold">
-                    {isEn
-                      ? 'Guest Order → Kitchen & Cashier → Stock Deduction → Accounts → Owner Profit'
-                      : 'طلب الزبون ← الكاشير والمطبخ ← سحب من المخزن ← الحسابات ← ربح المالك'}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-slate-200 leading-relaxed max-w-2xl">
-                    {isEn
-                      ? resolvedSections.single_account?.subtitleEn ||
-                        'All 8 units run free for a limited launch time on one shared account. Pick one module today, explore it freely, and expand anytime.'
-                      : resolvedSections.single_account?.subtitleAr ||
-                        'جميع الباقات الثمانية متاحة الآن مجاناً لفترة محدودة على حساب منشأة واحد — جرّب أي باقة وافتح باقي الأقسام في أي وقت دون أي إعادة إدخال للبيانات.'}
-                  </p>
+                  <div className="grid grid-cols-8 gap-2 sm:gap-3 items-end h-40 pt-4 px-2 rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-[#F5EEE1] dark:bg-[#081536]">
+                    {HOURLY_BARS.map((bar) => {
+                      const pct = Math.round((bar.val / 1600) * 100);
+                      return (
+                        <div key={bar.labelEn} className="flex flex-col items-center gap-1 h-full justify-end">
+                          <span className="text-[10px] font-mono text-[#626B80] dark:text-[#C9BDA8] tabular-nums">
+                            {bar.val}
+                          </span>
+                          <div
+                            style={{ height: `${pct}%` }}
+                            className={`w-full rounded-t-lg transition-all ${
+                              bar.peak ? 'bg-[#F97316]' : 'bg-[#0F2354] dark:bg-[#3A5BB0]'
+                            }`}
+                          />
+                          <span className="text-[10px] font-bold text-[#0B1E4B] dark:text-[#EDE3D2] pb-2 whitespace-nowrap">
+                            {isEn ? bar.labelEn : bar.labelAr}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
+              )}
+            </div>
+          </section>
 
-                <div className="lg:col-span-4 flex flex-col gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => onOpenAuth('register_restaurant')}
-                    className="py-3 px-4 rounded-xl bg-[#F97316] text-slate-950 text-xs font-extrabold inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity shadow"
-                  >
-                    <Store className="w-4 h-4 shrink-0" />
-                    <span>
-                      {isEn ? 'Create Free Establishment Account' : 'ابدأ حساب منشأتك مجاناً الآن'}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onEnterDemoWorkspace('kayan_erp', 'admin')}
-                    className="py-2.5 px-4 rounded-xl border border-white/25 text-white text-xs font-bold hover:bg-white/10 transition-colors inline-flex items-center justify-center gap-1.5"
-                  >
-                    <ShieldCheck className="w-4 h-4 text-[#FDBA74] shrink-0" />
-                    <span>{isEn ? 'See Live Kayan ERP Integration' : 'شاهد الترابط الكامل في تجربة كيان'}</span>
-                  </button>
+          {/* ═══════════════════ 4. 8 CONNECTED UNITS GRID ═══════════════════ */}
+          <section id="tygos-units" className="rouh-reveal space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#DDD0B8] dark:border-[#254185] pb-2.5">
+              <div className="space-y-0.5">
+                <div className="text-[11px] font-bold text-[#EA6A10] dark:text-[#F97316]">
+                  {isEn ? 'UNIFIED ECOSYSTEM' : 'ثماني وحدات مترابطة على نواة واحدة'}
                 </div>
+                <h2 className="text-base sm:text-lg font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0]">
+                  {isEn ? 'Start with one module, expand without rebuilding' : 'ابدأ بوحدة واحدة وتوسّع بدون إعادة بناء'}
+                </h2>
               </div>
-            </section>
-          )}
-        </div>
+              <span className="text-[11px] text-[#4A556E] dark:text-[#C9BDA8]">
+                {isEn
+                  ? 'Soufra · Salaty · Taklefy · Hesabaty · Fareeqy · Amelai · Kayan · Al Qayed'
+                  : 'سفرة · صالتي · تكاليفي · حساباتي · فريقي · عملائي · كيان · القائد'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              {orderedUnits.map((unit) => (
+                <button
+                  key={unit.id}
+                  type="button"
+                  onClick={() => onOpenUnit(unit.id)}
+                  className="text-start rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-[#FCF8F0] dark:bg-[#0F2354] p-4 space-y-2.5 hover:border-[#F97316] transition-colors group"
+                >
+                  <UnitPreviewCard unitId={unit.id} lang={lang} accentHex="#F97316" />
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs sm:text-sm font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0] group-hover:text-[#EA6A10] dark:group-hover:text-[#F97316] transition-colors">
+                        {isEn ? unit.nameEn : unit.nameAr}
+                      </h3>
+                      <ArrowIcon className="w-3.5 h-3.5 text-[#626B80] dark:text-[#C9BDA8] group-hover:text-[#F97316] shrink-0" />
+                    </div>
+                    <p className="text-[11px] text-[#4A556E] dark:text-[#C9BDA8] leading-relaxed line-clamp-2">
+                      {isEn ? unit.taglineEn : unit.taglineAr}
+                    </p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {/* ═══════════════════ 5. TURNKEY ONBOARDING BAND ═══════════════════ */}
+          <section
+            id="tygos-onboarding"
+            className="rouh-reveal rounded-3xl overflow-hidden border border-[#DDD0B8] dark:border-[#254185] bg-[#FCF8F0] dark:bg-[#0F2354] grid grid-cols-1 lg:grid-cols-12 items-stretch"
+          >
+            <div className="lg:col-span-5 relative min-h-[210px]">
+              <img
+                src={qrDiningTableImg}
+                alt={isEn ? 'Guest dining table prepared with digital menu' : 'طاولة ضيافة مجهزة بالمنيو الرقمي'}
+                referrerPolicy="no-referrer"
+                className="absolute inset-0 w-full h-full object-cover"
+              />
+            </div>
+
+            <div className="lg:col-span-7 p-6 sm:p-7 space-y-3 flex flex-col justify-center">
+              <div className="flex items-center gap-2 text-[11px] font-extrabold text-[#EA6A10] dark:text-[#F97316]">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{isEn ? 'FAST TURNKEY LAUNCH' : 'التجهيز الكامل من ملف المنيو'}</span>
+              </div>
+
+              <h2 className="text-base sm:text-lg font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0] [text-wrap:balance]">
+                {isEn
+                  ? 'Provide an owner email and menu file — launch a fully configured venue in minutes.'
+                  : 'استلم حساب المالك والمنيو الرقمي والطاولات وشاشات المحطات وكروت الوصفات جاهزة في دقائق.'}
+              </h2>
+
+              <p className="text-xs text-[#4A556E] dark:text-[#C9BDA8] leading-relaxed">
+                {isEn
+                  ? 'Upload any restaurant menu file, specify indoor, outdoor, and private lounge tables plus stations, and prepare global-standard sub-recipes, recipe cards, and login credentials ready to share.'
+                  : 'ارفع ملف المنيو مع تحديد عدد الطاولات الداخلية والخارجية والمحطات المطلوبة، فيجهّز النظام الأصناف وكروت التحضير والوصفات القياسية وبطاقة تسليم بيانات الدخول للمالك مباشرة.'}
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => onOpenAuth('register_restaurant')}
+                  className="px-4 py-2.5 rounded-xl bg-[#0F2354] text-[#F5EDE0] dark:bg-[#F97316] dark:text-[#081536] text-xs font-extrabold hover:opacity-90 transition-opacity whitespace-nowrap"
+                >
+                  {isEn ? 'Start Your Setup' : 'ابدأ تجهيز منشأتك'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onEnterDemoWorkspace('smart_guide')}
+                  className="px-4 py-2.5 rounded-xl border border-[#DDD0B8] dark:border-[#254185] text-xs font-bold text-[#0B1E4B] dark:text-[#EDE3D2] hover:bg-[#ECE2D0] dark:hover:bg-[#152E6B] inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <BookOpen className="w-3.5 h-3.5 text-[#EA6A10] dark:text-[#F97316]" />
+                  <span>{isEn ? 'Smart User Guide' : 'دليل الاستخدام الذكي'}</span>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          {/* Quiet Governance Trust Line */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 pb-4 border-t border-[#DDD0B8] dark:border-[#254185] text-[11px] text-[#626B80] dark:text-[#B9AC96]">
+            <span className="inline-flex items-center gap-1.5 font-semibold">
+              <ShieldAlert className="w-3.5 h-3.5 text-[#EA6A10] dark:text-[#F97316]" />
+              {isEn
+                ? 'Human approval required for financial and recipe changes · Full audit history'
+                : 'اعتماد بشري لكل تعديل مالي أو وصفي · سجل تدقيق كامل لكل حركة'}
+            </span>
+            <button
+              type="button"
+              onClick={onToggleDesktopSidebar}
+              className="hidden lg:inline-flex items-center gap-1 font-bold text-[#0F2354] dark:text-[#F97316] hover:underline"
+            >
+              <BarChart3 className="w-3.5 h-3.5" />
+              <span>
+                {desktopSidebarOpen
+                  ? isEn
+                    ? 'Hide Sidebar'
+                    : 'إخفاء القائمة الجانبية'
+                  : isEn
+                    ? 'Show Sidebar'
+                    : 'إظهار القائمة الجانبية'}
+              </span>
+            </button>
+          </div>
+        </main>
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  ArrowRightLeft,
   BookOpenCheck,
   Building2,
   Coins,
@@ -9,22 +10,29 @@ import {
   Plus,
   Printer,
   Receipt,
+  ShieldCheck,
 } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import { useTygos } from '../../contexts/TygosContext';
 import { exportStructuredPdfReport, printStructuredA4Report } from '../../lib/pdfReportExporter';
 import { allocateUtilityCostsToDepartments } from '../../services/tygosEngines';
+import type { TreasuryTierKind, TygosReasonCode } from '../../types/tygos';
 
-type HesabatySubTab = 'journals' | 'coa' | 'treasuries' | 'cost_centers' | 'statements';
+type HesabatySubTab = 'journals' | 'coa' | 'treasuries' | 'cost_centers' | 'statements' | 'governance';
 
 export function HesabatyWorkspace() {
-  const { lang, activeRestaurant } = useApp();
+  const { lang, activeRestaurant, activeStaffUser } = useApp();
   const {
     accounts,
     treasuries,
     journals,
     financialSummary,
     postManualJournal,
+    treasuryTransfers,
+    reasonCodes,
+    auditLogs,
+    transferTreasuryTier,
+    addReasonCode,
   } = useTygos();
 
   const isEn = lang === 'en';
@@ -41,6 +49,18 @@ export function HesabatyWorkspace() {
 
   // Utility cost allocator amount
   const [monthlyUtilitiesTotal, setMonthlyUtilitiesTotal] = useState(14500);
+
+  // 3-Tier Treasury Transfer state
+  const [trFromTier, setTrFromTier] = useState<TreasuryTierKind>('cashier_drawer');
+  const [trToTier, setTrToTier] = useState<TreasuryTierKind>('branch_subsafe');
+  const [trAmount, setTrAmount] = useState(2500);
+  const [trNote, setTrNote] = useState('');
+
+  // Reason Code form
+  const [rcCode, setRcCode] = useState('');
+  const [rcCategory, setRcCategory] = useState<TygosReasonCode['category']>('waste');
+  const [rcLabelAr, setRcLabelAr] = useState('');
+  const [rcLabelEn, setRcLabelEn] = useState('');
 
   const allocatedDepartments = useMemo(
     () => allocateUtilityCostsToDepartments(monthlyUtilitiesTotal),
@@ -83,6 +103,7 @@ export function HesabatyWorkspace() {
     { id: 'treasuries', ar: 'الخزائن والبنوك', en: 'Treasuries & Safes', icon: Landmark },
     { id: 'cost_centers', ar: 'مراكز التكلفة والمرافق', en: 'Cost Centers & Utilities', icon: Building2 },
     { id: 'statements', ar: 'الضرائب وميزان المراجعة وقائمة الدخل', en: 'VAT, Trial Balance & P&L', icon: Receipt },
+    { id: 'governance', ar: 'الحوكمة والأسباب وسجل التدقيق', en: 'Reason Codes & Audit Trail', icon: ShieldCheck },
   ];
 
   return (
@@ -364,26 +385,128 @@ export function HesabatyWorkspace() {
         </div>
       )}
 
-      {/* TREASURIES */}
+      {/* TREASURIES + 3-TIER HIERARCHY TRANSFERS */}
       {subTab === 'treasuries' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {treasuries.map((t) => (
-            <div
-              key={t.id}
-              className="rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3"
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {treasuries.map((t) => (
+              <div
+                key={t.id}
+                className="rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <Coins className="w-5 h-5 text-[#10B981]" />
+                  <span className="text-[11px] font-extrabold uppercase text-slate-500">{t.kind}</span>
+                </div>
+                <div className="text-sm font-extrabold text-[#0E1B3D] dark:text-white">
+                  {isEn ? t.nameEn : t.nameAr}
+                </div>
+                <div className="text-2xl font-extrabold tabular-nums text-[#0E1B3D] dark:text-[#FDBA74]">
+                  {t.balance.toLocaleString()} {currency}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (trFromTier === trToTier || trAmount <= 0) return;
+                transferTreasuryTier({
+                  fromTier: trFromTier,
+                  toTier: trToTier,
+                  amount: Number(trAmount),
+                  note: trNote.trim() || (isEn ? 'Shift treasury handover' : 'توريد نقدية بين الخزائن'),
+                  createdBy: activeStaffUser?.name || (isEn ? 'Accountant' : 'المحاسب'),
+                });
+                setTrNote('');
+              }}
+              className="xl:col-span-5 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3"
             >
-              <div className="flex items-center justify-between">
-                <Coins className="w-5 h-5 text-[#10B981]" />
-                <span className="text-[11px] font-extrabold uppercase text-slate-500">{t.kind}</span>
+              <div className="flex items-center gap-2 text-sm font-extrabold text-[#0E1B3D] dark:text-white">
+                <ArrowRightLeft className="w-4 h-4 text-[#E8833A]" />
+                <span>{isEn ? '3-Tier Treasury Transfer' : 'تحويل نقدية عبر هيكل الخزائن (3 طبقات)'}</span>
               </div>
-              <div className="text-sm font-extrabold text-[#0E1B3D] dark:text-white">
-                {isEn ? t.nameEn : t.nameAr}
+              <p className="text-[11px] text-slate-500">
+                {isEn
+                  ? 'Cashier Drawer → Branch Sub-Safe → HQ Main Safe with immutable audit logging.'
+                  : 'درج الكاشير ← الخزينة الفرعية للفرع ← الخزينة الرئيسية، مع توثيق فوري في سجل التدقيق.'}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={trFromTier}
+                  onChange={(e) => setTrFromTier(e.target.value as TreasuryTierKind)}
+                  className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-[#0E1B3D] dark:text-white"
+                >
+                  <option value="cashier_drawer">{isEn ? 'From: Cashier Drawer' : 'من: درج الكاشير'}</option>
+                  <option value="branch_subsafe">{isEn ? 'From: Branch Sub-Safe' : 'من: خزينة الفرع'}</option>
+                  <option value="hq_mainsafe">{isEn ? 'From: HQ Main Safe' : 'من: الخزينة الرئيسية'}</option>
+                </select>
+                <select
+                  value={trToTier}
+                  onChange={(e) => setTrToTier(e.target.value as TreasuryTierKind)}
+                  className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-[#0E1B3D] dark:text-white"
+                >
+                  <option value="branch_subsafe">{isEn ? 'To: Branch Sub-Safe' : 'إلى: خزينة الفرع'}</option>
+                  <option value="hq_mainsafe">{isEn ? 'To: HQ Main Safe' : 'إلى: الخزينة الرئيسية'}</option>
+                  <option value="cashier_drawer">{isEn ? 'To: Cashier Drawer' : 'إلى: درج الكاشير'}</option>
+                </select>
               </div>
-              <div className="text-2xl font-extrabold tabular-nums text-[#0E1B3D] dark:text-[#FDBA74]">
-                {t.balance.toLocaleString()} {currency}
-              </div>
+              <input
+                type="number"
+                min="1"
+                value={trAmount}
+                onChange={(e) => setTrAmount(Number(e.target.value) || 0)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-extrabold tabular-nums text-[#0E1B3D] dark:text-white"
+              />
+              <input
+                type="text"
+                value={trNote}
+                onChange={(e) => setTrNote(e.target.value)}
+                placeholder={isEn ? 'Handover reference / note' : 'رقم الحافظة أو ملاحظة التوريد'}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-[#0E1B3D] dark:text-white"
+              />
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-xl bg-[#10B981] text-white text-xs font-extrabold hover:opacity-90"
+              >
+                {isEn ? 'Execute Handover Transfer' : 'اعتماد وتوثيق التوريد'}
+              </button>
+            </form>
+
+            <div className="xl:col-span-7 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-2.5">
+              <h4 className="text-sm font-extrabold text-[#0E1B3D] dark:text-white">
+                {isEn ? 'Treasury Handover Ledger' : 'سجل حركة توريدات الخزائن'}
+              </h4>
+              {treasuryTransfers.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-500 border border-dashed border-[#D8CBB4] dark:border-slate-700 rounded-xl">
+                  {isEn ? 'No treasury transfers recorded yet.' : 'لا توجد توريدات مسجلة بين الخزائن بعد.'}
+                </div>
+              ) : (
+                <div className="space-y-2 max-h-60 overflow-y-auto">
+                  {treasuryTransfers.map((tr) => (
+                    <div
+                      key={tr.id}
+                      className="px-3.5 py-2.5 rounded-xl bg-[#FAF6EE] dark:bg-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs"
+                    >
+                      <div>
+                        <div className="font-extrabold text-[#0E1B3D] dark:text-white">
+                          {tr.fromTier} → {tr.toTier}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {tr.note} · {tr.createdBy}
+                        </div>
+                      </div>
+                      <span className="font-extrabold tabular-nums text-[#10B981]">
+                        {tr.amount.toLocaleString()} {currency}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
-          ))}
+          </div>
         </div>
       )}
 
@@ -507,6 +630,125 @@ export function HesabatyWorkspace() {
                 </tbody>
               </table>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* GOVERNANCE: STANDARD REASON CODES & IMMUTABLE AUDIT TRAIL */}
+      {subTab === 'governance' && (
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+          <div className="xl:col-span-5 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4 h-fit">
+            <div>
+              <h3 className="text-sm font-extrabold text-[#0E1B3D] dark:text-white">
+                {isEn ? 'Governed Standard Reason Codes' : 'قائمة الأسباب القياسية الموحدة (Reason Codes)'}
+              </h3>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                {isEn
+                  ? 'Every waste, variance, discount, or void must reference a governed code.'
+                  : 'كل هدر أو عجز جرد أو خصم أو إلغاء لازم يرتبط بكود سبب معتمد من الإدارة العليا.'}
+              </p>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!rcCode.trim() || !rcLabelAr.trim()) return;
+                addReasonCode({
+                  code: rcCode.trim().toUpperCase(),
+                  category: rcCategory,
+                  labelAr: rcLabelAr.trim(),
+                  labelEn: rcLabelEn.trim() || rcLabelAr.trim(),
+                  actorName: activeStaffUser?.name || (isEn ? 'Management' : 'الإدارة العليا'),
+                });
+                setRcCode('');
+                setRcLabelAr('');
+                setRcLabelEn('');
+              }}
+              className="space-y-2"
+            >
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={rcCode}
+                  onChange={(e) => setRcCode(e.target.value)}
+                  placeholder="WST-05"
+                  className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-mono font-bold text-[#0E1B3D] dark:text-white"
+                />
+                <select
+                  value={rcCategory}
+                  onChange={(e) => setRcCategory(e.target.value as TygosReasonCode['category'])}
+                  className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-[#0E1B3D] dark:text-white"
+                >
+                  <option value="waste">{isEn ? 'Waste' : 'هدر'}</option>
+                  <option value="variance">{isEn ? 'Variance' : 'انحراف جرد'}</option>
+                  <option value="discount">{isEn ? 'Discount' : 'خصم'}</option>
+                  <option value="void">{isEn ? 'Void' : 'إلغاء'}</option>
+                </select>
+              </div>
+              <input
+                type="text"
+                value={rcLabelAr}
+                onChange={(e) => setRcLabelAr(e.target.value)}
+                placeholder={isEn ? 'Reason label (Arabic)' : 'وصف السبب بالعربي'}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-[#0E1B3D] dark:text-white"
+              />
+              <button
+                type="submit"
+                className="w-full py-2 rounded-xl bg-[#0E1B3D] text-white dark:bg-[#E8833A] dark:text-slate-950 text-xs font-extrabold"
+              >
+                {isEn ? '+ Add Reason Code' : '+ إضافة سبب قياسي جديد'}
+              </button>
+            </form>
+
+            <div className="space-y-1.5 max-h-60 overflow-y-auto pt-2 border-t border-slate-100 dark:border-slate-800">
+              {reasonCodes.map((rc) => (
+                <div
+                  key={rc.id}
+                  className="px-3 py-2 rounded-xl bg-[#FAF6EE] dark:bg-slate-800 flex items-center justify-between gap-2 text-xs"
+                >
+                  <div>
+                    <span className="font-mono font-extrabold text-[#10B981]">{rc.code}</span>
+                    <span className="font-bold text-[#0E1B3D] dark:text-white ms-2">
+                      {isEn ? rc.labelEn : rc.labelAr}
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-bold uppercase text-slate-500">{rc.category}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="xl:col-span-7 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-extrabold text-[#0E1B3D] dark:text-white">
+              <span>{isEn ? 'Immutable Operational Audit Trail' : 'سجل التدقيق والرقابة غير القابل للحذف (Audit Trail)'}</span>
+              <span className="text-slate-400 tabular-nums">{auditLogs.length}</span>
+            </div>
+            {auditLogs.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-500">
+                {isEn
+                  ? 'Sensitive actions (setup changes, overrides, transfers, room charges) log here automatically.'
+                  : 'أي تعديل حساس (تغيير إعدادات، موافقات Auto 86، توريد خزائن، ترحيل غرف) يتسجل هنا تلقائياً باسم المستخدم والوقت.'}
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-[420px] overflow-y-auto">
+                {auditLogs.map((log) => (
+                  <div key={log.id} className="px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-extrabold text-[#0E1B3D] dark:text-white">
+                        {isEn ? log.summaryEn : log.summaryAr}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {log.actorName} · {log.module} · {new Date(log.createdAt).toLocaleString()}
+                      </div>
+                    </div>
+                    {log.financialImpact !== 0 && (
+                      <span className="font-extrabold tabular-nums text-[#E8833A]">
+                        {log.financialImpact.toLocaleString()} {currency}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

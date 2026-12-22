@@ -710,6 +710,39 @@ interface AppContextValue {
 
   updateRestaurant: (id: string, patch: Partial<Restaurant>) => void;
   createRestaurant: (input: CreateRestaurantInput) => Restaurant;
+  seedTurnkeyVenueAssets: (input: {
+    restaurantId: string;
+    stations: Array<{
+      stationKey: string;
+      nameAr: string;
+      nameEn: string;
+      color: string;
+      screenType: 'prep' | 'captain' | 'cashier';
+    }>;
+    halls: Array<{
+      nameAr: string;
+      nameEn: string;
+      hallType: Hall['hallType'];
+      prefix: string;
+      tableCount: number;
+      seatsPerTable: number;
+    }>;
+    categories: Array<{
+      key: string;
+      nameAr: string;
+      nameEn: string;
+    }>;
+    menuItems: Array<{
+      nameAr: string;
+      nameEn: string;
+      descriptionAr?: string;
+      descriptionEn?: string;
+      categoryKey: string;
+      basePrice: number;
+      stationKey: string;
+      sizes?: Array<{ nameAr: string; nameEn: string; price: number }>;
+    }>;
+  }) => { createdItems: Array<{ id: string; nameAr: string; nameEn: string; basePrice: number }> };
   addRestaurantBranch: (input: {
     nameAr: string;
     nameEn?: string;
@@ -5284,6 +5317,152 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [applyBootstrapToState, authUserId, buildRestaurantBootstrap, persistRestaurantBootstrap],
   );
 
+  const seedTurnkeyVenueAssets = useCallback<AppContextValue['seedTurnkeyVenueAssets']>(
+    (input) => {
+      const restId = input.restaurantId;
+      const nowSuffix = Date.now().toString().slice(-5);
+
+      const createdStations: PrepStation[] = input.stations.map((st, idx) => ({
+        id: `st_tk_${nowSuffix}_${idx}`,
+        restaurantId: restId,
+        stationKey: st.stationKey,
+        nameAr: st.nameAr,
+        nameEn: st.nameEn,
+        color: st.color,
+        screenType: st.screenType,
+        isActive: true,
+        showPrices: st.screenType === 'cashier',
+        thermalPrintMode: 'auto',
+        paperWidth: 80,
+        overdueAlertMinutes: st.stationKey === 'shisha' ? 12 : 15,
+        sortOrder: idx + 1,
+      }));
+
+      const createdHalls: Hall[] = [];
+      const createdTables: RestaurantTable[] = [];
+      input.halls.forEach((h, hIdx) => {
+        if (h.tableCount <= 0) return;
+        const hallId = `hall_tk_${nowSuffix}_${hIdx}`;
+        createdHalls.push({
+          id: hallId,
+          restaurantId: restId,
+          nameAr: h.nameAr,
+          nameEn: h.nameEn,
+          hallType: h.hallType,
+          sortOrder: hIdx + 1,
+        });
+        for (let i = 1; i <= h.tableCount; i += 1) {
+          createdTables.push({
+            id: `tbl_tk_${nowSuffix}_${hIdx}_${i}`,
+            restaurantId: restId,
+            hallId,
+            hallNameAr: h.nameAr,
+            hallNameEn: h.nameEn,
+            tableNumber: `${h.prefix}${i}`,
+            seats: h.seatsPerTable || 4,
+            status: 'empty',
+            qrStyle: {
+              dotStyle: 'rounded',
+              cornerStyle: 'extra-rounded',
+              fgColor: '#0F2354',
+              bgColor: '#FCF8F0',
+              includeLogo: true,
+            },
+          });
+        }
+      });
+
+      const defaultPrepStation =
+        createdStations.find((s) => s.screenType === 'prep')?.stationKey || 'kitchen';
+
+      const catKeyToId = new Map<string, string>();
+      const createdCategories: Category[] = input.categories.map((c, idx) => {
+        const id = `cat_tk_${nowSuffix}_${idx}`;
+        catKeyToId.set(c.key, id);
+        return {
+          id,
+          restaurantId: restId,
+          nameAr: c.nameAr,
+          nameEn: c.nameEn,
+          stationKey: defaultPrepStation,
+          sortOrder: idx + 1,
+        };
+      });
+
+      const createdMenuItems: MenuItem[] = input.menuItems.map((m, idx) => {
+        const catId = catKeyToId.get(m.categoryKey) || createdCategories[0]?.id || `cat_tk_${nowSuffix}_0`;
+        const validStation =
+          createdStations.find((s) => s.stationKey === m.stationKey)?.stationKey ||
+          defaultPrepStation;
+        return {
+          id: `item_tk_${nowSuffix}_${idx}`,
+          restaurantId: restId,
+          categoryId: catId,
+          nameAr: m.nameAr,
+          nameEn: m.nameEn,
+          descriptionAr: m.descriptionAr || '',
+          descriptionEn: m.descriptionEn || '',
+          basePrice: Number(m.basePrice) || 0,
+          imageUrl: '',
+          stationKey: validStation,
+          sizes: (m.sizes || []).map((sz, sIdx) => ({
+            id: `sz_tk_${nowSuffix}_${idx}_${sIdx}`,
+            nameAr: sz.nameAr,
+            nameEn: sz.nameEn,
+            price: Number(sz.price) || Number(m.basePrice) || 0,
+          })),
+          addons: [],
+          isAvailable: true,
+          isHidden: false,
+          isFeatured: idx < 4,
+          isSpicy: false,
+          badge: idx < 2 ? 'chef_choice' : 'none',
+          sortOrder: idx + 1,
+          ordersCount: 0,
+        };
+      });
+
+      setAllStations((prev) => [
+        ...prev.filter((s) => s.restaurantId !== restId),
+        ...createdStations,
+      ]);
+      if (createdHalls.length > 0) {
+        setAllHalls((prev) => [
+          ...prev.filter((h) => h.restaurantId !== restId),
+          ...createdHalls,
+        ]);
+      }
+      if (createdTables.length > 0) {
+        setAllTables((prev) => [
+          ...prev.filter((t) => t.restaurantId !== restId),
+          ...createdTables,
+        ]);
+      }
+      if (createdCategories.length > 0) {
+        setAllCategories((prev) => [
+          ...prev.filter((c) => c.restaurantId !== restId),
+          ...createdCategories,
+        ]);
+      }
+      if (createdMenuItems.length > 0) {
+        setAllMenuItems((prev) => [
+          ...prev.filter((m) => m.restaurantId !== restId),
+          ...createdMenuItems,
+        ]);
+      }
+
+      return {
+        createdItems: createdMenuItems.map((m) => ({
+          id: m.id,
+          nameAr: m.nameAr,
+          nameEn: m.nameEn,
+          basePrice: m.basePrice,
+        })),
+      };
+    },
+    [],
+  );
+
   const registerNewRestaurantOwner = useCallback(
     async (input: RegisterRestaurantOwnerInput) => {
       let resolvedEmail = input.email.trim();
@@ -9852,6 +10031,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     allBranchDrawerExpenses,
     updateRestaurant,
     createRestaurant,
+    seedTurnkeyVenueAssets,
     addRestaurantBranch,
     toggleRestaurantBranch,
     setActiveBranchId,

@@ -10,12 +10,31 @@ import {
   handleTelegramDispatchRequest,
   handleTelegramWebhookRequest,
 } from './src/lib/telegramServer';
+import {
+  handleOnboardingParseMenuRequest,
+  handleOnboardingProvisionOwnerRequest,
+} from './src/lib/onboardingServer';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
+
+// Dedicated higher JSON payload limit for PDF/image menu uploads during Turnkey Onboarding
+app.post('/api/onboarding/parse-menu', express.json({ limit: '12mb' }), async (req, res) => {
+  const out = await handleOnboardingParseMenuRequest(
+    {
+      supabaseUrl: process.env.VITE_SUPABASE_URL,
+      supabaseAnonKey: process.env.VITE_SUPABASE_ANON_KEY,
+      supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+      geminiApiKey: process.env.GEMINI_API_KEY,
+    },
+    req.body,
+    getBearerFromReq(req),
+  );
+  res.status(out.status).json(out.body);
+});
 
 app.use(express.json({ limit: '1mb' }));
 
@@ -63,6 +82,20 @@ app.post('/api/telegram/config', async (req, res) => {
 app.post('/api/telegram/dispatch', async (req, res) => {
   const out = await handleTelegramDispatchRequest(
     getServerTelegramEnv(req),
+    req.body,
+    getBearerFromReq(req),
+  );
+  res.status(out.status).json(out.body);
+});
+
+app.post('/api/onboarding/provision-owner', async (req, res) => {
+  const out = await handleOnboardingProvisionOwnerRequest(
+    {
+      supabaseUrl: process.env.VITE_SUPABASE_URL,
+      supabaseAnonKey: process.env.VITE_SUPABASE_ANON_KEY,
+      supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+      geminiApiKey: process.env.GEMINI_API_KEY,
+    },
     req.body,
     getBearerFromReq(req),
   );

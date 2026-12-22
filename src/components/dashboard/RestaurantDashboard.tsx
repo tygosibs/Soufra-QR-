@@ -17,6 +17,7 @@ import {
   Gift,
   HeartHandshake,
   Home,
+  Hotel,
   Landmark,
   Layers,
   LayoutGrid,
@@ -113,8 +114,23 @@ const AlQayedWorkspace = lazy(() =>
 const TeamChatWorkspace = lazy(() =>
   import('../tygos/TeamChatWorkspace').then((m) => ({ default: m.TeamChatWorkspace })),
 );
+const AdaptiveSetupWizard = lazy(() =>
+  import('../tygos/AdaptiveSetupWizard').then((m) => ({ default: m.AdaptiveSetupWizard })),
+);
+const RequisitionsWorkspace = lazy(() =>
+  import('../tygos/RequisitionsWorkspace').then((m) => ({ default: m.RequisitionsWorkspace })),
+);
+const HospitalitySuiteWorkspace = lazy(() =>
+  import('../tygos/HospitalitySuiteWorkspace').then((m) => ({ default: m.HospitalitySuiteWorkspace })),
+);
 
-export type DashboardTab = DashboardTabConfig['id'] | 'settings' | 'smart_guide';
+export type DashboardTab =
+  | DashboardTabConfig['id']
+  | 'settings'
+  | 'smart_guide'
+  | 'adaptive_setup'
+  | 'requisitions'
+  | 'hospitality_suite';
 
 interface RestaurantDashboardProps {
   activeTab: DashboardTab;
@@ -201,7 +217,14 @@ export function RestaurantDashboard({
     activeRestaurant,
     setActiveBranchId,
   } = useApp();
-  const { subscribedUnits, hasUnitAccess, toggleRestaurantUnit } = useTygos();
+  const {
+    subscribedUnits,
+    hasUnitAccess,
+    toggleRestaurantUnit,
+    operatingBlueprint,
+    requisitions,
+    auto86Alerts,
+  } = useTygos();
   const isEn = lang === 'en';
   const BackIcon = isRtl ? ArrowRight : ArrowLeft;
   const CrumbChevron = isRtl ? ChevronLeft : ChevronRight;
@@ -321,6 +344,9 @@ export function RestaurantDashboard({
       if (!saved) return;
       if (
         saved === 'smart_guide' ||
+        saved === 'adaptive_setup' ||
+        saved === 'requisitions' ||
+        saved === 'hospitality_suite' ||
         (saved === 'settings' && canAccessSettings) ||
         visibleTabs.some((t) => t.id === saved)
       ) {
@@ -332,7 +358,14 @@ export function RestaurantDashboard({
   }, [activeTab, canAccessSettings, onSelectTab, visibleTabs]);
 
   useEffect(() => {
-    if (activeTab === 'smart_guide') return;
+    if (
+      activeTab === 'smart_guide' ||
+      activeTab === 'adaptive_setup' ||
+      activeTab === 'requisitions' ||
+      activeTab === 'hospitality_suite'
+    ) {
+      return;
+    }
     if (activeTab === 'settings') {
       if (!canAccessSettings && visibleTabs.length > 0) {
         onSelectTab(visibleTabs[0].id);
@@ -380,6 +413,9 @@ export function RestaurantDashboard({
   const getTabLabel = (tab: DashboardTab): string => {
     if (tab === 'smart_guide') return isEn ? 'User Guide' : 'دليل الاستخدام';
     if (tab === 'settings') return isEn ? 'Settings, Branches & Shifts' : 'إعدادات المنشأة والفروع والورديات';
+    if (tab === 'adaptive_setup') return isEn ? 'Adaptive Setup Wizard' : 'معالج التكيّف على مقاس المكان';
+    if (tab === 'requisitions') return isEn ? 'Department Requisitions' : 'طلبيات الإدارات والنواقص';
+    if (tab === 'hospitality_suite') return isEn ? 'Hospitality Suite (PMS / USALI)' : 'جناح الفنادق والضيافة والتوسع';
     const found = platformConfig.dashboardTabs.find((t) => t.id === tab);
     if (!found) return String(tab);
     return isEn ? found.labelEn : found.labelAr;
@@ -428,8 +464,8 @@ export function RestaurantDashboard({
               onClick={() => navigateTab(tab.id)}
               className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-xs rounded-xl transition-colors text-start ${
                 active
-                  ? 'bg-[#E8833A] text-slate-950 font-extrabold shadow-sm'
-                  : 'text-[#FBF7EF]/90 hover:bg-white/10 font-semibold'
+                  ? 'bg-[#F97316] text-[#081536] font-extrabold shadow-sm'
+                  : 'text-[#F5EDE0]/90 hover:bg-white/10 font-semibold'
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" />
@@ -444,7 +480,7 @@ export function RestaurantDashboard({
   };
 
   const renderSidebarContent = (isMobileDrawer: boolean) => (
-    <div className="flex flex-col h-full justify-between gap-4 rounded-2xl bg-[#14285A] text-[#FBF7EF] p-3.5 shadow-xl border border-[#1E3A7A]">
+    <div className="flex flex-col h-full justify-between gap-4 rounded-2xl bg-[#0F2354] text-[#F5EDE0] p-3.5 shadow-xl border border-[#254185]">
       <div className="space-y-3">
         {/* Establishment Identity Card inside High-Contrast Dark Shell Sidebar */}
         <div className="p-3 rounded-xl border border-white/15 bg-white/10 space-y-3">
@@ -457,7 +493,7 @@ export function RestaurantDashboard({
                 className="w-10 h-10 rounded-xl object-cover border border-white/25 shrink-0"
               />
               <div className="min-w-0 flex-1">
-                <div className="text-xs font-extrabold text-[#FBF7EF] whitespace-normal break-words leading-tight">
+                <div className="text-xs font-extrabold text-[#F5EDE0] whitespace-normal break-words leading-tight">
                   {isEn ? activeRestaurant.nameEn : activeRestaurant.nameAr}
                 </div>
                 {activeRestaurant.id !== 'empty_placeholder' && (
@@ -477,8 +513,8 @@ export function RestaurantDashboard({
                   aria-label={isEn ? 'Settings' : 'الإعدادات'}
                   className={`p-2 rounded-lg border transition-colors ${
                     activeTab === 'settings'
-                      ? 'border-[#E8833A] bg-[#E8833A] text-slate-950'
-                      : 'border-white/20 text-[#FBF7EF] hover:bg-white/15'
+                      ? 'border-[#F97316] bg-[#F97316] text-[#081536]'
+                      : 'border-white/20 text-[#F5EDE0] hover:bg-white/15'
                   }`}
                 >
                   <Settings className="w-4 h-4" />
@@ -490,7 +526,7 @@ export function RestaurantDashboard({
                   type="button"
                   onClick={() => onSetSidebarOpen(false)}
                   aria-label={isEn ? 'Close Menu' : 'إغلاق القائمة'}
-                  className="p-2 rounded-lg border border-white/20 text-[#FBF7EF] hover:bg-white/15"
+                  className="p-2 rounded-lg border border-white/20 text-[#F5EDE0] hover:bg-white/15"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -506,7 +542,7 @@ export function RestaurantDashboard({
                 setActiveRestaurantId(nextId);
                 void hydrateRestaurantWorkspace(nextId);
               }}
-              className="w-full px-2.5 py-2 text-xs font-bold rounded-lg border border-white/20 bg-[#0E1B3D] text-[#FBF7EF]"
+              className="w-full px-2.5 py-2 text-xs font-bold rounded-lg border border-white/20 bg-[#081536] text-[#F5EDE0]"
             >
               {restaurants.map((r) => (
                 <option key={r.id} value={r.id}>
@@ -520,7 +556,7 @@ export function RestaurantDashboard({
             <div className="pt-2 border-t border-white/15 space-y-1.5">
               <div className="flex items-center justify-between text-[11px] text-[#F3EBDD]/85">
                 <span className="inline-flex items-center gap-1 font-semibold">
-                  <MapPin className="w-3 h-3 text-[#E8833A]" />
+                  <MapPin className="w-3 h-3 text-[#EA6A10]" />
                   <span>
                     {isEn ? `Branch (${branches.length})` : `الفرع النشط (${branches.length})`}
                   </span>
@@ -536,7 +572,7 @@ export function RestaurantDashboard({
               <select
                 value={activeBranch?.id || ''}
                 onChange={(e) => setActiveBranchId(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-white/20 bg-[#0E1B3D] text-[#FBF7EF]"
+                className="w-full px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-white/20 bg-[#081536] text-[#F5EDE0]"
               >
                 {branches.map((b) => (
                   <option key={b.id} value={b.id}>
@@ -558,14 +594,83 @@ export function RestaurantDashboard({
             {renderSidebarGroup('كيان والقائد', 'Kayan & Al Qayed BI', enterpriseBiTabs)}
             {renderSidebarGroup('شاشات تانية', 'Other', otherTabs)}
 
+            {/* Expansion & Operational Flow Links */}
+            <div className="space-y-1 pt-2 border-t border-white/10">
+              <div className="px-3 pt-1 pb-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#FDBA74]/90">
+                {isEn ? 'Expansion & Hotels' : 'التكيّف والطلبيات والفنادق'}
+              </div>
+              {canAccessSettings && (
+                <button
+                  type="button"
+                  onClick={() => navigateTab('adaptive_setup')}
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-xs rounded-xl transition-colors text-start ${
+                    activeTab === 'adaptive_setup'
+                      ? 'bg-[#F97316] text-[#081536] font-extrabold shadow-sm'
+                      : 'text-[#F5EDE0]/90 hover:bg-white/10 font-semibold'
+                  }`}
+                >
+                  <Sliders className="w-4 h-4 shrink-0" />
+                  <span className="whitespace-normal break-words leading-snug">
+                    {isEn ? 'Adaptive Setup Wizard' : 'معالج التكيّف على مقاس المكان'}
+                  </span>
+                </button>
+              )}
+              {(operatingBlueprint.enableDepartmentRequisitions || isDemoSession || canAccessSettings) && (
+                <button
+                  type="button"
+                  onClick={() => navigateTab('requisitions')}
+                  className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-xs rounded-xl transition-colors text-start ${
+                    activeTab === 'requisitions'
+                      ? 'bg-[#F97316] text-[#081536] font-extrabold shadow-sm'
+                      : 'text-[#F5EDE0]/90 hover:bg-white/10 font-semibold'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2.5 min-w-0">
+                    <ClipboardList className="w-4 h-4 shrink-0" />
+                    <span className="whitespace-normal break-words leading-snug">
+                      {isEn ? 'Department Requisitions' : 'طلبيات الإدارات والنواقص'}
+                    </span>
+                  </span>
+                  {(requisitions.filter((r) => r.status === 'submitted').length > 0 || auto86Alerts.length > 0) && (
+                    <span className="px-1.5 py-0.5 rounded bg-rose-500 text-white text-[10px] font-extrabold tabular-nums shrink-0">
+                      {requisitions.filter((r) => r.status === 'submitted').length + auto86Alerts.length}
+                    </span>
+                  )}
+                </button>
+              )}
+              {(operatingBlueprint.enableHotelPms ||
+                operatingBlueprint.enableCatering ||
+                operatingBlueprint.enableAggregators ||
+                operatingBlueprint.enableHaccp ||
+                operatingBlueprint.enableAssets ||
+                operatingBlueprint.enableUsali ||
+                canAccessSettings ||
+                isDemoSession) && (
+                <button
+                  type="button"
+                  onClick={() => navigateTab('hospitality_suite')}
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-xs rounded-xl transition-colors text-start ${
+                    activeTab === 'hospitality_suite'
+                      ? 'bg-[#F97316] text-[#081536] font-extrabold shadow-sm'
+                      : 'text-[#F5EDE0]/90 hover:bg-white/10 font-semibold'
+                  }`}
+                >
+                  <Hotel className="w-4 h-4 shrink-0" />
+                  <span className="whitespace-normal break-words leading-snug">
+                    {isEn ? 'Hospitality Suite (PMS / USALI)' : 'جناح الفنادق والضيافة والتوسع'}
+                  </span>
+                </button>
+              )}
+            </div>
+
             {canAccessSettings && (
               <button
                 type="button"
                 onClick={() => navigateTab('settings')}
                 className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-xs rounded-xl transition-colors text-start border-t border-white/10 mt-1 pt-2.5 ${
                   activeTab === 'settings'
-                    ? 'bg-[#E8833A] text-slate-950 font-extrabold shadow-sm'
-                    : 'text-[#FBF7EF]/90 hover:bg-white/10 font-semibold'
+                    ? 'bg-[#F97316] text-[#081536] font-extrabold shadow-sm'
+                    : 'text-[#F5EDE0]/90 hover:bg-white/10 font-semibold'
                 }`}
               >
                 <Settings className="w-4 h-4 shrink-0" />
@@ -588,7 +693,7 @@ export function RestaurantDashboard({
                     if (isMobileDrawer) onSetSidebarOpen(false);
                     onOpenGlobalSearch();
                   }}
-                  className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-semibold rounded-xl text-[#FBF7EF]/90 hover:bg-white/10 text-start transition-colors"
+                  className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-semibold rounded-xl text-[#F5EDE0]/90 hover:bg-white/10 text-start transition-colors"
                 >
                   <span className="inline-flex items-center gap-2.5">
                     <Search className="w-4 h-4 shrink-0 text-[#FDBA74]" />
@@ -607,7 +712,7 @@ export function RestaurantDashboard({
                     if (isMobileDrawer) onSetSidebarOpen(false);
                     onOpenCostSimulator();
                   }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-xl text-[#FBF7EF]/90 hover:bg-white/10 text-start transition-colors"
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-xl text-[#F5EDE0]/90 hover:bg-white/10 text-start transition-colors"
                 >
                   <Sliders className="w-4 h-4 shrink-0 text-[#FDBA74]" />
                   <span className="whitespace-normal break-words">
@@ -623,7 +728,7 @@ export function RestaurantDashboard({
                     if (isMobileDrawer) onSetSidebarOpen(false);
                     onOpenAuditLog();
                   }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-xl text-[#FBF7EF]/90 hover:bg-white/10 text-start transition-colors"
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-xl text-[#F5EDE0]/90 hover:bg-white/10 text-start transition-colors"
                 >
                   <ShieldCheck className="w-4 h-4 shrink-0 text-[#FDBA74]" />
                   <span className="whitespace-normal break-words">
@@ -639,7 +744,7 @@ export function RestaurantDashboard({
                     if (isMobileDrawer) onSetSidebarOpen(false);
                     onOpenKds();
                   }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-xl text-[#FBF7EF]/90 hover:bg-white/10 text-start transition-colors"
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-xl text-[#F5EDE0]/90 hover:bg-white/10 text-start transition-colors"
                 >
                   <ChefHat className="w-4 h-4 shrink-0 text-[#FDBA74]" />
                   <span className="whitespace-normal break-words">
@@ -655,7 +760,7 @@ export function RestaurantDashboard({
                     if (isMobileDrawer) onSetSidebarOpen(false);
                     onOpenMenuPreview();
                   }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-xl text-[#FBF7EF]/90 hover:bg-white/10 text-start transition-colors"
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-xl text-[#F5EDE0]/90 hover:bg-white/10 text-start transition-colors"
                 >
                   <ExternalLink className="w-4 h-4 shrink-0 text-[#FDBA74]" />
                   <span className="whitespace-normal break-words">
@@ -694,10 +799,10 @@ export function RestaurantDashboard({
           <button
             type="button"
             onClick={() => setUnitModalOpen(true)}
-            className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-extrabold bg-[#0E1B3D] text-[#FBF7EF] border border-[#E8833A]/50 hover:bg-[#10224E] transition-colors text-start"
+            className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-extrabold bg-[#081536] text-[#F5EDE0] border border-[#F97316]/50 hover:bg-[#152E6B] transition-colors text-start"
           >
             <span className="inline-flex items-center gap-2 min-w-0">
-              <Sparkles className="w-4 h-4 shrink-0 text-[#E8833A]" />
+              <Sparkles className="w-4 h-4 shrink-0 text-[#EA6A10]" />
               <span className="truncate">
                 {isEn ? 'Expand Units (Live Sync)' : 'إضافة باقات (مزامنة فورية)'}
               </span>
@@ -714,7 +819,7 @@ export function RestaurantDashboard({
             onClick={() => navigateTab('smart_guide')}
             className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-extrabold transition-colors text-start border ${
               activeTab === 'smart_guide'
-                ? 'bg-[#E8833A] text-slate-950 border-[#E8833A]'
+                ? 'bg-[#F97316] text-[#081536] border-[#F97316]'
                 : 'bg-white/10 text-[#FDBA74] border-white/15 hover:bg-white/15'
             }`}
           >
@@ -725,13 +830,13 @@ export function RestaurantDashboard({
           </button>
         )}
 
-        <div className="p-2.5 rounded-xl bg-[#0E1B3D] border border-white/15 text-[11px] flex items-center justify-between gap-2">
+        <div className="p-2.5 rounded-xl bg-[#081536] border border-white/15 text-[11px] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-7 h-7 rounded-lg bg-[#E8833A]/20 border border-[#E8833A]/40 flex items-center justify-center shrink-0">
-              <Settings className="w-3.5 h-3.5 text-[#E8833A]" />
+            <div className="w-7 h-7 rounded-lg bg-[#F97316]/20 border border-[#F97316]/40 flex items-center justify-center shrink-0">
+              <Settings className="w-3.5 h-3.5 text-[#EA6A10]" />
             </div>
             <div className="min-w-0 space-y-0.5">
-              <div className="text-[#FBF7EF] font-mono truncate" dir="ltr">
+              <div className="text-[#F5EDE0] font-mono truncate" dir="ltr">
                 {activeStaffUser ? `@${activeStaffUser.username}` : authEmail || 'owner'}
               </div>
               <div className="text-[#FDBA74]/90 truncate">
@@ -776,7 +881,7 @@ export function RestaurantDashboard({
               onSetSidebarOpen(false);
               onOpenAuth();
             }}
-            className="w-full py-2.5 px-3 rounded-xl bg-[#E8833A] text-slate-950 hover:opacity-90 text-xs font-bold flex items-center justify-center gap-2 whitespace-nowrap transition-opacity"
+            className="w-full py-2.5 px-3 rounded-xl bg-[#F97316] text-[#081536] hover:opacity-90 text-xs font-bold flex items-center justify-center gap-2 whitespace-nowrap transition-opacity"
           >
             <LogIn className="w-4 h-4 shrink-0" />
             <span>{isEn ? 'Sign In / Register' : 'دخول / تسجيل حساب'}</span>
@@ -787,9 +892,9 @@ export function RestaurantDashboard({
   );
 
   const tabSuspenseFallback = (
-    <div className="p-10 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF] dark:bg-slate-900 flex items-center justify-center">
-      <div className="flex items-center gap-3 text-xs font-bold text-[#0E1B3D] dark:text-slate-200">
-        <div className="w-5 h-5 rounded-full border-2 border-[#E8833A] border-t-transparent animate-spin" />
+    <div className="p-10 rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-[#FCF8F0] dark:bg-[#0F2354] flex items-center justify-center">
+      <div className="flex items-center gap-3 text-xs font-bold text-[#0B1E4B] dark:text-[#EDE3D2]">
+        <div className="w-5 h-5 rounded-full border-2 border-[#F97316] border-t-transparent animate-spin" />
         <span>{isEn ? 'Loading module...' : 'جاري تحميل الشاشة...'}</span>
       </div>
     </div>
@@ -801,10 +906,10 @@ export function RestaurantDashboard({
       {sidebarOpen && (
         <div className="lg:hidden fixed inset-0 z-50 flex no-print">
           <div
-            className="fixed inset-0 bg-[#0E1B3D]/60 backdrop-blur-sm"
+            className="fixed inset-0 bg-[#081536]/60 backdrop-blur-sm"
             onClick={() => onSetSidebarOpen(false)}
           />
-          <aside className="relative z-10 w-72 max-w-[85vw] h-full overflow-y-auto bg-[#14285A] p-3 shadow-2xl">
+          <aside className="relative z-10 w-72 max-w-[85vw] h-full overflow-y-auto bg-[#0F2354] p-3 shadow-2xl">
             {renderSidebarContent(true)}
           </aside>
         </div>
@@ -822,14 +927,14 @@ export function RestaurantDashboard({
       {/* Main Content Area */}
       <main className="flex-1 min-w-0 space-y-5">
         {isDemoSession && (
-          <div className="p-3.5 rounded-2xl border border-[#E8833A]/50 bg-[#E8833A]/10 flex flex-wrap items-center justify-between gap-3 text-xs no-print">
+          <div className="p-3.5 rounded-2xl border border-[#F97316]/50 bg-[#F97316]/10 flex flex-wrap items-center justify-between gap-3 text-xs no-print">
             <div className="space-y-0.5">
-              <div className="font-extrabold text-[#0E2356] dark:text-[#FDBA74]">
+              <div className="font-extrabold text-[#0B1E4B] dark:text-[#FDBA74]">
                 {isEn
                   ? 'Live Interactive Demo Sandbox — Saffron Bistro'
                   : 'وضع التجربة المباشرة — جرّب الكاشير والمنيو والمطبخ والمحاسبة براحتك'}
               </div>
-              <p className="text-[11px] text-slate-600 dark:text-slate-300">
+              <p className="text-[11px] text-slate-600 dark:text-[#D5C9B5]">
                 {isEn
                   ? 'Test POS, KDS, BOM costing, VAT journals, HR, CRM, and team chat freely without affecting live accounts.'
                   : 'كل تجربة هنا فورية ومش بتأثر على أي حساب حقيقي لحد ما تسجّل مطعمك.'}
@@ -839,7 +944,7 @@ export function RestaurantDashboard({
               <button
                 type="button"
                 onClick={() => (onRegisterEstablishment ? onRegisterEstablishment() : onOpenAuth())}
-                className="px-3.5 py-2 rounded-xl bg-[#0E2356] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 font-extrabold hover:opacity-90 whitespace-nowrap"
+                className="px-3.5 py-2 rounded-xl bg-[#0B1E4B] text-[#F5EDE0] dark:bg-[#F97316] dark:text-[#081536] font-extrabold hover:opacity-90 whitespace-nowrap"
               >
                 {isEn ? 'Register My Real Venue Now' : 'سجّل مطعمك دلوقتي'}
               </button>
@@ -850,7 +955,7 @@ export function RestaurantDashboard({
                     if (onExitDemoWorkspace) onExitDemoWorkspace();
                     else if (onBackToHub) onBackToHub();
                   }}
-                  className="px-3.5 py-2 rounded-xl border border-[#0E2356]/30 dark:border-slate-700 bg-white dark:bg-slate-900 text-[#0E2356] dark:text-slate-200 font-bold hover:bg-[#F3EBDD] whitespace-nowrap"
+                  className="px-3.5 py-2 rounded-xl border border-[#0E2356]/30 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] text-[#0B1E4B] dark:text-[#EDE3D2] font-bold hover:bg-[#F5EEE1] whitespace-nowrap"
                 >
                   {isEn ? 'Back to TYGOS Hub' : 'الرجوع للرئيسية'}
                 </button>
@@ -860,8 +965,8 @@ export function RestaurantDashboard({
         )}
 
         {isSuperAdmin && onBackToSuperAdmin && activeRestaurant.id !== 'empty_placeholder' && (
-          <div className="p-3.5 rounded-2xl border border-[#E8833A]/40 bg-[#E8833A]/10 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="font-bold text-[#0E1B3D] dark:text-amber-200">
+          <div className="p-3.5 rounded-2xl border border-[#F97316]/40 bg-[#F97316]/10 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="font-bold text-[#0B1E4B] dark:text-amber-200">
               {isEn
                 ? `Super Admin Control: [${activeRestaurant.facilityCode || activeRestaurant.slug}] ${activeRestaurant.nameEn}`
                 : `بتتحكم دلوقتي في مطعم: [${activeRestaurant.facilityCode || activeRestaurant.slug}] ${activeRestaurant.nameAr}`}
@@ -869,7 +974,7 @@ export function RestaurantDashboard({
             <button
               type="button"
               onClick={onBackToSuperAdmin}
-              className="px-3.5 py-1.5 rounded-lg bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 font-bold hover:opacity-90 whitespace-nowrap"
+              className="px-3.5 py-1.5 rounded-lg bg-[#0F2354] text-[#F5EDE0] dark:bg-[#F97316] dark:text-[#081536] font-bold hover:opacity-90 whitespace-nowrap"
             >
               {isEn ? '← Back to Super Admin' : '← ارجع للوحة السوبر أدمن'}
             </button>
@@ -878,24 +983,24 @@ export function RestaurantDashboard({
 
         {/* Navigation History Stack (Back / Home / Cards Hub) + Breadcrumb Bar */}
         {!ownerNeedsSetup && (
-          <div className="px-4 py-2.5 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF] dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3 no-print">
+          <div className="px-4 py-2.5 rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-[#FCF8F0] dark:bg-[#0F2354] flex flex-wrap items-center justify-between gap-3 no-print">
             <div className="flex flex-wrap items-center gap-2 text-xs min-w-0">
               <button
                 type="button"
                 onClick={handleGoBack}
                 disabled={tabHistory.length === 0}
-                className="px-3 py-1.5 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-800 text-[#0E1B3D] dark:text-slate-200 font-bold inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#F3EBDD]"
+                className="px-3 py-1.5 rounded-xl border border-[#DDD0B8] dark:border-[#2B4A96] bg-white dark:bg-[#152E6B] text-[#0B1E4B] dark:text-[#EDE3D2] font-bold inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#F5EEE1]"
               >
-                <BackIcon className="w-3.5 h-3.5 text-[#E8833A]" />
+                <BackIcon className="w-3.5 h-3.5 text-[#EA6A10]" />
                 <span>{isEn ? 'Back' : 'رجوع'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => navigateTab(homeTab)}
-                className="px-3 py-1.5 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-800 text-[#0E1B3D] dark:text-slate-200 font-bold inline-flex items-center gap-1 hover:bg-[#F3EBDD]"
+                className="px-3 py-1.5 rounded-xl border border-[#DDD0B8] dark:border-[#2B4A96] bg-white dark:bg-[#152E6B] text-[#0B1E4B] dark:text-[#EDE3D2] font-bold inline-flex items-center gap-1 hover:bg-[#F5EEE1]"
               >
-                <Home className="w-3.5 h-3.5 text-[#14285A] dark:text-[#E8833A]" />
+                <Home className="w-3.5 h-3.5 text-[#0F2354] dark:text-[#EA6A10]" />
                 <span>{isEn ? 'Home' : 'الرئيسية'}</span>
               </button>
 
@@ -904,20 +1009,20 @@ export function RestaurantDashboard({
                 onClick={() => setCardsLauncherOpen((v) => !v)}
                 className={`px-3 py-1.5 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors ${
                   cardsLauncherOpen
-                    ? 'border-[#E8833A] bg-[#E8833A] text-slate-950'
-                    : 'border-[#14285A]/25 dark:border-slate-700 bg-white dark:bg-slate-800 text-[#14285A] dark:text-[#FDBA74] hover:border-[#E8833A]'
+                    ? 'border-[#F97316] bg-[#F97316] text-[#081536]'
+                    : 'border-[#0F2354]/25 dark:border-[#2B4A96] bg-white dark:bg-[#152E6B] text-[#0F2354] dark:text-[#FDBA74] hover:border-[#F97316]'
                 }`}
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
                 <span>{isEn ? 'All Screens (Cards)' : 'كل الشاشات (بطاقات)'}</span>
               </button>
 
-              <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 truncate ps-1">
+              <div className="flex items-center gap-1.5 text-slate-500 dark:text-[#B9AC96] truncate ps-1">
                 <span className="hidden sm:inline font-semibold">
                   {isEn ? 'Workspace' : 'المساحة'}
                 </span>
                 <CrumbChevron className="w-3.5 h-3.5 hidden sm:inline shrink-0" />
-                <span className="font-extrabold text-[#0E1B3D] dark:text-white truncate">
+                <span className="font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0] truncate">
                   {getTabLabel(activeTab)}
                 </span>
               </div>
@@ -941,7 +1046,7 @@ export function RestaurantDashboard({
               <button
                 type="button"
                 onClick={() => navigateTab('smart_guide')}
-                className="px-3 py-1.5 rounded-xl bg-[#14285A]/10 dark:bg-[#E8833A]/15 text-[#14285A] dark:text-[#FDBA74] text-xs font-extrabold inline-flex items-center gap-1.5 hover:opacity-85 shrink-0"
+                className="px-3 py-1.5 rounded-xl bg-[#0F2354]/10 dark:bg-[#F97316]/15 text-[#0F2354] dark:text-[#FDBA74] text-xs font-extrabold inline-flex items-center gap-1.5 hover:opacity-85 shrink-0"
               >
                 <BookOpen className="w-3.5 h-3.5" />
                 <span>{isEn ? 'Guide' : 'شرح سريع'}</span>
@@ -952,13 +1057,13 @@ export function RestaurantDashboard({
 
         {/* Cards-with-Buttons Quick Hub */}
         {cardsLauncherOpen && !ownerNeedsSetup && (
-          <section className="rounded-2xl border-2 border-[#E8833A]/50 bg-[#FBF7EF] dark:bg-slate-900 p-4 sm:p-5 space-y-4 shadow-md no-print">
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E6D9C3] dark:border-slate-800">
+          <section className="rounded-2xl border-2 border-[#F97316]/50 bg-[#FCF8F0] dark:bg-[#0F2354] p-4 sm:p-5 space-y-4 shadow-md no-print">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#DDD0B8] dark:border-[#254185]">
               <div>
-                <h2 className="text-sm sm:text-base font-extrabold text-[#0E1B3D] dark:text-white">
+                <h2 className="text-sm sm:text-base font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0]">
                   {isEn ? 'All Screens Organized in Cards' : 'كل شاشات مطعمك متجمعة في بطاقات سهلة'}
                 </h2>
-                <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                <p className="text-[11px] text-slate-600 dark:text-[#B9AC96]">
                   {isEn
                     ? 'Click any button inside a card to jump directly into that screen.'
                     : 'دوس على أي زرار جوه البطاقة عشان تفتح الشاشة على طول من غير ما تدور في القوائم.'}
@@ -967,7 +1072,7 @@ export function RestaurantDashboard({
               <button
                 type="button"
                 onClick={() => setCardsLauncherOpen(false)}
-                className="p-1.5 rounded-xl border border-[#E6D9C3] dark:border-slate-700 hover:bg-white dark:hover:bg-slate-800"
+                className="p-1.5 rounded-xl border border-[#DDD0B8] dark:border-[#2B4A96] hover:bg-white dark:hover:bg-[#1A377C]"
                 aria-label={isEn ? 'Close Cards' : 'إغلاق البطاقات'}
               >
                 <X className="w-4 h-4" />
@@ -1050,13 +1155,13 @@ export function RestaurantDashboard({
                 .map((card) => (
                   <div
                     key={card.key}
-                    className="rounded-2xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-800/80 p-4 flex flex-col justify-between gap-3"
+                    className="rounded-2xl border border-[#DDD0B8] dark:border-[#2B4A96] bg-white dark:bg-[#152E6B]/85 p-4 flex flex-col justify-between gap-3"
                   >
                     <div>
-                      <div className="text-sm font-extrabold text-[#0E1B3D] dark:text-white">
+                      <div className="text-sm font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0]">
                         {isEn ? card.titleEn : card.titleAr}
                       </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      <p className="text-[11px] text-slate-500 dark:text-[#B9AC96] mt-0.5">
                         {isEn ? card.descEn : card.descAr}
                       </p>
                     </div>
@@ -1072,11 +1177,11 @@ export function RestaurantDashboard({
                             onClick={() => navigateTab(tab.id)}
                             className={`px-3 py-2 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors ${
                               isActive
-                                ? 'bg-[#E8833A] border-[#E8833A] text-slate-950'
-                                : 'bg-[#FBF7EF] dark:bg-slate-900 border-[#E6D9C3] dark:border-slate-700 text-[#0E1B3D] dark:text-slate-200 hover:border-[#E8833A]'
+                                ? 'bg-[#F97316] border-[#F97316] text-[#081536]'
+                                : 'bg-[#FCF8F0] dark:bg-[#0F2354] border-[#DDD0B8] dark:border-[#2B4A96] text-[#0B1E4B] dark:text-[#EDE3D2] hover:border-[#F97316]'
                             }`}
                           >
-                            <Icon className="w-3.5 h-3.5 text-[#E8833A] shrink-0" />
+                            <Icon className="w-3.5 h-3.5 text-[#EA6A10] shrink-0" />
                             <span>{isEn ? tab.labelEn : tab.labelAr}</span>
                           </button>
                         );
@@ -1086,7 +1191,7 @@ export function RestaurantDashboard({
                         <button
                           type="button"
                           onClick={card.extraAction.onClick}
-                          className="px-3 py-2 rounded-xl bg-[#14285A] text-white dark:bg-[#E8833A] dark:text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 hover:opacity-90"
+                          className="px-3 py-2 rounded-xl bg-[#0F2354] text-white dark:bg-[#F97316] dark:text-[#081536] text-xs font-extrabold inline-flex items-center gap-1.5 hover:opacity-90"
                         >
                           <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                           <span>{isEn ? card.extraAction.labelEn : card.extraAction.labelAr}</span>
@@ -1111,16 +1216,16 @@ export function RestaurantDashboard({
 
         {/* Onboarding Gate if Authenticated Owner hasn't created their establishment yet */}
         {ownerNeedsSetup ? (
-          <div className="p-6 sm:p-8 rounded-2xl border border-[#E8833A]/40 bg-[#E8833A]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="p-6 sm:p-8 rounded-2xl border border-[#F97316]/40 bg-[#F97316]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3.5">
-              <Store className="w-6 h-6 text-[#E8833A] shrink-0 mt-0.5" />
+              <Store className="w-6 h-6 text-[#EA6A10] shrink-0 mt-0.5" />
               <div className="space-y-1.5">
-                <div className="text-base font-extrabold text-[#0E1B3D] dark:text-white">
+                <div className="text-base font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0]">
                   {isEn
                     ? 'Complete Your Establishment Registration'
                     : 'أكمل تسجيل منشأتك الآن لتفعيل لوحة الإدارة والمنيو'}
                 </div>
-                <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                <p className="text-xs text-slate-700 dark:text-[#D5C9B5] leading-relaxed">
                   {isEn
                     ? 'Choose Restaurant (RE), Cafe (CO), or Restaurant & Cafe (RC), set your branch and daily shifts, and launch instantly.'
                     : 'اختر نوع منشأتك (مطعم / كافيه / مطعم وكافيه) وأضف اسم الفرع وعدد الورديات ليتم تفعيل لوحة التحكم وإصدار كود الموظفين تلقائياً.'}
@@ -1130,13 +1235,13 @@ export function RestaurantDashboard({
             <button
               type="button"
               onClick={() => (onRegisterEstablishment ? onRegisterEstablishment() : onOpenAuth())}
-              className="px-5 py-3 rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 text-xs font-extrabold hover:opacity-90 whitespace-nowrap shrink-0"
+              className="px-5 py-3 rounded-xl bg-[#0F2354] text-[#F5EDE0] dark:bg-[#F97316] dark:text-[#081536] text-xs font-extrabold hover:opacity-90 whitespace-nowrap shrink-0"
             >
               {isEn ? '+ Complete Setup Now' : '+ تسجيل المنشأة الآن'}
             </button>
           </div>
         ) : visibleTabs.length === 0 && activeTab !== 'settings' && activeTab !== 'smart_guide' ? (
-          <div className="p-8 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF] dark:bg-slate-900 text-center text-sm text-slate-600">
+          <div className="p-8 rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-[#FCF8F0] dark:bg-[#0F2354] text-center text-sm text-slate-600">
             {isEn
               ? 'Your account is restricted to Kitchen Prep Screens only. Switch to Kitchen KDS.'
               : 'صلاحياتك مخصصة لشاشات المطبخ والتحضير فقط. انتقل إلى شاشات المطبخ.'}
@@ -1167,7 +1272,14 @@ export function RestaurantDashboard({
             {activeTab === 'tables_qr' && <TablesQrTab onOpenTableMenu={onOpenTableMenu} />}
             {activeTab === 'staff' && <StaffRbacTab />}
             {activeTab === 'themes' && <ThemeCustomizerTab onPreviewLive={onOpenMenuPreview} />}
-            {activeTab === 'taklefy_cost' && <TaklefyWorkspace />}
+            {activeTab === 'taklefy_cost' && (
+              <TaklefyWorkspace onOpenRequisitions={() => navigateTab('requisitions')} />
+            )}
+            {activeTab === 'adaptive_setup' && (
+              <AdaptiveSetupWizard onNavigateTab={(tabId) => navigateTab(tabId as DashboardTab)} />
+            )}
+            {activeTab === 'requisitions' && <RequisitionsWorkspace />}
+            {activeTab === 'hospitality_suite' && <HospitalitySuiteWorkspace />}
             {activeTab === 'hesabaty_finance' && <HesabatyWorkspace />}
             {activeTab === 'fareeqy_hr' && <FareeqyWorkspace />}
             {activeTab === 'amelai_crm' && <AmelaiWorkspace />}
@@ -1204,9 +1316,9 @@ export function RestaurantDashboard({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-3xl rounded-2xl border border-[#E6D9C3] dark:border-slate-700 bg-[#FBF7EF] dark:bg-slate-900 shadow-2xl overflow-hidden flex flex-col max-h-[88vh]"
+            className="w-full max-w-3xl rounded-2xl border border-[#DDD0B8] dark:border-[#2B4A96] bg-[#FCF8F0] dark:bg-[#0F2354] shadow-2xl overflow-hidden flex flex-col max-h-[88vh]"
           >
-            <div className="px-5 py-4 bg-[#14285A] text-white flex items-center justify-between gap-3">
+            <div className="px-5 py-4 bg-[#0F2354] text-white flex items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm sm:text-base font-extrabold">
                   {isEn ? 'Activate & Manage TYGOS Units on This Account' : 'إدارة وتفعيل وحدات TYGOS على حساب منشأتك الموحد'}
@@ -1236,24 +1348,24 @@ export function RestaurantDashboard({
                     key={u.id}
                     className={`p-4 rounded-xl border flex flex-col justify-between gap-3 ${
                       active
-                        ? 'border-emerald-400 dark:border-emerald-700 bg-white dark:bg-slate-800'
-                        : 'border-[#E6D9C3] dark:border-slate-700 bg-white/60 dark:bg-slate-900/50'
+                        ? 'border-emerald-400 dark:border-emerald-700 bg-white dark:bg-[#152E6B]'
+                        : 'border-[#DDD0B8] dark:border-[#2B4A96] bg-white/60 dark:bg-[#0F2354]/60'
                     }`}
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-extrabold text-[#0E1B3D] dark:text-white">
+                        <span className="text-xs font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0]">
                           {isEn ? u.nameEn : u.nameAr}
                         </span>
-                        <span className="text-[11px] font-mono font-bold text-[#E8833A]">
+                        <span className="text-[11px] font-mono font-bold text-[#EA6A10]">
                           {isEn ? u.monthlyLabelEn : u.monthlyLabelAr}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1">
+                      <p className="text-[11px] text-slate-600 dark:text-[#D5C9B5] mt-1">
                         {isEn ? u.subtitleEn : u.subtitleAr}
                       </p>
                     </div>
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-700">
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-[#2B4A96]">
                       <span className={`text-[11px] font-bold inline-flex items-center gap-1 ${active ? 'text-emerald-600' : 'text-slate-500'}`}>
                         {active && <CheckCircle2 className="w-3.5 h-3.5" />}
                         {active ? (isEn ? 'Unlocked' : 'مفعّلة') : (isEn ? 'Inactive' : 'غير مفعّلة')}
@@ -1264,7 +1376,7 @@ export function RestaurantDashboard({
                         className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition-colors ${
                           selectedDirectly
                             ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
-                            : 'bg-[#0E1B3D] text-white dark:bg-[#E8833A] dark:text-slate-950'
+                            : 'bg-[#081536] text-white dark:bg-[#F97316] dark:text-[#081536]'
                         }`}
                       >
                         {selectedDirectly

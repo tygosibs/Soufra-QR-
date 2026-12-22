@@ -415,6 +415,310 @@ const RESTAURANT_GUIDE_ARTICLES: GuideArticle[] = [
       'All chats stay strictly scoped inside your own establishment tenant.',
     ],
   },
+  {
+    id: 'guide-adaptive-setup',
+    targetTab: 'adaptive_setup',
+    categoryAr: 'منظومة TYGOS المتقدمة',
+    categoryEn: 'TYGOS Suite',
+    titleAr: 'معالج التكيّف على مقاس المنشأة (Adaptive Setup)',
+    titleEn: 'Adaptive Scale & Setup Wizard',
+    summaryAr: 'كيّف النظام من عربية قهوة لمطعم متعدد الفروع أو فندق 7 نجوم في ضغطة واحدة بدون إعادة بناء.',
+    summaryEn: 'Configure kitchen hierarchy, warehouse tiers, recipe mode, treasury tiers & expansion modules in one click.',
+    stepsAr: [
+      'اختر القالب الجاهز (ميني كشك / مطعم فرع واحد / سلسلة فروع / فندق وقرية سياحية).',
+      'حدّد طريقة خصم الوصفات (تفكيك تلقائي أو أوامر إنتاج) وطريقة الخزائن (كاشير فقط أو 3 طبقات).',
+      'حدّد حدود الاعتماد المالي للمالك التشغيلي مقابل الشركاء غير التشغيليين.',
+    ],
+    stepsEn: [
+      'Pick a ready preset (Micro Kiosk, Single Restaurant, Multi-Branch, or Hotel Resort).',
+      'Choose Backflushing vs Production Orders and Cashier-Only vs 3-Tier Treasury.',
+      'Configure variance approval limits and operational owner governance.',
+    ],
+  },
+  {
+    id: 'guide-requisitions',
+    targetTab: 'requisitions',
+    categoryAr: 'منظومة TYGOS المتقدمة',
+    categoryEn: 'TYGOS Suite',
+    titleAr: 'طلبيات الإدارات الداخلية وأمين المخزن وتقرير النواقص',
+    titleEn: 'Department Requisitions & Shortage Escalation',
+    summaryAr: 'الشيف والبار والحلويات ومدير الصالة (مناديل ومستلزمات حمام) يبعتوا بون الصرف وأمين المخزن يرد بمتاح أو غير متوفر.',
+    summaryEn: 'Auto-suggested department requests routed to Storekeeper with Not Available escalation to Owner & Tigo.',
+    stepsAr: [
+      'اختر القسم واضغط "إنشاء طلبية مقترحة آلياً" ثم عدّل الكميات وأرسل البون.',
+      'أمين المخزن يفتح تبويب "أمين المخزن" ويقبل الصنف أو يعلّمه "غير متوفر" أو صرف جزئي.',
+      'القسم يؤكد الاستلام الفعلي، وأي نواقص تظهر مباشرة في تقرير النواقص لصاحب المطعم وتيجو.',
+    ],
+    stepsEn: [
+      'Pick a department, auto-generate Par-level requests, adjust quantities, and submit.',
+      'Storekeeper accepts, marks Partial, or flags Not Available inside the Storekeeper tab.',
+      'Departments confirm received counts; shortages escalate directly to Owner Report & Tigo.',
+    ],
+  },
+  {
+    id: 'guide-hospitality-suite',
+    targetTab: 'hospitality_suite',
+    categoryAr: 'منظومة TYGOS المتقدمة',
+    categoryEn: 'TYGOS Suite',
+    titleAr: 'جناح الفنادق والضيافة والتوسع (PMS / HACCP / USALI)',
+    titleEn: 'Hospitality Expansion Suite (PMS, HACCP, Aggregators, USALI)',
+    summaryAr: 'إدارة الغرف والترحيل عليها، الحفلات Per Pax، عمولات تطبيقات التوصيل، فحوصات الأمان الغذائي، الصيانة، وUSALI.',
+    summaryEn: 'Room Charge Folio, Banquets Per Pax, Delivery Aggregator net profit, HACCP logs, Assets & USALI P&L.',
+    stepsAr: [
+      'من تبويب الغرف نفّذ تسكين/مغادرة ورحّل طلبات الروم سيرفس مباشرة على Folio الغرفة.',
+      'احسب صافي ربح كل تطبيق توصيل بعد العمولة والتغليف والرفع السعري من تبويب التوصيل.',
+      'راقب Food % وBeverage % وPrime Cost ورسوم الخدمة 12% في تبويب USALI.',
+    ],
+    stepsEn: [
+      'Check guests in/out and post F&B charges directly onto guest room folios.',
+      'Model true net profit per delivery app after commissions, markups, and packaging.',
+      'Track Food %, Beverage %, Prime Cost, and 12% service charge pool in USALI.',
+    ],
+  },
+];
+
+interface RolePlaybook {
+  id: string;
+  labelAr: string;
+  labelEn: string;
+  targetTab: string;
+  introAr: string;
+  introEn: string;
+  stepsAr: string[];
+  stepsEn: string[];
+}
+
+const ROLE_PLAYBOOKS: RolePlaybook[] = [
+  {
+    id: 'beginner',
+    labelAr: 'أبدأ منين؟ (مبتدئ)',
+    labelEn: 'Start Here (Beginner)',
+    targetTab: 'adaptive_setup',
+    introAr: 'لو دي أول مرة تمسك النظام — امشي بالترتيب الـ 5 خطوات دي وهتكون جاهز تشتغل في 10 دقايق:',
+    introEn: 'Brand new to TYGOS? Follow these 5 plain steps to go live in 10 minutes:',
+    stepsAr: [
+      'افتح "معالج التكيّف" واختار مقاس مكانك (كشك / مطعم / سلسلة / فندق).',
+      'روح "المنيو" وأضف أقسامك وأصنافك بالأسعار والصور.',
+      'افتح "الطاولات وQR" واطبع كروت الطاولات للضيوف.',
+      'افتح "الكاشير" وابدأ أول وردية برصيد العهدة في الدرج.',
+      'اسأل "تيجو" في أي وقت "الفرع عامل إيه؟" عشان يلخّص لك كل حاجة.',
+    ],
+    stepsEn: [
+      'Open Adaptive Setup and pick your venue size preset.',
+      'Go to Menu Builder and add categories, dishes, prices, and photos.',
+      'Open Halls & QR and print your branded table tent cards.',
+      'Open Cashier POS and start your first shift with opening drawer cash.',
+      'Ask Tigo anytime "How is my branch doing?" for a live executive summary.',
+    ],
+  },
+  {
+    id: 'owner',
+    labelAr: 'صاحب المطعم',
+    labelEn: 'Owner',
+    targetTab: 'analytics',
+    introAr: 'ركز على الـ 4 مؤشرات اللي بتحميك من النزيف السري يومياً:',
+    introEn: 'Focus on the 4 daily numbers that protect net margin:',
+    stepsAr: [
+      'راجع التحليلات ونسبة Food Cost% وPrime Cost% كل صباح.',
+      'افتح "طلبيات الإدارات → تقرير النواقص" عشان تعرف الخامات اللي أمين المخزن علّمها غير متوفرة.',
+      'راجع سجل التوالف والهدر واعتمد فروقات الجرد الكبيرة بس.',
+      'راجع رصيد 3 طبقات للخزائن (درج ← خزينة فرع ← خزينة رئيسية) من حساباتي.',
+    ],
+    stepsEn: [
+      'Check Analytics, Food Cost %, and Prime Cost % every morning.',
+      'Review Requisitions → Owner Shortage Report for flagged Not Available items.',
+      'Review Waste Logs and approve only high-value stocktake variances.',
+      'Audit 3-tier cash movement (Drawer → Sub-Safe → HQ Main Safe) inside Hesabaty.',
+    ],
+  },
+  {
+    id: 'cost_controller',
+    labelAr: 'محاسب التكاليف',
+    labelEn: 'Cost Controller',
+    targetTab: 'taklefy_cost',
+    introAr: 'سير شغلنا داخل تكاليفي مربوط بالكامل من المورد لحد الطبق:',
+    introEn: 'End-to-end TYGOS workflow from supplier receipt to plated dish variance:',
+    stepsAr: [
+      'سجّل كل خامة بوحدة قياسها الأساسية وتابع متوسط التكلفة المرجح (WAC).',
+      'اعمل Sub-Recipes للصوصات والتتبيلات في تبويب "التحضيرات والإنتاج" وحدد Backflushing أو أوامر إنتاج.',
+      'اربط كل صنف منيو بوصفة BOM مع نسبة التصافي والهدر الفعلي.',
+      'راقب تنبيهات Auto 86 (حجز المخزون لحظة إرسال الأوردر للمطبخ وليس إغلاق الشيك).',
+      'اعمل جرد فعلي دوري وقارن النظري بالفعلي وحلّل سبب الانحراف بـ Reason Code موحد.',
+    ],
+    stepsEn: [
+      'Maintain every raw SKU with base unit and live Weighted Average Cost (WAC).',
+      'Build Prep Sub-Recipes (sauces, marinades) with Backflushing or Production Orders.',
+      'Link every menu dish to a yield-adjusted BOM recipe.',
+      'Monitor Auto 86 (reserves stock on order dispatch, not check settlement).',
+      'Run physical stocktakes and resolve variances using governed Reason Codes.',
+    ],
+  },
+  {
+    id: 'accountant',
+    labelAr: 'المحاسب المالي',
+    labelEn: 'Accountant',
+    targetTab: 'hesabaty_finance',
+    introAr: 'القيود بتترحّل تلقائياً — دورك التدقيق والمطابقة وضبط الخزائن:',
+    introEn: 'Journals auto-post from ops — focus on reconciliation, VAT & treasury control:',
+    stepsAr: [
+      'راجع ميزان المراجعة وصافي ضريبة القيمة المضافة (2210 − 1150) في حساباتي.',
+      'طابق تقفيل ورديات الكاشير (الجرد الأعمى) مع توريد الخزينة الفرعية ثم الرئيسية.',
+      'تابع تبويب "الحوكمة والأسباب وسجل التدقيق" لمراجعة أي خصم أو إلغاء أو تعديل.',
+      'راجع تقارير USALI و12% رسوم الخدمة وتوزيع الإكراميات لو المنشأة فندقية.',
+    ],
+    stepsEn: [
+      'Audit Trial Balance and Net VAT (2210 − 1150) inside Hesabaty.',
+      'Reconcile blind Cashier shift closings into Branch Sub-Safe and HQ Main Safe.',
+      'Review Governance, Reason Codes & Immutable Audit Trail for voids/discounts.',
+      'Verify USALI P&L, 12% service charge, and Tips Pool for hospitality venues.',
+    ],
+  },
+  {
+    id: 'storekeeper',
+    labelAr: 'أمين المخزن',
+    labelEn: 'Storekeeper',
+    targetTab: 'requisitions',
+    introAr: 'كل حركة دخول أو صرف موثقة ببون إلكتروني ومن غير أوراق ضائعة:',
+    introEn: 'Every receipt and issue is tracked via digital vouchers with zero paper loss:',
+    stepsAr: [
+      'استلم أوامر الشراء داخل تكاليفي بالكمية الفعلية المستلمة بس.',
+      'افتح شاشة "طلبيات الإدارات → أمين المخزن" لاستعراض طلبات الأقسام.',
+      'لكل صنف اضغط متاح / صرف جزئي / غير متوفر — أي غير متوفر بيروح فوراً لتقرير المالك.',
+      'انتظر تأكيد الاستلام الفعلي من القسم عشان تتحدث أرصدة التشغيل وتُسجل الحركة.',
+    ],
+    stepsEn: [
+      'Receive vendor POs strictly by physically verified quantity.',
+      'Open Department Requisitions → Storekeeper to review incoming vouchers.',
+      'Mark each line Approved, Partial, or Not Available (escalates straight to Owner).',
+      'Wait for department receipt confirmation to transfer operational stock cleanly.',
+    ],
+  },
+  {
+    id: 'kitchen_bar',
+    labelAr: 'الشيف / البار / الحلويات',
+    labelEn: 'Chef / Bar / Pastry',
+    targetTab: 'requisitions',
+    introAr: 'شغلك اليومي في 3 خطوات بسيطة تحمي التشغيل من أي صنف يخلص فجأة:',
+    introEn: 'Keep stations stocked and handle Auto 86 alerts smoothly:',
+    stepsAr: [
+      'اول الوردية افتح "طلبيات الإدارات" واضغط توليد طلبية مقترحة لقسمك وابعتها للمخزن.',
+      'عند وصول البضاعة اضغط تأكيد الاستلام الفعلي بعد مراجعة الكمية.',
+      'لو ظهرلك تنبيه Auto 86 لصنف نفد، تقدر توافق على "تشغيل X أوردر إضافي" لو عندك كمية فعلية.',
+    ],
+    stepsEn: [
+      'At shift start, generate an auto-suggested requisition for your station and send.',
+      'Confirm actual received quantity upon delivery from the main store.',
+      'If Auto 86 triggers on a dish, grant a controlled "+X extra orders" override when stock remains.',
+    ],
+  },
+  {
+    id: 'hall_manager',
+    labelAr: 'مدير الصالة',
+    labelEn: 'Hall Manager',
+    targetTab: 'requisitions',
+    introAr: 'تابع المناديل ومستلزمات الحمام والنظافة زي المطبخ بالظبط:',
+    introEn: 'Request disposables, napkins, and restroom supplies via structured vouchers:',
+    stepsAr: [
+      'افتح "طلبيات الإدارات" واختر قسم "مدير الصالة (مناديل وحمامات)".',
+      'عدّل الكميات اللي محتاجها وابعت البون لأمين المخزن وأكد الاستلام لما توصل.',
+      'تابع توزيع الطاولات والكباتن ونداءات الضيوف من شاشة الكابتن والهوست.',
+    ],
+    stepsEn: [
+      'Open Requisitions and pick Hall Manager (Napkins & Restroom Supplies).',
+      'Adjust requested quantities, submit to storekeeper, and confirm delivery.',
+      'Monitor floor pacing, captain assignments, and guest calls live.',
+    ],
+  },
+  {
+    id: 'cashier',
+    labelAr: 'الكاشير',
+    labelEn: 'Cashier',
+    targetTab: 'cashier_pos',
+    introAr: 'دورك في استلام الطلبات وإقفال الشيكات وتقفيل الدرج بأمان:',
+    introEn: 'Fast check settlement and blind shift closing:',
+    stepsAr: [
+      'ابدأ بفتح الوردية وتحديد العهدة الافتتاحية في الدرج.',
+      'الأوردر أول ما يتبعت للمطبخ بيحجز خاماته تلقائياً — الخزينة بتزيد بس عند إقفال الشيك.',
+      'استخدم كاش / فيزا / دفع مقسم أو ترحيل على غرفة الفندق (Room Charge) لو فندقي.',
+      'آخر الوردية اعمل الجرد الأعمى وسلّم الصافي للخزينة الفرعية.',
+    ],
+    stepsEn: [
+      'Open your shift with the verified starting cash float.',
+      'Orders reserve kitchen stock on send — cash ledger increases only on settlement.',
+      'Settle via Cash, Card, Split, or Room Charge Folio (if Hotel PMS is enabled).',
+      'Close shifts via blind count and transfer net cash to the Branch Sub-Safe.',
+    ],
+  },
+  {
+    id: 'guide-shisha-station',
+    targetTab: 'stations',
+    labelAr: 'شاشة الشيشة',
+    labelEn: 'Shisha Station',
+    introAr: 'أضف شاشة الشيشة أو المطبخ أو البار أو الجريل بضغطة واحدة بدون أسعار مع توجيه تلقائي للتذاكر الحرارية.',
+    introEn: 'Add Shisha, Kitchen, Grill, or Bar screens in one click with prices hidden and automatic thermal ticket routing.',
+    stepsAr: [
+      'افتح شاشة "شاشات التحضير والكابتن والكاشير" واضغط زر "+ شاشة الشيشة".',
+      'اربط أصناف الشيشة والمعسل بمحطة "shisha" لتصل تذاكرها مباشرة لمسؤول الشيشة.',
+      'تظهر الشاشة تلقائياً داخل تبويبات KDS مع تنبيه تأخير مخصص (12 دقيقة).',
+    ],
+    stepsEn: [
+      'Open Screens & Stations and click "+ Shisha Station" from the quick-add presets.',
+      'Assign shisha/hookah menu items to the "shisha" station for direct routing.',
+      'The Shisha tab appears live inside Kitchen KDS with a 12-minute overdue alert.',
+    ],
+  },
+  {
+    id: 'guide-captain-scoping',
+    targetTab: 'tables_qr',
+    labelAr: 'توزيع الكباتن',
+    labelEn: 'Captain Scoping',
+    introAr: 'قسّم الصالة الواحدة بين عدة كباتن بنطاق طاولات واضح (من – إلى) مع منع رؤية أي طاولة غير موزّعة.',
+    introEn: 'Assign multiple captains inside one hall with explicit table ranges (From–To) and strict visibility enforcement.',
+    stepsAr: [
+      'من شاشة الصالات والطاولات، اختر التاريخ والوردية ثم أضف كل كابتن مع نطاق طاولاته (مثلاً 1 إلى 6 و7 إلى 12).',
+      'يمكنك حذف أو تعديل توزيع أي كابتن منفرداً دون المساس ببقية كباتن نفس الصالة.',
+      'الكابتن غير الموزّع في الوردية يظهر له إشعار واضح بدون كشف طاولات زملائه.',
+    ],
+    stepsEn: [
+      'Inside Halls & Tables, select date & shift, then add multiple captains with distinct From–To ranges.',
+      'Remove or update individual captain shift rows without disturbing others in the same hall.',
+      'Unassigned captains see an explicit empty notice rather than falling back to all floor tables.',
+    ],
+  },
+  {
+    id: 'guide-guest-service',
+    targetTab: 'tables_qr',
+    labelAr: 'جرس الطاولة',
+    labelEn: 'Guest Table Bell',
+    introAr: 'زر عائم دائم لخدمة الطاولة: طلب أوردر واستدعاء كابتن، منيو ورقي، مياه وأدوات، تنظيف، أو طلب الشيك كاش/فيزا.',
+    introEn: 'Always-accessible floating bell: Call Captain to order, Printed Menu, Water & Cutlery, Clean Table, Napkins, or Check (Cash/Card).',
+    stepsAr: [
+      'يظهر للضيف زر "خدمة الطاولة" عائم في أسفل الشاشة حتى أثناء تصفح المنيو الطويل.',
+      'يتصل كل نداء فوراً بشاشة الكابتن المسؤول عن نطاق هذه الطاولة فقط.',
+      'تُميّز طلبات المنيو الورقي والمياه والأدوات بوضوح لسرعة استجابة الكابتن.',
+    ],
+    stepsEn: [
+      'Guests can tap the floating Table Service bell at any scroll depth on mobile or desktop.',
+      'Every call routes strictly to the captain assigned to that guest’s table range.',
+      'Printed menu requests and water/cutlery calls display distinct labels on the captain terminal.',
+    ],
+  },
+  {
+    id: 'guide-theme-palette',
+    targetTab: 'settings',
+    labelAr: 'الألوان والوضع الليلي',
+    labelEn: 'Theme Palette',
+    introAr: 'ألوان مريحة للعين وعالية التباين في الوضعين النهاري والليلي: أزرق ملكي غامق، بيج رملي دافئ، ولمسات برتقالية هادئة.',
+    introEn: 'High-contrast WCAG-tuned Day and Night modes built strictly around Deep Royal Blue, Sandy Beige, and subtle Orange accents.',
+    stepsAr: [
+      'بدّل بين الوضع النهاري (البيج الرملي الدافئ) والوضع الليلي (الأزرق الملكي الغامق) من أيقونة الترس.',
+      'اللمسات البرتقالية تُستخدم بحدود 10% فقط لإبراز أهم أزرار الإجراء والتنبيهات.',
+    ],
+    stepsEn: [
+      'Switch between Light (Sandy Off-White Beige) and Dark (Deep Royal Blue) from the account settings gear.',
+      'Orange accents remain sparingly applied (~10%) for primary actions and active highlights.',
+    ],
+  },
 ];
 
 const SUPERADMIN_GUIDE_ARTICLES: GuideArticle[] = [
@@ -434,6 +738,28 @@ const SUPERADMIN_GUIDE_ARTICLES: GuideArticle[] = [
     stepsEn: [
       'Click Enter Dashboard next to any tenant for remote troubleshooting or setup.',
       'Monitor upcoming owner birthday alerts directly from the top list.',
+    ],
+  },
+  {
+    id: 'sa-turnkey-onboarding',
+    targetTab: 'turnkey_onboarding',
+    categoryAr: 'إدارة المنصة',
+    categoryEn: 'Platform Admin',
+    titleAr: 'تأسيس مطعم بالكامل من PDF المنيو فقط (Turnkey)',
+    titleEn: 'Turnkey PDF Menu Onboarding & Global Recipes',
+    summaryAr: 'أدخل إيميل المالك وعدد الطاولات والشاشات (بما فيها الشيشة) وارفع PDF المنيو ليجهز النظام المطعم والوصفات العالمية وبطاقة التسليم فوراً.',
+    summaryEn: 'Enter owner email, table counts, and stations (incl. Shisha), upload a PDF/image menu, extract standard sub-recipes & BOMs, and copy handover credentials.',
+    stepsAr: [
+      'أدخل بريد المالك وكلمة السر المولدة، وحدد عدد الطاولات الداخلية والخارجية وVIP.',
+      'فعّل شاشات المحطات المطلوبة (المطبخ، الجريل، البار، الحلواني، الشيشة، الكابتن، الكاشير).',
+      'ارفع ملف PDF أو صورة المنيو لاستخراج الأصناف وتحضيرات Sub-Recipes العالمية وربطها آلياً بالوصفات.',
+      'اضغط "إنشاء وتجهيز المنشأة بالكامل" ثم انسخ أو شارك بطاقة التسليم مع المالك عبر واتساب.',
+    ],
+    stepsEn: [
+      'Enter owner email, generated password, facility name, and Indoor/Outdoor/VIP table counts.',
+      'Toggle required stations including Shisha, Grill, Bar, Pastry, Captain, and Cashier.',
+      'Upload the menu PDF/image (or paste text) to extract categories, items, sub-recipes, and BOM recipes via Gemini.',
+      'Click Create & Provision Full Restaurant, then copy or WhatsApp the handover credentials card to the owner.',
     ],
   },
   {
@@ -564,15 +890,24 @@ export function SmartUserGuideTab({
   const ArrowIcon = isRtl ? ArrowLeft : ArrowRight;
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [activeRoleId, setActiveRoleId] = useState<string>('beginner');
 
   const roleFilteredArticles = useMemo(() => {
     if (mode === 'superadmin') {
       return SUPERADMIN_GUIDE_ARTICLES.filter((a) => allowedTabIds.includes(a.targetTab));
     }
     const allowedSet = new Set(allowedTabIds);
+    allowedSet.add('adaptive_setup');
+    allowedSet.add('requisitions');
+    allowedSet.add('hospitality_suite');
     if (canAccessSettings) allowedSet.add('settings');
     return RESTAURANT_GUIDE_ARTICLES.filter((a) => allowedSet.has(a.targetTab));
   }, [mode, allowedTabIds, canAccessSettings]);
+
+  const activePlaybook = useMemo(
+    () => ROLE_PLAYBOOKS.find((r) => r.id === activeRoleId) || ROLE_PLAYBOOKS[0],
+    [activeRoleId],
+  );
 
   const categories = useMemo(() => {
     const map = new Map<string, { ar: string; en: string }>();
@@ -633,6 +968,68 @@ export function SmartUserGuideTab({
           />
         </div>
       </div>
+
+      {/* Role-Based Step-by-Step Onboarding Playbooks */}
+      {mode === 'restaurant' && (
+        <div className="p-5 rounded-2xl border-2 border-[#E8833A]/40 bg-white dark:bg-slate-900 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-extrabold text-[#E8833A]">
+                {isEn ? 'Interactive Role Playbooks' : 'مسارات التعلّم السريع حسب دورك (من الصفر للمحترف)'}
+              </div>
+              <h3 className="text-sm sm:text-base font-extrabold text-[#0E1B3D] dark:text-white">
+                {isEn
+                  ? 'Pick your role to learn our exact workflow step by step'
+                  : 'اختار دورك عشان تتعلم طريقتنا في الشغل خطوة بخطوة حتى لو أول مرة تفتح سيستم'}
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateTab(activePlaybook.targetTab)}
+              className="px-3.5 py-2 rounded-xl bg-[#0E1B3D] text-white dark:bg-[#E8833A] dark:text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 hover:opacity-90 shrink-0"
+            >
+              <span>{isEn ? 'Open Starting Screen' : 'افتح الشاشة مباشرة'}</span>
+              <ArrowIcon className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {ROLE_PLAYBOOKS.map((pb) => {
+              const active = pb.id === activeRoleId;
+              return (
+                <button
+                  key={pb.id}
+                  type="button"
+                  onClick={() => setActiveRoleId(pb.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-colors ${
+                    active
+                      ? 'bg-[#E8833A] text-slate-950 border-[#E8833A]'
+                      : 'bg-[#FBF7EF] dark:bg-slate-800 border-[#E6D9C3] dark:border-slate-700 text-[#0E1B3D] dark:text-slate-200 hover:border-[#E8833A]'
+                  }`}
+                >
+                  {isEn ? pb.labelEn : pb.labelAr}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="rounded-xl bg-[#FAF6EE] dark:bg-slate-800/70 border border-[#E6D9C3] dark:border-slate-700 p-4 space-y-2.5">
+            <div className="text-xs font-extrabold text-[#0E1B3D] dark:text-white">
+              {isEn ? activePlaybook.introEn : activePlaybook.introAr}
+            </div>
+            <ol className="space-y-1.5">
+              {(isEn ? activePlaybook.stepsEn : activePlaybook.stepsAr).map((step, idx) => (
+                <li key={idx} className="flex items-start gap-2.5 text-xs text-slate-700 dark:text-slate-200">
+                  <span className="w-5 h-5 rounded-md bg-[#0E1B3D] text-white dark:bg-[#E8833A] dark:text-slate-950 text-[10px] font-extrabold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                    {idx + 1}
+                  </span>
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      )}
 
       {/* Quick Topic Chips */}
       <div className="flex flex-wrap items-center gap-2">

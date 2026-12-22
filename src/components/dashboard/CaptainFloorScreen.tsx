@@ -125,9 +125,14 @@ export function CaptainFloorScreen() {
     );
   }, [effectiveCaptain, assignmentsForToday, selectedShiftFilter]);
 
+  const captainIsStrictlyUnassigned =
+    !isFloorLeader && activeStaffUser?.role === 'captain' && captainAssignments.length === 0;
+
   const scopedTables = useMemo(() => {
     if (!effectiveCaptain) return tables;
-    if (captainAssignments.length === 0) return tables;
+    if (captainAssignments.length === 0) {
+      return !isFloorLeader && activeStaffUser?.role === 'captain' ? [] : tables;
+    }
     return tables.filter((tbl) =>
       captainAssignments.some((a) => {
         const hallMatch = a.hallId === 'all' || a.hallId === tbl.hallId;
@@ -135,7 +140,7 @@ export function CaptainFloorScreen() {
         return parseTableRangeMatch(tbl.tableNumber, a.tableFrom, a.tableTo, a.tableNumbers);
       }),
     );
-  }, [tables, effectiveCaptain, captainAssignments]);
+  }, [tables, effectiveCaptain, captainAssignments, isFloorLeader, activeStaffUser]);
 
   const scopedHalls = useMemo(() => {
     const hallIds = new Set(scopedTables.map((t) => t.hallId));
@@ -144,14 +149,19 @@ export function CaptainFloorScreen() {
 
   const assignedHallIds = useMemo(() => {
     if (!effectiveCaptain) return undefined;
-    if (captainAssignments.length === 0) return undefined;
+    if (captainAssignments.length === 0) {
+      return captainIsStrictlyUnassigned ? [] : undefined;
+    }
     return captainAssignments.map((a) => a.hallId);
-  }, [effectiveCaptain, captainAssignments]);
+  }, [effectiveCaptain, captainAssignments, captainIsStrictlyUnassigned]);
 
   const assignedTableNums = useMemo(() => {
-    if (!effectiveCaptain || captainAssignments.length === 0) return undefined;
+    if (!effectiveCaptain) return undefined;
+    if (captainAssignments.length === 0) {
+      return captainIsStrictlyUnassigned ? [] : undefined;
+    }
     return scopedTables.map((t) => t.tableNumber);
-  }, [effectiveCaptain, captainAssignments, scopedTables]);
+  }, [effectiveCaptain, captainAssignments, scopedTables, captainIsStrictlyUnassigned]);
 
   // Modal state when clicking a table
   const [modalTable, setModalTable] = useState<RestaurantTable | null>(null);
@@ -475,18 +485,33 @@ export function CaptainFloorScreen() {
       )}
 
       {/* Illuminated 4-Color Dot Map (Zero Prices!) */}
-      <FloorDotMapBoard
-        tables={scopedTables}
-        halls={scopedHalls}
-        orders={orders}
-        lang={lang}
-        showPrices={false}
-        overdueMinutes={activeRestaurant.tableOverdueMinutes || 120}
-        selectedHallId={selectedHallFilter}
-        onSelectHallId={setSelectedHallFilter}
-        onSelectTable={openTableModal}
-        selectedTableId={modalTable?.id}
-      />
+      {captainIsStrictlyUnassigned ? (
+        <div className="p-8 rounded-2xl border border-[#EA6A10]/40 bg-[#FCF8F0] dark:bg-[#0F2354] text-center space-y-2">
+          <div className="text-sm font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0]">
+            {isEn
+              ? 'No tables assigned to you for today’s shift yet'
+              : 'لم يتم تعيين نطاق طاولات لك في وردية اليوم بعد'}
+          </div>
+          <p className="text-xs text-[#4A556E] dark:text-[#C9BDA8] max-w-md mx-auto">
+            {isEn
+              ? 'Ask your Hall Manager to assign your hall and table range (From – To) inside Halls & Tables QR Studio.'
+              : 'يرجى التواصل مع مدير الصالة لتوزيع الصالة ونطاق الطاولات الخاص بك (من – إلى) من شاشة الصالات والطاولات.'}
+          </p>
+        </div>
+      ) : (
+        <FloorDotMapBoard
+          tables={scopedTables}
+          halls={scopedHalls}
+          orders={orders}
+          lang={lang}
+          showPrices={false}
+          overdueMinutes={activeRestaurant.tableOverdueMinutes || 120}
+          selectedHallId={selectedHallFilter}
+          onSelectHallId={setSelectedHallFilter}
+          onSelectTable={openTableModal}
+          selectedTableId={modalTable?.id}
+        />
+      )}
 
       {/* Captain Table Action Modal (Strictly ZERO Prices!) */}
       {modalTable && modalMode && (

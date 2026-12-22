@@ -24,6 +24,7 @@ import {
   GripVertical,
   Home,
   Image as ImageIcon,
+  LayoutGrid,
   LayoutTemplate,
   Lock,
   LogIn,
@@ -78,6 +79,7 @@ import { SqlAndLinksHubTab } from './SqlAndLinksHubTab';
 import { SUPABASE_SQL_BATCHES } from '../../data/supabaseSqlBatches';
 import { TygosCmsTab } from './TygosCmsTab';
 import { PlatformAnalyticsTab } from './PlatformAnalyticsTab';
+import { TurnkeyOnboardingTab } from './TurnkeyOnboardingTab';
 import { TYGOS_UNITS_CATALOG } from '../../data/tygosUnits';
 import type { TygosUnitId } from '../../types/tygos';
 
@@ -355,7 +357,7 @@ function LiveThemeInteractivePreview({ themeMeta, isEn, isRtl }: LiveThemeIntera
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 overflow-hidden shadow-2xl"
+            className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#0F2354] text-slate-900 dark:text-[#F5EDE0] border border-slate-200 dark:border-[#2B4A96] overflow-hidden shadow-2xl"
           >
             <div className="relative h-36 bg-slate-800">
               <img
@@ -386,7 +388,7 @@ function LiveThemeInteractivePreview({ themeMeta, isEn, isRtl }: LiveThemeIntera
               <p className="text-[11px] opacity-75">
                 {isEn ? inspectedItem.descriptionEn : inspectedItem.descriptionAr}
               </p>
-              <div className="pt-2 flex items-center justify-between gap-2 border-t border-slate-200 dark:border-slate-800">
+              <div className="pt-2 flex items-center justify-between gap-2 border-t border-slate-200 dark:border-[#254185]">
                 <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
                   {isEn
                     ? 'Dish click opens details & addons ✓'
@@ -434,7 +436,9 @@ interface SuperAdminConsoleProps {
 }
 
 type SuperAdminTab =
+  | 'home'
   | 'restaurants'
+  | 'turnkey_onboarding'
   | 'platform_analytics'
   | 'tygos_cms'
   | 'landing_studio'
@@ -497,9 +501,9 @@ export function SuperAdminConsole({
   const [activeTab, setActiveTab] = useState<SuperAdminTab>(() => {
     try {
       const saved = sessionStorage.getItem('soufra_sa_tab_v1') as SuperAdminTab | null;
-      return saved || 'restaurants';
+      return saved || 'home';
     } catch {
-      return 'restaurants';
+      return 'home';
     }
   });
   const [tabHistory, setTabHistory] = useState<SuperAdminTab[]>([]);
@@ -763,72 +767,110 @@ export function SuperAdminConsole({
     id: SuperAdminTab;
     ar: string;
     en: string;
+    descAr?: string;
+    descEn?: string;
     Icon: typeof Building2;
     badge?: number;
   }> = [
     {
+      id: 'home',
+      ar: 'لوحة البطاقات الرئيسية',
+      en: 'Admin Cards Hub',
+      descAr: 'نظرة عامة سريعة وبطاقات منظّمة لكل أقسام الإدارة.',
+      descEn: 'Quick overview and organized cards for every admin section.',
+      Icon: LayoutGrid,
+    },
+    {
       id: 'restaurants',
-      ar: 'المطاعم والمشتركين',
-      en: 'Restaurants & Tenants',
+      ar: 'المنشآت والحسابات المسجلة',
+      en: 'Venues & Registered Accounts',
+      descAr: 'استعراض بيانات الملاك والإيميلات والهواتف والدخول لأي منشأة.',
+      descEn: 'Review owner emails, phones, facilities, and enter any workspace.',
       Icon: Building2,
       badge: restaurants.length,
+    },
+    {
+      id: 'turnkey_onboarding',
+      ar: 'تأسيس منشأة من ملف القائمة',
+      en: 'Turnkey Menu File Onboarding',
+      descAr: 'ارفع ملف قائمة الطعام لإنشاء المنشأة والأقسام والوصفات تلقائياً.',
+      descEn: 'Upload a menu file to automatically seed categories, items, and costing.',
+      Icon: Wand2,
     },
     {
       id: 'platform_analytics',
       ar: 'التقارير الشاملة ومراقبة المنشآت',
       en: 'Platform Analytics & Diagnostics',
+      descAr: 'مؤشرات الأداء والمبيعات وحالة التشغيل لجميع الفروع.',
+      descEn: 'KPI metrics, sales overview, and health diagnostics across venues.',
       Icon: BarChart3,
     },
     {
       id: 'tygos_cms',
-      ar: 'إدارة منظومة TYGOS والوحدات',
-      en: 'TYGOS Hub, 8 Units & Tigo',
+      ar: 'إدارة الوحدات الثمانية والمساعد',
+      en: 'Eight Units & Assistant CMS',
+      descAr: 'التحكم في وحدات المنظومة الثمانية ورسائلها التسويقية.',
+      descEn: 'Manage all eight ecosystem modules and executive assistant copy.',
       Icon: LayoutTemplate,
       badge: 8,
     },
     {
       id: 'landing_studio',
-      ar: 'استوديو واجهات الهبوط والـ 3D',
-      en: 'Landing UI, 3D & Fonts Studio',
+      ar: 'استوديو واجهات الهبوط والعرض',
+      en: 'Landing Page & Display Studio',
+      descAr: 'تخصيص تخطيطات الصفحة الرئيسية والخطوط وألوان الواجهة.',
+      descEn: 'Customize landing layouts, typography, and showcase presets.',
       Icon: Sparkles,
       badge: 29,
     },
     {
       id: 'theme_studio',
-      ar: 'استوديو ضخ ثيمات المنيو',
-      en: 'Menu Theme Injection Studio',
+      ar: 'استوديو تصميم قوالب القوائم',
+      en: 'Menu Theme Studio',
+      descAr: 'إضافة وتعديل قوالب العرض المتاحة لأصحاب المنشآت.',
+      descEn: 'Create, preview, and publish custom menu themes for tenants.',
       Icon: Palette,
       badge: allThemes.length,
     },
     {
       id: 'cms_branding',
       ar: 'الشعار ونصوص الواجهة',
-      en: 'Branding & Hero CMS',
+      en: 'Branding & Hero Copy',
+      descAr: 'رفع الشعار الرسمي وتعديل العناوين الرئيسية والوصف.',
+      descEn: 'Upload the official logo and update hero headlines and copy.',
       Icon: Sparkles,
     },
     {
       id: 'cms_navigation',
-      ar: 'ترتيب الشاشات والثيمات',
-      en: 'Screens, Nav & Themes',
+      ar: 'ترتيب الشاشات والقوائم',
+      en: 'Screens, Navigation & Themes',
+      descAr: 'إعادة ترتيب القوائم وتفعيل أو إيقاف الشاشات والقوالب.',
+      descEn: 'Reorder navigation items and toggle active screens or themes.',
       Icon: LayoutTemplate,
     },
     {
       id: 'governance',
       ar: 'الرقابة والأكواد الترويجية',
-      en: 'Audit & Platform Promos',
+      en: 'Governance & Promo Codes',
+      descAr: 'سجل التدقيق والأكواد الترويجية والخصومات العامة.',
+      descEn: 'Audit controls and platform-wide promotional discount codes.',
       Icon: Lock,
     },
     {
       id: 'sql_and_links',
-      ar: 'دفعات SQL وروابط Cloudflare',
-      en: 'Supabase SQL & Cloudflare URLs',
+      ar: 'قاعدة البيانات وروابط التشغيل',
+      en: 'Database Scripts & Live Links',
+      descAr: 'حزم أوامر قاعدة البيانات وجميع روابط المنظومة المباشرة.',
+      descEn: 'Ready-to-run database batches and direct live application URLs.',
       Icon: Database,
       badge: SUPABASE_SQL_BATCHES.length,
     },
     {
       id: 'sanfor_brain',
-      ar: 'تغذية وتدريب سنفور',
-      en: 'Sanfor Knowledge Feed',
+      ar: 'قاعدة معرفة المساعد الذكي',
+      en: 'Assistant Knowledge Base',
+      descAr: 'تحديث الإجابات والمعلومات التي يرد بها المساعد على الزوار.',
+      descEn: 'Maintain verified answers and guidance served to visitors.',
       Icon: Bot,
       badge: (platformConfig.sanforKnowledge || []).filter((k) => k.isActive).length,
     },
@@ -862,16 +904,16 @@ export function SuperAdminConsole({
   };
 
   const renderSidebar = (isMobileDrawer: boolean) => (
-    <div className="flex flex-col h-full justify-between gap-4 rounded-2xl bg-[#14285A] text-[#FBF7EF] p-3.5 shadow-xl border border-[#1E3A7A]">
+    <div className="flex flex-col h-full justify-between gap-4 rounded-2xl bg-[#0F2354] text-[#F5EDE0] p-3.5 shadow-xl border border-[#254185]">
       <div className="space-y-3">
         <div className="p-3.5 rounded-xl border border-white/15 bg-white/10 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-[#0E1B3D] border border-[#E8833A]/50 flex items-center justify-center text-[#E8833A] shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-[#081536] border border-[#F97316]/50 flex items-center justify-center text-[#EA6A10] shrink-0">
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div className="min-w-0">
-                <div className="text-xs font-extrabold text-[#FBF7EF] whitespace-normal break-words">
+                <div className="text-xs font-extrabold text-[#F5EDE0] whitespace-normal break-words">
                   {isEn ? 'Super Admin Console' : 'إدارة السوبر أدمن'}
                 </div>
                 <div className="text-[10px] font-mono text-[#FDBA74] truncate" dir="ltr">
@@ -883,7 +925,7 @@ export function SuperAdminConsole({
               <button
                 type="button"
                 onClick={() => setSidebarOpen(false)}
-                className="p-1.5 rounded-lg border border-white/20 text-[#FBF7EF]"
+                className="p-1.5 rounded-lg border border-white/20 text-[#F5EDE0]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -913,8 +955,8 @@ export function SuperAdminConsole({
                 onClick={() => handleSelectTab(id)}
                 className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-xs rounded-xl transition-colors text-start ${
                   active
-                    ? 'bg-[#E8833A] text-slate-950 font-extrabold shadow-sm'
-                    : 'text-[#FBF7EF]/90 hover:bg-white/10 font-semibold'
+                    ? 'bg-[#F97316] text-[#081536] font-extrabold shadow-sm'
+                    : 'text-[#F5EDE0]/90 hover:bg-white/10 font-semibold'
                 }`}
               >
                 <span className="flex items-center gap-2.5 min-w-0">
@@ -954,7 +996,7 @@ export function SuperAdminConsole({
           onClick={() => handleSelectTab('smart_guide')}
           className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-extrabold transition-colors text-start border ${
             activeTab === 'smart_guide'
-              ? 'bg-[#E8833A] text-slate-950 border-[#E8833A]'
+              ? 'bg-[#F97316] text-[#081536] border-[#F97316]'
               : 'bg-white/10 text-[#FDBA74] border-white/15 hover:bg-white/15'
           }`}
         >
@@ -965,18 +1007,18 @@ export function SuperAdminConsole({
         </button>
 
         {/* Settings & Account Gear Card */}
-        <div className="rounded-xl bg-[#0E1B3D] border border-white/15 overflow-hidden">
+        <div className="rounded-xl bg-[#081536] border border-white/15 overflow-hidden">
           <button
             type="button"
             onClick={() => setAccountMenuOpen((v) => !v)}
             className="w-full p-2.5 flex items-center justify-between gap-2 text-start hover:bg-white/5 transition-colors"
           >
             <div className="flex items-center gap-2 min-w-0">
-              <div className="w-7 h-7 rounded-lg bg-[#E8833A]/20 border border-[#E8833A]/40 flex items-center justify-center shrink-0">
-                <Settings className="w-3.5 h-3.5 text-[#E8833A]" />
+              <div className="w-7 h-7 rounded-lg bg-[#F97316]/20 border border-[#F97316]/40 flex items-center justify-center shrink-0">
+                <Settings className="w-3.5 h-3.5 text-[#EA6A10]" />
               </div>
               <div className="min-w-0">
-                <div className="text-[11px] font-extrabold text-[#FBF7EF] truncate">
+                <div className="text-[11px] font-extrabold text-[#F5EDE0] truncate">
                   {isEn ? 'My Account & Settings' : 'حسابي والإعدادات'}
                 </div>
                 <div className="text-[10px] font-mono text-[#FDBA74]/90 truncate" dir="ltr">
@@ -997,14 +1039,14 @@ export function SuperAdminConsole({
                 <button
                   type="button"
                   onClick={toggleLang}
-                  className="py-1.5 px-2 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-[#FBF7EF]"
+                  className="py-1.5 px-2 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-[#F5EDE0]"
                 >
                   {isEn ? 'العربية' : 'English'}
                 </button>
                 <button
                   type="button"
                   onClick={toggleDarkMode}
-                  className="py-1.5 px-2 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-[#FBF7EF] inline-flex items-center justify-center gap-1"
+                  className="py-1.5 px-2 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-[#F5EDE0] inline-flex items-center justify-center gap-1"
                 >
                   {darkMode ? <Sun className="w-3 h-3 text-[#FDBA74]" /> : <Moon className="w-3 h-3" />}
                   <span>{darkMode ? (isEn ? 'Light' : 'فاتح') : isEn ? 'Dark' : 'داكن'}</span>
@@ -1013,7 +1055,7 @@ export function SuperAdminConsole({
               <button
                 type="button"
                 onClick={() => handleSelectTab('cms_branding')}
-                className="w-full py-1.5 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-[#FBF7EF] flex items-center gap-2 text-start"
+                className="w-full py-1.5 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold text-[#F5EDE0] flex items-center gap-2 text-start"
               >
                 <Sparkles className="w-3.5 h-3.5 text-[#FDBA74] shrink-0" />
                 <span>{isEn ? 'Platform Settings & Logo' : 'إعدادات وشعار المنصة'}</span>
@@ -1041,7 +1083,7 @@ export function SuperAdminConsole({
               setSidebarOpen(false);
               onOpenAuth();
             }}
-            className="w-full py-2.5 px-3 rounded-xl bg-[#E8833A] text-slate-950 hover:opacity-90 text-xs font-bold flex items-center justify-center gap-2 whitespace-nowrap"
+            className="w-full py-2.5 px-3 rounded-xl bg-[#F97316] text-[#081536] hover:opacity-90 text-xs font-bold flex items-center justify-center gap-2 whitespace-nowrap"
           >
             <LogIn className="w-4 h-4 shrink-0" />
             <span>{isEn ? 'Sign In' : 'تسجيل الدخول'}</span>
@@ -1057,10 +1099,10 @@ export function SuperAdminConsole({
       {sidebarOpen && (
         <div className="lg:hidden fixed inset-0 z-50 flex">
           <div
-            className="fixed inset-0 bg-[#0E1B3D]/60 backdrop-blur-sm"
+            className="fixed inset-0 bg-[#081536]/60 backdrop-blur-sm"
             onClick={() => setSidebarOpen(false)}
           />
-          <aside className="relative z-10 w-72 max-w-[85vw] h-full overflow-y-auto bg-[#14285A] p-3 shadow-2xl">
+          <aside className="relative z-10 w-72 max-w-[85vw] h-full overflow-y-auto bg-[#0F2354] p-3 shadow-2xl">
             {renderSidebar(true)}
           </aside>
         </div>
@@ -1078,29 +1120,33 @@ export function SuperAdminConsole({
       {/* Main Content Area */}
       <main className="flex-1 min-w-0 space-y-5">
         {/* Back / Home / Breadcrumb Bar */}
-        <div className="px-4 py-2.5 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF] dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-4 py-2.5 rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-[#FCF8F0] dark:bg-[#0F2354] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs min-w-0">
             <button
               type="button"
               onClick={handleGoBack}
               disabled={tabHistory.length === 0}
-              className="px-3 py-1.5 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-800 text-[#0E1B3D] dark:text-slate-200 font-bold inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#F3EBDD]"
+              className="px-3 py-1.5 rounded-xl border border-[#DDD0B8] dark:border-[#2B4A96] bg-white dark:bg-[#152E6B] text-[#0B1E4B] dark:text-[#EDE3D2] font-bold inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#F5EEE1]"
             >
-              <BackIcon className="w-3.5 h-3.5 text-[#E8833A]" />
+              <BackIcon className="w-3.5 h-3.5 text-[#EA6A10]" />
               <span>{isEn ? 'Back' : 'رجوع'}</span>
             </button>
             <button
               type="button"
-              onClick={() => handleSelectTab('restaurants')}
-              className="px-3 py-1.5 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-800 text-[#0E1B3D] dark:text-slate-200 font-bold inline-flex items-center gap-1 hover:bg-[#F3EBDD]"
+              onClick={() => handleSelectTab('home')}
+              className={`px-3 py-1.5 rounded-xl border font-bold inline-flex items-center gap-1.5 transition-colors ${
+                activeTab === 'home'
+                  ? 'bg-[#0F2354] text-[#F5EDE0] border-[#0F2354]'
+                  : 'border-[#DDD0B8] dark:border-[#2B4A96] bg-white dark:bg-[#152E6B] text-[#0B1E4B] dark:text-[#EDE3D2] hover:bg-[#F5EEE1] dark:hover:bg-[#1A377C]'
+              }`}
             >
-              <Home className="w-3.5 h-3.5 text-[#14285A] dark:text-[#E8833A]" />
-              <span>{isEn ? 'Home' : 'الرئيسية'}</span>
+              <LayoutGrid className={`w-3.5 h-3.5 ${activeTab === 'home' ? 'text-[#FDBA74]' : 'text-[#0F2354] dark:text-[#EA6A10]'}`} />
+              <span>{isEn ? 'All Cards' : 'كل البطاقات'}</span>
             </button>
-            <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 truncate ps-1">
+            <div className="flex items-center gap-1.5 text-slate-500 dark:text-[#B9AC96] truncate ps-1">
               <span className="hidden sm:inline font-semibold">{isEn ? 'Super Admin' : 'السوبر أدمن'}</span>
               <CrumbChevron className="w-3.5 h-3.5 hidden sm:inline shrink-0" />
-              <span className="font-extrabold text-[#0E1B3D] dark:text-white truncate">
+              <span className="font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0] truncate">
                 {activeTab === 'smart_guide'
                   ? isEn
                     ? 'Smart User Guide'
@@ -1115,19 +1161,19 @@ export function SuperAdminConsole({
           <button
             type="button"
             onClick={() => handleSelectTab('smart_guide')}
-            className="px-3 py-1.5 rounded-xl bg-[#14285A]/10 dark:bg-[#E8833A]/15 text-[#14285A] dark:text-[#FDBA74] text-xs font-extrabold inline-flex items-center gap-1.5 hover:opacity-85 shrink-0"
+            className="px-3 py-1.5 rounded-xl bg-[#0F2354]/10 dark:bg-[#F97316]/15 text-[#0F2354] dark:text-[#FDBA74] text-xs font-extrabold inline-flex items-center gap-1.5 hover:opacity-85 shrink-0"
           >
             <BookOpen className="w-3.5 h-3.5" />
             <span>{isEn ? 'Guide' : 'دليل الاستخدام'}</span>
           </button>
         </div>
 
-        <div className="p-4 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF] dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3">
+        <div className="p-4 rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-[#FCF8F0] dark:bg-[#0F2354] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setSidebarOpen((v) => !v)}
-              className="p-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 text-[#0E1B3D] dark:text-slate-200 hover:bg-[#F3EBDD] dark:hover:bg-slate-800 shrink-0"
+              className="p-2 rounded-xl border border-[#DDD0B8] dark:border-[#2B4A96] text-[#0B1E4B] dark:text-[#EDE3D2] hover:bg-[#F5EEE1] dark:hover:bg-[#1A377C] shrink-0"
               title={isEn ? 'Toggle Sidebar' : 'إظهار / إخفاء القائمة'}
             >
               <span className="lg:hidden">
@@ -1142,7 +1188,7 @@ export function SuperAdminConsole({
               </span>
             </button>
             <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-extrabold text-[#0E1B3D] dark:text-white truncate">
+              <h1 className="text-base sm:text-lg font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0] truncate">
                 {activeTab === 'smart_guide'
                   ? isEn
                     ? 'Smart User Guide'
@@ -1151,7 +1197,7 @@ export function SuperAdminConsole({
                     ? navItems.find((i) => i.id === activeTab)?.en
                     : navItems.find((i) => i.id === activeTab)?.ar}
               </h1>
-              <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
+              <p className="text-[11px] text-slate-600 dark:text-[#B9AC96] truncate">
                 {isEn
                   ? 'Full multi-tenant platform administration'
                   : 'التحكم الكامل بالمنظومة والمشتركين والثيمات'}
@@ -1165,7 +1211,7 @@ export function SuperAdminConsole({
               resetStudioToNew(nextSuggestedThemeNumber);
               setActiveTab('theme_studio');
             }}
-            className="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold hover:opacity-90 inline-flex items-center gap-1.5 shadow-sm shrink-0"
+            className="px-4 py-2 rounded-xl bg-amber-500 text-[#081536] text-xs font-bold hover:opacity-90 inline-flex items-center gap-1.5 shadow-sm shrink-0"
           >
             <Wand2 className="w-3.5 h-3.5" />
             <span>{isEn ? 'Inject New Theme +' : 'ضخ ثيم جديد +'}</span>
@@ -1213,12 +1259,12 @@ export function SuperAdminConsole({
               {/* Studio Builder Form */}
               <form
                 onSubmit={(e) => void handleSubmitInjectTheme(e)}
-                className="xl:col-span-5 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4"
+                className="xl:col-span-5 p-5 rounded-2xl border border-slate-200 dark:border-[#254185] bg-white dark:bg-[#0F2354] space-y-4"
               >
-                <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-[#254185]">
                   <div className="flex items-center gap-2">
                     <Palette className="w-4 h-4 text-amber-500" />
-                    <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    <h2 className="text-sm font-bold text-slate-900 dark:text-[#F5EDE0]">
                       {editingCustomThemeId
                         ? isEn
                           ? `Edit Theme #${studioNumber}`
@@ -1256,7 +1302,7 @@ export function SuperAdminConsole({
                           setStudioDescEn(preset.descriptionEn);
                           setStudioConfig(preset.config);
                         }}
-                        className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-amber-500 text-start transition-colors flex items-center gap-2 text-[11px]"
+                        className="p-2 rounded-xl border border-slate-200 dark:border-[#254185] hover:border-amber-500 text-start transition-colors flex items-center gap-2 text-[11px]"
                       >
                         <span
                           className="w-4 h-4 rounded-md shrink-0 border border-black/10"
@@ -1267,7 +1313,7 @@ export function SuperAdminConsole({
                             style={{ backgroundColor: preset.config.accentHex }}
                           />
                         </span>
-                        <span className="font-semibold truncate text-slate-800 dark:text-slate-200">
+                        <span className="font-semibold truncate text-slate-800 dark:text-[#EDE3D2]">
                           {isEn ? preset.nameEn : preset.nameAr}
                         </span>
                       </button>
@@ -1286,7 +1332,7 @@ export function SuperAdminConsole({
                       min={1}
                       value={studioNumber}
                       onChange={(e) => setStudioNumber(Math.max(1, Number(e.target.value) || 12))}
-                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono font-bold text-center text-slate-900 dark:text-white"
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] font-mono font-bold text-center text-slate-900 dark:text-[#F5EDE0]"
                     />
                   </div>
                   <div className="sm:col-span-4">
@@ -1298,7 +1344,7 @@ export function SuperAdminConsole({
                       required
                       value={studioNameAr}
                       onChange={(e) => setStudioNameAr(e.target.value)}
-                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-slate-900 dark:text-[#F5EDE0]"
                     />
                   </div>
                   <div className="sm:col-span-5">
@@ -1311,7 +1357,7 @@ export function SuperAdminConsole({
                       dir="ltr"
                       value={studioNameEn}
                       onChange={(e) => setStudioNameEn(e.target.value)}
-                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-slate-900 dark:text-[#F5EDE0]"
                     />
                   </div>
                 </div>
@@ -1325,7 +1371,7 @@ export function SuperAdminConsole({
                       type="text"
                       value={studioDescAr}
                       onChange={(e) => setStudioDescAr(e.target.value)}
-                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-slate-900 dark:text-[#F5EDE0]"
                     />
                   </div>
                   <div>
@@ -1337,7 +1383,7 @@ export function SuperAdminConsole({
                       dir="ltr"
                       value={studioDescEn}
                       onChange={(e) => setStudioDescEn(e.target.value)}
-                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-slate-900 dark:text-[#F5EDE0]"
                     />
                   </div>
                 </div>
@@ -1356,7 +1402,7 @@ export function SuperAdminConsole({
                           archetype: e.target.value as CustomThemeArchetype,
                         }))
                       }
-                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-slate-900 dark:text-[#F5EDE0]"
                     >
                       <option value="bento_spotlight">{isEn ? 'Bento Spotlight' : 'شبكة بنتو المميزة'}</option>
                       <option value="luxury_atelier">{isEn ? 'Luxury Atelier' : 'أتليه فخم كلاسيكي'}</option>
@@ -1379,7 +1425,7 @@ export function SuperAdminConsole({
                           categoryStyle: e.target.value as CustomThemeLayoutConfig['categoryStyle'],
                         }))
                       }
-                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-slate-900 dark:text-[#F5EDE0]"
                     >
                       <option value="pills">{isEn ? 'Soft Pills' : 'أزرار ناعمة'}</option>
                       <option value="tabs">{isEn ? 'Structured Tabs' : 'تبويبات مرتبة'}</option>
@@ -1400,7 +1446,7 @@ export function SuperAdminConsole({
                           cardRadius: e.target.value as CustomThemeLayoutConfig['cardRadius'],
                         }))
                       }
-                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-slate-900 dark:text-[#F5EDE0]"
                     >
                       <option value="rounded">{isEn ? 'Rounded' : 'دائري معتدل'}</option>
                       <option value="sharp">{isEn ? 'Sharp Architectural' : 'حواف هندسية حادة'}</option>
@@ -1420,7 +1466,7 @@ export function SuperAdminConsole({
                           heroStyle: e.target.value as CustomThemeLayoutConfig['heroStyle'],
                         }))
                       }
-                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                      className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-slate-900 dark:text-[#F5EDE0]"
                     >
                       <option value="spotlight_banner">{isEn ? 'Spotlight Banner' : 'لافتة رئيسية عريضة'}</option>
                       <option value="crest_header">{isEn ? 'Luxury Crest Header' : 'ترويسة ملكية'}</option>
@@ -1431,9 +1477,9 @@ export function SuperAdminConsole({
                 </div>
 
                 {/* Color Pickers + Mode */}
-                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-2.5">
+                <div className="p-3 rounded-xl border border-slate-200 dark:border-[#254185] bg-slate-50 dark:bg-[#081536] space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-slate-700 dark:text-slate-200">
+                    <span className="font-semibold text-slate-700 dark:text-[#EDE3D2]">
                       {isEn ? 'Palette & Polarity' : 'لوحة الألوان والوضع'}
                     </span>
                     <button
@@ -1447,7 +1493,7 @@ export function SuperAdminConsole({
                           textHex: !prev.isDark ? '#F8FAFC' : '#111827',
                         }))
                       }
-                      className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-[11px] font-semibold inline-flex items-center gap-1"
+                      className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-[#2B4A96] text-[11px] font-semibold inline-flex items-center gap-1"
                     >
                       {studioConfig.isDark ? <Moon className="w-3 h-3" /> : <Sun className="w-3 h-3" />}
                       <span>{studioConfig.isDark ? (isEn ? 'Dark Mode' : 'ثيم داكن') : isEn ? 'Light Mode' : 'ثيم فاتح'}</span>
@@ -1463,7 +1509,7 @@ export function SuperAdminConsole({
                     ]).map((c) => (
                       <label key={c.key} className="space-y-1 text-center cursor-pointer">
                         <span className="block text-slate-500 font-semibold">{c.label}</span>
-                        <div className="flex flex-col items-center gap-1 p-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                        <div className="flex flex-col items-center gap-1 p-1 rounded-lg border border-slate-200 dark:border-[#254185] bg-white dark:bg-[#0F2354]">
                           <input
                             type="color"
                             value={studioConfig[c.key].startsWith('#') ? studioConfig[c.key] : '#D4AF37'}
@@ -1488,7 +1534,7 @@ export function SuperAdminConsole({
                     { key: 'showDescription' as const, ar: 'وصف الطبق', en: 'Dish Description' },
                     { key: 'showCalories' as const, ar: 'السعرات الحرارية', en: 'Calories' },
                   ]).map((opt) => (
-                    <label key={opt.key} className="inline-flex items-center gap-1.5 cursor-pointer text-slate-700 dark:text-slate-300">
+                    <label key={opt.key} className="inline-flex items-center gap-1.5 cursor-pointer text-slate-700 dark:text-[#D5C9B5]">
                       <input
                         type="checkbox"
                         checked={studioConfig[opt.key] !== false}
@@ -1503,11 +1549,11 @@ export function SuperAdminConsole({
                 </div>
 
                 {/* Collapsible Smart CSS / HTML Extractor */}
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+                <div className="rounded-xl border border-slate-200 dark:border-[#254185] overflow-hidden">
                   <button
                     type="button"
                     onClick={() => setShowCodeImporter((v) => !v)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-between"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-[#081536] text-xs font-semibold text-slate-700 dark:text-[#EDE3D2] flex items-center justify-between"
                   >
                     <span className="flex items-center gap-1.5">
                       <Code2 className="w-3.5 h-3.5 text-amber-500" />
@@ -1522,14 +1568,14 @@ export function SuperAdminConsole({
                     </span>
                   </button>
                   {showCodeImporter && (
-                    <div className="p-3 space-y-2 border-t border-slate-200 dark:border-slate-800 text-xs">
+                    <div className="p-3 space-y-2 border-t border-slate-200 dark:border-[#254185] text-xs">
                       <textarea
                         rows={4}
                         dir="ltr"
                         value={studioCodeInput}
                         onChange={(e) => setStudioCodeInput(e.target.value)}
                         placeholder="/* Paste CSS palette or <style> snippet e.g. background: #0D1B2A; color: #E0E1DD; accent: #F4A261 */"
-                        className="w-full p-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono text-[11px] text-slate-900 dark:text-white"
+                        className="w-full p-2.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] font-mono text-[11px] text-slate-900 dark:text-[#F5EDE0]"
                       />
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <button
@@ -1562,7 +1608,7 @@ export function SuperAdminConsole({
                 <button
                   type="submit"
                   disabled={studioBusy}
-                  className="w-full py-3 px-4 rounded-xl bg-amber-500 text-slate-950 text-xs font-black hover:opacity-90 disabled:opacity-60 flex items-center justify-center gap-2 shadow-sm"
+                  className="w-full py-3 px-4 rounded-xl bg-amber-500 text-[#081536] text-xs font-black hover:opacity-90 disabled:opacity-60 flex items-center justify-center gap-2 shadow-sm"
                 >
                   <Sparkles className="w-4 h-4" />
                   <span>
@@ -1585,7 +1631,7 @@ export function SuperAdminConsole({
               <div className="xl:col-span-7 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-[#F5EDE0] flex items-center gap-2">
                       <Eye className="w-4 h-4 text-amber-500" />
                       <span>
                         {isEn
@@ -1618,10 +1664,10 @@ export function SuperAdminConsole({
             </div>
 
             {/* Full Global Themes Registry (All Built-in + Custom Injected) */}
-            <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+            <div className="p-5 rounded-2xl border border-slate-200 dark:border-[#254185] bg-white dark:bg-[#0F2354] space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-[#F5EDE0] flex flex-wrap items-center gap-2">
                     <span>
                       {isEn
                         ? `All Platform Menu Themes (${allThemes.length}) — Rename, Reorder, Preview & Toggle`
@@ -1631,7 +1677,7 @@ export function SuperAdminConsole({
                       {visibleThemesCount} {isEn ? 'Visible' : 'ظاهر'}
                     </span>
                     {hiddenThemesCount > 0 && (
-                      <span className="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold">
+                      <span className="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-[#152E6B] text-slate-600 dark:text-[#D5C9B5] text-[10px] font-bold">
                         {hiddenThemesCount} {isEn ? 'Hidden' : 'مخفي'}
                       </span>
                     )}
@@ -1664,7 +1710,7 @@ export function SuperAdminConsole({
                       if (merged.length >= allThemes.length) return;
                       updatePlatformConfig({ disabledThemes: merged });
                     }}
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold hover:bg-slate-100 dark:hover:bg-slate-800"
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] text-slate-600 dark:text-[#D5C9B5] font-bold hover:bg-slate-100 dark:hover:bg-[#1A377C]"
                   >
                     {isEn ? 'Hide Filtered' : 'إخفاء المفلتر'}
                   </button>
@@ -1672,7 +1718,7 @@ export function SuperAdminConsole({
               </div>
 
               {/* Filter & Search Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2 border-b border-slate-100 dark:border-[#254185]">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {ADMIN_THEME_CATEGORY_LABELS.map((cat) => (
                     <button
@@ -1681,8 +1727,8 @@ export function SuperAdminConsole({
                       onClick={() => setThemeCategoryFilter(cat.id)}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
                         themeCategoryFilter === cat.id
-                          ? 'bg-amber-500 text-slate-950'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                          ? 'bg-amber-500 text-[#081536]'
+                          : 'bg-slate-100 dark:bg-[#152E6B] text-slate-600 dark:text-[#D5C9B5] hover:bg-slate-200 dark:hover:bg-[#21418F]'
                       }`}
                     >
                       {isEn ? cat.en : cat.ar}
@@ -1694,7 +1740,7 @@ export function SuperAdminConsole({
                   value={themeSearchQuery}
                   onChange={(e) => setThemeSearchQuery(e.target.value)}
                   placeholder={isEn ? 'Search # or theme name...' : 'ابحث بالرقم أو اسم الثيم...'}
-                  className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs w-full sm:w-56"
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-xs w-full sm:w-56"
                 />
               </div>
 
@@ -1720,10 +1766,10 @@ export function SuperAdminConsole({
                           setDragThemeIdx(null);
                         }
                       }}
-                      className={`p-3 rounded-xl border bg-slate-50 dark:bg-slate-950 flex flex-col lg:flex-row lg:items-center gap-3 text-xs ${
+                      className={`p-3 rounded-xl border bg-slate-50 dark:bg-[#081536] flex flex-col lg:flex-row lg:items-center gap-3 text-xs ${
                         disabled
-                          ? 'opacity-65 border-slate-200 dark:border-slate-800'
-                          : 'border-slate-200 dark:border-slate-800'
+                          ? 'opacity-65 border-slate-200 dark:border-[#254185]'
+                          : 'border-slate-200 dark:border-[#254185]'
                       }`}
                     >
                       <div className="flex items-center gap-2.5 shrink-0">
@@ -1738,7 +1784,7 @@ export function SuperAdminConsole({
                           className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                             t.isCustom
                               ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
-                              : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                              : 'bg-slate-200 dark:bg-[#152E6B] text-slate-600 dark:text-[#D5C9B5]'
                           }`}
                         >
                           {t.isCustom ? (isEn ? 'Injected' : 'محقون') : isEn ? 'Built-in' : 'أساسي'}
@@ -1751,7 +1797,7 @@ export function SuperAdminConsole({
                           value={t.nameAr}
                           onChange={(e) => updateThemeOverride(t.id, { nameAr: e.target.value })}
                           placeholder={isEn ? 'AR Name' : 'الاسم بالعربي'}
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 font-semibold text-slate-900 dark:text-white"
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#254185] bg-white dark:bg-[#0F2354] font-semibold text-slate-900 dark:text-[#F5EDE0]"
                         />
                         <input
                           type="text"
@@ -1759,7 +1805,7 @@ export function SuperAdminConsole({
                           value={t.nameEn}
                           onChange={(e) => updateThemeOverride(t.id, { nameEn: e.target.value })}
                           placeholder="EN Name"
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 font-semibold text-slate-900 dark:text-white"
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#254185] bg-white dark:bg-[#0F2354] font-semibold text-slate-900 dark:text-[#F5EDE0]"
                         />
                         <input
                           type="text"
@@ -1771,7 +1817,7 @@ export function SuperAdminConsole({
                             )
                           }
                           placeholder={isEn ? 'Short description' : 'وصف مختصر للثيم'}
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300"
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#254185] bg-white dark:bg-[#0F2354] text-slate-600 dark:text-[#D5C9B5]"
                         />
                       </div>
 
@@ -1787,7 +1833,7 @@ export function SuperAdminConsole({
                               ),
                             })
                           }
-                          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-500 hover:text-amber-500"
+                          className="p-1.5 rounded-lg border border-slate-200 dark:border-[#254185] text-slate-500 hover:text-amber-500"
                           title={isEn ? 'Move Up' : 'لأعلى'}
                         >
                           <ArrowUp className="w-3.5 h-3.5" />
@@ -1803,7 +1849,7 @@ export function SuperAdminConsole({
                               ),
                             })
                           }
-                          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-500 hover:text-amber-500"
+                          className="p-1.5 rounded-lg border border-slate-200 dark:border-[#254185] text-slate-500 hover:text-amber-500"
                           title={isEn ? 'Move Down' : 'لأسفل'}
                         >
                           <ArrowDown className="w-3.5 h-3.5" />
@@ -1811,7 +1857,7 @@ export function SuperAdminConsole({
                         <button
                           type="button"
                           onClick={() => setPreviewModalTheme(t)}
-                          className="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 font-bold inline-flex items-center gap-1 hover:opacity-90"
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white dark:bg-amber-500 dark:text-[#081536] font-bold inline-flex items-center gap-1 hover:opacity-90"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>{isEn ? 'Preview' : 'معاينة'}</span>
@@ -1820,7 +1866,7 @@ export function SuperAdminConsole({
                           <button
                             type="button"
                             onClick={() => handleLoadThemeIntoStudio(t)}
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1"
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] font-semibold text-slate-700 dark:text-[#EDE3D2] hover:bg-slate-100 dark:hover:bg-[#1A377C] inline-flex items-center gap-1"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                             <span>{isEn ? 'Edit' : 'تعديل'}</span>
@@ -1837,7 +1883,7 @@ export function SuperAdminConsole({
                           className={`p-1.5 rounded-lg border ${
                             !disabled
                               ? 'border-emerald-500/40 text-emerald-600 dark:text-emerald-400'
-                              : 'border-slate-300 dark:border-slate-700 text-slate-400'
+                              : 'border-slate-300 dark:border-[#2B4A96] text-slate-400'
                           }`}
                           title={disabled ? (isEn ? 'Hidden — click to enable' : 'مخفي — اضغط للتفعيل') : isEn ? 'Visible' : 'ظاهر'}
                         >
@@ -1887,7 +1933,7 @@ export function SuperAdminConsole({
         {/* TAB: BRANDING & HERO */}
         {activeTab === 'cms_branding' && (
           <div className="space-y-6">
-            <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+            <div className="p-5 rounded-xl border border-slate-200 dark:border-[#254185] bg-white dark:bg-[#0F2354] space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <img
@@ -1896,11 +1942,11 @@ export function SuperAdminConsole({
                     className="w-14 h-14 rounded-2xl object-cover border border-amber-500/40 shrink-0"
                   />
                   <div>
-                    <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <h2 className="text-sm font-bold text-slate-900 dark:text-[#F5EDE0] flex items-center gap-1.5">
                       <ImageIcon className="w-4 h-4 text-amber-500" />
                       <span>{isEn ? 'Platform System Logo' : 'لوجو منظومة TYGOS (تايجوس) الرسمي'}</span>
                     </h2>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    <p className="text-[11px] text-slate-500 dark:text-[#B9AC96]">
                       {isEn
                         ? 'Synced automatically across the top navbar and landing hero.'
                         : 'تتم مزامنة الشعار تلقائياً في الهيدر العلوي وصفحة الهبوط لجميع الزوار.'}
@@ -1908,7 +1954,7 @@ export function SuperAdminConsole({
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <label className="px-3.5 py-2 text-xs font-semibold rounded-xl bg-amber-500 text-slate-950 hover:opacity-90 cursor-pointer inline-flex items-center gap-1.5">
+                  <label className="px-3.5 py-2 text-xs font-semibold rounded-xl bg-amber-500 text-[#081536] hover:opacity-90 cursor-pointer inline-flex items-center gap-1.5">
                     <Upload className="w-3.5 h-3.5" />
                     <span>{isEn ? 'Upload Logo' : 'رفع شعار المنظومة'}</span>
                     <input
@@ -1952,7 +1998,7 @@ export function SuperAdminConsole({
                       });
                       setPlatformLogoNotice('');
                     }}
-                    className="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    className="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-300 dark:border-[#2B4A96] text-slate-700 dark:text-[#EDE3D2] hover:bg-slate-100 dark:hover:bg-[#1A377C]"
                   >
                     {isEn ? 'Default Logo' : 'استعادة الشعار الافتراضي'}
                   </button>
@@ -1969,7 +2015,7 @@ export function SuperAdminConsole({
                     value={platformConfig.platformLogoUrl || ''}
                     onChange={(e) => updatePlatformConfig({ platformLogoUrl: e.target.value })}
                     placeholder="/assets/aistudio/Tygos_program_logo_5b286131.png"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono text-slate-900 dark:text-white"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] font-mono text-slate-900 dark:text-[#F5EDE0]"
                   />
                 </div>
                 {platformLogoNotice && (
@@ -1980,8 +2026,8 @@ export function SuperAdminConsole({
               </div>
             </div>
 
-            <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+            <div className="p-5 rounded-xl border border-slate-200 dark:border-[#254185] bg-white dark:bg-[#0F2354] space-y-4">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-[#F5EDE0]">
                 {isEn
                   ? 'Landing Page Headlines, Subtitles & Primary CTA'
                   : 'نصوص صفحة الهبوط والوصف وزر البداية الرئيسي'}
@@ -1995,7 +2041,7 @@ export function SuperAdminConsole({
                     type="text"
                     value={platformConfig.heroTitleAr}
                     onChange={(e) => updatePlatformConfig({ heroTitleAr: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-slate-900 dark:text-[#F5EDE0]"
                   />
                 </div>
                 <div>
@@ -2007,7 +2053,7 @@ export function SuperAdminConsole({
                     value={platformConfig.heroTitleEn}
                     onChange={(e) => updatePlatformConfig({ heroTitleEn: e.target.value })}
                     dir="ltr"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-slate-900 dark:text-[#F5EDE0]"
                   />
                 </div>
                 <div>
@@ -2018,7 +2064,7 @@ export function SuperAdminConsole({
                     rows={2}
                     value={platformConfig.heroSubtitleAr}
                     onChange={(e) => updatePlatformConfig({ heroSubtitleAr: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-slate-900 dark:text-[#F5EDE0]"
                   />
                 </div>
                 <div>
@@ -2030,7 +2076,7 @@ export function SuperAdminConsole({
                     dir="ltr"
                     value={platformConfig.heroSubtitleEn}
                     onChange={(e) => updatePlatformConfig({ heroSubtitleEn: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-slate-900 dark:text-[#F5EDE0]"
                   />
                 </div>
                 <div>
@@ -2041,7 +2087,7 @@ export function SuperAdminConsole({
                     type="text"
                     value={platformConfig.ctaPrimaryAr}
                     onChange={(e) => updatePlatformConfig({ ctaPrimaryAr: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-slate-900 dark:text-[#F5EDE0]"
                   />
                 </div>
                 <div>
@@ -2053,17 +2099,17 @@ export function SuperAdminConsole({
                     value={platformConfig.ctaPrimaryEn}
                     onChange={(e) => updatePlatformConfig({ ctaPrimaryEn: e.target.value })}
                     dir="ltr"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-slate-900 dark:text-[#F5EDE0]"
                   />
                 </div>
               </div>
             </div>
 
             {/* Hero Media Slot + Layered Hero Background Image */}
-            <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-5">
+            <div className="p-5 rounded-xl border border-slate-200 dark:border-[#254185] bg-white dark:bg-[#0F2354] space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-[#F5EDE0] flex items-center gap-2">
                     <Film className="w-4 h-4 text-amber-500" />
                     <span>
                       {isEn
@@ -2071,7 +2117,7 @@ export function SuperAdminConsole({
                         : 'تحكم واجهة العرض في الهيرو (سنفور / صورة مخصصة / فيديو يوتيوب·تيك توك·فيسبوك / إخفاء)'}
                     </span>
                   </h2>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <p className="text-[11px] text-slate-500 dark:text-[#B9AC96]">
                     {isEn
                       ? 'Plays inline automatically after page paint in native widescreen (16:9) or portrait (9:16) proportions.'
                       : 'يشتغل الفيديو تلقائياً جوا الصفحة بأبعاده الأصلية بدون تحميل تقيل وبالتسلسل السريع.'}
@@ -2107,8 +2153,8 @@ export function SuperAdminConsole({
                             onClick={() => patchHeroMedia({ mode: opt.id })}
                             className={`px-3 py-2 rounded-lg border font-bold text-center transition-colors ${
                               heroMedia.mode === opt.id
-                                ? 'bg-amber-500 text-slate-950 border-amber-500'
-                                : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                                ? 'bg-amber-500 text-[#081536] border-amber-500'
+                                : 'bg-slate-50 dark:bg-[#081536] border-slate-300 dark:border-[#2B4A96] text-slate-700 dark:text-[#EDE3D2]'
                             }`}
                           >
                             {isEn ? opt.en : opt.ar}
@@ -2117,7 +2163,7 @@ export function SuperAdminConsole({
                       </div>
 
                       {heroMedia.mode === 'image' && (
-                        <div className="space-y-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                        <div className="space-y-2 p-3 rounded-xl bg-slate-50 dark:bg-[#081536] border border-slate-200 dark:border-[#254185]">
                           <div className="flex flex-wrap items-center gap-2">
                             <input
                               type="text"
@@ -2125,9 +2171,9 @@ export function SuperAdminConsole({
                               value={heroMedia.imageUrl || ''}
                               onChange={(e) => patchHeroMedia({ imageUrl: e.target.value })}
                               placeholder="https://... or /assets/..."
-                              className="flex-1 min-w-[180px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                              className="flex-1 min-w-[180px] px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] font-mono"
                             />
-                            <label className="px-3 py-2 rounded-lg bg-amber-500 text-slate-950 font-bold cursor-pointer inline-flex items-center gap-1.5">
+                            <label className="px-3 py-2 rounded-lg bg-amber-500 text-[#081536] font-bold cursor-pointer inline-flex items-center gap-1.5">
                               <Upload className="w-3.5 h-3.5" />
                               <span>{isEn ? 'Upload' : 'رفع صورة'}</span>
                               <input
@@ -2153,7 +2199,7 @@ export function SuperAdminConsole({
                       )}
 
                       {heroMedia.mode === 'video' && (
-                        <div className="space-y-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                        <div className="space-y-2.5 p-3 rounded-xl bg-slate-50 dark:bg-[#081536] border border-slate-200 dark:border-[#254185]">
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                             <div className="sm:col-span-2">
                               <label className="block text-slate-500 mb-1">
@@ -2167,7 +2213,7 @@ export function SuperAdminConsole({
                                 value={heroMedia.videoUrl || ''}
                                 onChange={(e) => patchHeroMedia({ videoUrl: e.target.value })}
                                 placeholder="https://www.youtube.com/watch?v=... or https://www.tiktok.com/@user/video/..."
-                                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] font-mono"
                               />
                             </div>
                             <div>
@@ -2179,7 +2225,7 @@ export function SuperAdminConsole({
                                 onChange={(e) =>
                                   patchHeroMedia({ aspectPreset: e.target.value as MediaAspectPreset })
                                 }
-                                className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                                className="w-full px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354]"
                               >
                                 <option value="auto">{isEn ? 'Auto Detect' : 'تلقائي حسب الرابط'}</option>
                                 <option value="16:9">16:9 · {isEn ? 'Widescreen' : 'بالعرض'}</option>
@@ -2203,7 +2249,7 @@ export function SuperAdminConsole({
                           value={heroMedia.captionAr || ''}
                           onChange={(e) => patchHeroMedia({ captionAr: e.target.value })}
                           placeholder={isEn ? 'Optional Caption (AR)' : 'تسمية توضيحية اختيارية (عربي)'}
-                          className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                          className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536]"
                         />
                         <input
                           type="text"
@@ -2211,14 +2257,14 @@ export function SuperAdminConsole({
                           value={heroMedia.captionEn || ''}
                           onChange={(e) => patchHeroMedia({ captionEn: e.target.value })}
                           placeholder="Optional Caption (EN)"
-                          className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                          className="px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536]"
                         />
                       </div>
 
                       {/* Hero Background Image + Opacity Slider */}
-                      <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-2">
+                      <div className="p-3 rounded-xl border border-slate-200 dark:border-[#254185] bg-slate-50 dark:bg-[#081536] space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-bold text-slate-800 dark:text-slate-100">
+                          <span className="font-bold text-slate-800 dark:text-[#F5EDE0]">
                             {isEn
                               ? 'Hero Translucent Background Image (Under Text)'
                               : 'صورة خلفية لقسم الهيرو (شفافة تحت النصوص)'}
@@ -2236,9 +2282,9 @@ export function SuperAdminConsole({
                               updatePlatformConfig({ heroBackgroundImageUrl: e.target.value })
                             }
                             placeholder={isEn ? 'Hero background image URL...' : 'رابط صورة الخلفية...'}
-                            className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                            className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] font-mono"
                           />
-                          <label className="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 font-bold cursor-pointer inline-flex items-center gap-1">
+                          <label className="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white dark:bg-amber-500 dark:text-[#081536] font-bold cursor-pointer inline-flex items-center gap-1">
                             <Upload className="w-3 h-3" />
                             <span>{isEn ? 'Upload' : 'رفع'}</span>
                             <input
@@ -2283,7 +2329,7 @@ export function SuperAdminConsole({
                     </div>
 
                     {/* Live Hero Slot Preview */}
-                    <div className="lg:col-span-5 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-2">
+                    <div className="lg:col-span-5 p-3 rounded-xl border border-slate-200 dark:border-[#254185] bg-slate-50 dark:bg-[#081536] space-y-2">
                       <div className="text-[11px] font-bold text-slate-500">
                         {isEn ? 'Live Hero Slot Preview' : 'معاينة فورية للمكان في الهيرو'}
                       </div>
@@ -2323,7 +2369,7 @@ export function SuperAdminConsole({
             </div>
 
             {/* Full-Screen Entry Promotional Splash CMS + Live Preview */}
-            <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+            <div className="p-5 rounded-xl border border-slate-200 dark:border-[#254185] bg-white dark:bg-[#0F2354] space-y-4">
               {(() => {
                 const splash: LandingSplashPromoConfig = platformConfig.landingSplashOffer || {
                   enabled: false,
@@ -2349,7 +2395,7 @@ export function SuperAdminConsole({
                   <>
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                        <h2 className="text-sm font-bold text-slate-900 dark:text-[#F5EDE0] flex items-center gap-2">
                           <Gift className="w-4 h-4 text-amber-500" />
                           <span>
                             {isEn
@@ -2357,7 +2403,7 @@ export function SuperAdminConsole({
                               : 'شاشة العرض الترحيبية الكاملة عند فتح الموقع (هدية / عرض + إغلاق X)'}
                           </span>
                         </h2>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        <p className="text-[11px] text-slate-500 dark:text-[#B9AC96]">
                           {isEn
                             ? 'Shown immediately over the Landing page with custom background photo, opacity, promo video, X button, and Claim Gift CTA.'
                             : 'تظهر بكامل الشاشة فور فتح الموقع مع خلفية بصورة شفافة أو فيديو ترويجي وزر X للإغلاق وزر استلام الهدية.'}
@@ -2368,7 +2414,7 @@ export function SuperAdminConsole({
                         <button
                           type="button"
                           onClick={() => setPreviewSplashOpen(true)}
-                          className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-[#2B4A96] text-xs font-bold inline-flex items-center gap-1.5 hover:bg-slate-100 dark:hover:bg-[#1A377C]"
                         >
                           <Eye className="w-3.5 h-3.5 text-amber-500" />
                           <span>{isEn ? 'Preview Splash' : 'معاينة شاشة الهدية'}</span>
@@ -2379,7 +2425,7 @@ export function SuperAdminConsole({
                           className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 ${
                             splash.enabled
                               ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                              : 'border-slate-300 dark:border-slate-700 text-slate-500'
+                              : 'border-slate-300 dark:border-[#2B4A96] text-slate-500'
                           }`}
                         >
                           {splash.enabled ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
@@ -2405,7 +2451,7 @@ export function SuperAdminConsole({
                           type="text"
                           value={splash.badgeAr}
                           onChange={(e) => patchSplash({ badgeAr: e.target.value })}
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536]"
                         />
                       </div>
                       <div>
@@ -2417,7 +2463,7 @@ export function SuperAdminConsole({
                           dir="ltr"
                           value={splash.badgeEn}
                           onChange={(e) => patchSplash({ badgeEn: e.target.value })}
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536]"
                         />
                       </div>
                       <div>
@@ -2429,7 +2475,7 @@ export function SuperAdminConsole({
                           dir="ltr"
                           value={splash.promoCode || ''}
                           onChange={(e) => patchSplash({ promoCode: e.target.value.toUpperCase() })}
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono uppercase"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] font-mono uppercase"
                         />
                       </div>
                       <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2441,7 +2487,7 @@ export function SuperAdminConsole({
                             type="text"
                             value={splash.titleAr}
                             onChange={(e) => patchSplash({ titleAr: e.target.value })}
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536]"
                           />
                         </div>
                         <div>
@@ -2453,7 +2499,7 @@ export function SuperAdminConsole({
                             dir="ltr"
                             value={splash.titleEn}
                             onChange={(e) => patchSplash({ titleEn: e.target.value })}
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536]"
                           />
                         </div>
                       </div>
@@ -2463,7 +2509,7 @@ export function SuperAdminConsole({
                           value={splash.subtitleAr}
                           onChange={(e) => patchSplash({ subtitleAr: e.target.value })}
                           placeholder={isEn ? 'Offer details (AR)' : 'تفاصيل العرض والهدية (عربي)'}
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536]"
                         />
                         <textarea
                           rows={2}
@@ -2471,7 +2517,7 @@ export function SuperAdminConsole({
                           value={splash.subtitleEn}
                           onChange={(e) => patchSplash({ subtitleEn: e.target.value })}
                           placeholder="Offer details (EN)"
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536]"
                         />
                       </div>
                       <div>
@@ -2482,7 +2528,7 @@ export function SuperAdminConsole({
                           type="text"
                           value={splash.ctaAr}
                           onChange={(e) => patchSplash({ ctaAr: e.target.value })}
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536]"
                         />
                       </div>
                       <div>
@@ -2494,7 +2540,7 @@ export function SuperAdminConsole({
                           dir="ltr"
                           value={splash.ctaEn}
                           onChange={(e) => patchSplash({ ctaEn: e.target.value })}
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536]"
                         />
                       </div>
                       <div>
@@ -2508,7 +2554,7 @@ export function SuperAdminConsole({
                               targetAction: e.target.value as LandingSplashPromoConfig['targetAction'],
                             })
                           }
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536]"
                         >
                           <option value="register">{isEn ? 'Open Registration' : 'صفحة تسجيل المطعم'}</option>
                           <option value="menu">{isEn ? 'Open Demo QR Menu' : 'معاينة المنيو المباشر'}</option>
@@ -2517,7 +2563,7 @@ export function SuperAdminConsole({
                       </div>
 
                       {/* Background Photo + Opacity */}
-                      <div className="sm:col-span-2 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-2">
+                      <div className="sm:col-span-2 p-3 rounded-xl border border-slate-200 dark:border-[#254185] bg-slate-50 dark:bg-[#081536] space-y-2">
                         <div className="flex items-center justify-between">
                           <span className="font-bold">
                             {isEn ? 'Splash Background Photo & Opacity' : 'صورة خلفية شاشة الهدية وشفافيتها'}
@@ -2533,9 +2579,9 @@ export function SuperAdminConsole({
                             value={splash.backgroundImageUrl || ''}
                             onChange={(e) => patchSplash({ backgroundImageUrl: e.target.value })}
                             placeholder="https://..."
-                            className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                            className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] font-mono"
                           />
-                          <label className="px-2.5 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold cursor-pointer inline-flex items-center gap-1">
+                          <label className="px-2.5 py-1.5 rounded-lg bg-amber-500 text-[#081536] font-bold cursor-pointer inline-flex items-center gap-1">
                             <Upload className="w-3 h-3" />
                             <span>{isEn ? 'Upload' : 'رفع'}</span>
                             <input
@@ -2568,7 +2614,7 @@ export function SuperAdminConsole({
                       </div>
 
                       {/* Optional Video inside Splash */}
-                      <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-2">
+                      <div className="p-3 rounded-xl border border-slate-200 dark:border-[#254185] bg-slate-50 dark:bg-[#081536] space-y-2">
                         <label className="block font-bold">
                           {isEn ? 'Optional Splash Video Link' : 'فيديو داخل شاشة الهدية (اختياري)'}
                         </label>
@@ -2578,14 +2624,14 @@ export function SuperAdminConsole({
                           value={splash.videoUrl || ''}
                           onChange={(e) => patchSplash({ videoUrl: e.target.value })}
                           placeholder="YouTube / TikTok / Facebook / MP4"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] font-mono"
                         />
                         <select
                           value={splash.aspectPreset || 'auto'}
                           onChange={(e) =>
                             patchSplash({ aspectPreset: e.target.value as MediaAspectPreset })
                           }
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354]"
                         >
                           <option value="auto">{isEn ? 'Auto Aspect' : 'مقاس تلقائي'}</option>
                           <option value="16:9">16:9</option>
@@ -2603,7 +2649,7 @@ export function SuperAdminConsole({
                       >
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border border-[#E8833A]/50 bg-[#0E1B3D] text-[#FBF7EF] shadow-2xl"
+                          className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border border-[#F97316]/50 bg-[#081536] text-[#F5EDE0] shadow-2xl"
                         >
                           {splash.backgroundImageUrl && splash.backgroundImageUrl.trim() && (
                             <div
@@ -2621,7 +2667,7 @@ export function SuperAdminConsole({
                           )}
                           <div className="relative z-10 p-6 sm:p-8 space-y-4">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#E8833A] text-slate-950 text-xs font-extrabold">
+                              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#F97316] text-[#081536] text-xs font-extrabold">
                                 <Gift className="w-4 h-4" />
                                 <span>{isEn ? splash.badgeEn : splash.badgeAr}</span>
                               </span>
@@ -2663,7 +2709,7 @@ export function SuperAdminConsole({
                               <button
                                 type="button"
                                 onClick={() => setPreviewSplashOpen(false)}
-                                className="px-5 py-2 rounded-xl bg-[#E8833A] text-slate-950 text-xs font-extrabold"
+                                className="px-5 py-2 rounded-xl bg-[#F97316] text-[#081536] text-xs font-extrabold"
                               >
                                 {isEn ? splash.ctaEn : splash.ctaAr}
                               </button>
@@ -2678,10 +2724,10 @@ export function SuperAdminConsole({
             </div>
 
             {/* Restaurant Owner Launch Offers Banner CMS */}
-            <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+            <div className="p-5 rounded-xl border border-slate-200 dark:border-[#254185] bg-white dark:bg-[#0F2354] space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-[#F5EDE0] flex items-center gap-2">
                     <Tag className="w-4 h-4 text-amber-500" />
                     <span>
                       {isEn
@@ -2689,7 +2735,7 @@ export function SuperAdminConsole({
                         : 'إدارة عروض التفعيل لأصحاب المطاعم في صفحة الهبوط'}
                     </span>
                   </h2>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <p className="text-[11px] text-slate-500 dark:text-[#B9AC96]">
                     {isEn
                       ? 'Toggle the Offers module on/off and manage promo banners shown to prospective owners (auto-synced with Sanfor).'
                       : 'إظهار أو إخفاء قسم العروض وإضافة أو تعديل عروض الاشتراك — ويتم تغذية سنفور بها تلقائياً.'}
@@ -2707,7 +2753,7 @@ export function SuperAdminConsole({
                     className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 ${
                       platformConfig.showLandingOffers ?? true
                         ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                        : 'border-slate-300 dark:border-slate-700 text-slate-500'
+                        : 'border-slate-300 dark:border-[#2B4A96] text-slate-500'
                     }`}
                   >
                     {platformConfig.showLandingOffers ?? true ? (
@@ -2747,7 +2793,7 @@ export function SuperAdminConsole({
                         landingOffers: [...(platformConfig.landingOffers || []), nextOffer],
                       });
                     }}
-                    className="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold inline-flex items-center gap-1 hover:opacity-90"
+                    className="px-3 py-1.5 rounded-xl bg-amber-500 text-[#081536] text-xs font-bold inline-flex items-center gap-1 hover:opacity-90"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>{isEn ? 'Add Offer' : 'إضافة عرض جديد'}</span>
@@ -2759,7 +2805,7 @@ export function SuperAdminConsole({
                 {(platformConfig.landingOffers || []).map((offer, oIdx) => (
                   <div
                     key={offer.id}
-                    className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-3 text-xs"
+                    className="p-4 rounded-xl border border-slate-200 dark:border-[#254185] bg-slate-50 dark:bg-[#081536] space-y-3 text-xs"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
@@ -2809,7 +2855,7 @@ export function SuperAdminConsole({
                           updatePlatformConfig({ landingOffers: next });
                         }}
                         placeholder={isEn ? 'Badge (AR)' : 'الوسم (عربي)'}
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354]"
                       />
                       <input
                         type="text"
@@ -2822,7 +2868,7 @@ export function SuperAdminConsole({
                           updatePlatformConfig({ landingOffers: next });
                         }}
                         placeholder="Badge (EN)"
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354]"
                       />
                       <input
                         type="text"
@@ -2835,7 +2881,7 @@ export function SuperAdminConsole({
                           updatePlatformConfig({ landingOffers: next });
                         }}
                         placeholder="Promo Code (e.g. LAUNCH30)"
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] font-mono"
                       />
                     </div>
 
@@ -2850,7 +2896,7 @@ export function SuperAdminConsole({
                           updatePlatformConfig({ landingOffers: next });
                         }}
                         placeholder={isEn ? 'Offer Title (AR)' : 'عنوان العرض (عربي)'}
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] font-semibold"
                       />
                       <input
                         type="text"
@@ -2863,7 +2909,7 @@ export function SuperAdminConsole({
                           updatePlatformConfig({ landingOffers: next });
                         }}
                         placeholder="Offer Title (EN)"
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] font-semibold"
                       />
                       <input
                         type="text"
@@ -2875,7 +2921,7 @@ export function SuperAdminConsole({
                           updatePlatformConfig({ landingOffers: next });
                         }}
                         placeholder={isEn ? 'Offer Details (AR)' : 'تفاصيل العرض (عربي)'}
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354]"
                       />
                       <input
                         type="text"
@@ -2888,7 +2934,7 @@ export function SuperAdminConsole({
                           updatePlatformConfig({ landingOffers: next });
                         }}
                         placeholder="Offer Details (EN)"
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354]"
                       />
                       <input
                         type="text"
@@ -2900,7 +2946,7 @@ export function SuperAdminConsole({
                           updatePlatformConfig({ landingOffers: next });
                         }}
                         placeholder={isEn ? 'Button Text (AR)' : 'نص الزر (عربي)'}
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354]"
                       />
                       <input
                         type="text"
@@ -2913,7 +2959,7 @@ export function SuperAdminConsole({
                           updatePlatformConfig({ landingOffers: next });
                         }}
                         placeholder="Button Text (EN)"
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354]"
                       />
                     </div>
                   </div>
@@ -2930,9 +2976,9 @@ export function SuperAdminConsole({
         {activeTab === 'cms_navigation' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* 1. Drag & Drop Top Navigation Buttons */}
-            <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+            <div className="p-5 rounded-xl border border-slate-200 dark:border-[#254185] bg-white dark:bg-[#0F2354] space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-[#F5EDE0]">
                   {isEn ? 'Top Bar Buttons Order' : 'ترتيب أزرار الشريط العلوي'}
                 </h3>
                 <span className="text-[11px] text-slate-500">
@@ -2954,7 +3000,7 @@ export function SuperAdminConsole({
                         setDragNavIdx(null);
                       }
                     }}
-                    className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center gap-2 text-xs cursor-grab"
+                    className="p-2.5 rounded-lg border border-slate-200 dark:border-[#254185] bg-slate-50 dark:bg-[#081536] flex items-center gap-2 text-xs cursor-grab"
                   >
                     <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />
                     <input
@@ -2971,7 +3017,7 @@ export function SuperAdminConsole({
                         );
                         updatePlatformConfig({ navItems: next });
                       }}
-                      className="flex-1 bg-transparent border-b border-transparent focus:border-amber-500 outline-none font-semibold text-slate-900 dark:text-white"
+                      className="flex-1 bg-transparent border-b border-transparent focus:border-amber-500 outline-none font-semibold text-slate-900 dark:text-[#F5EDE0]"
                     />
                     <button
                       type="button"
@@ -3015,9 +3061,9 @@ export function SuperAdminConsole({
             </div>
 
             {/* 2. Drag & Drop Landing Page Sections + Editable Labels */}
-            <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+            <div className="p-5 rounded-xl border border-slate-200 dark:border-[#254185] bg-white dark:bg-[#0F2354] space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-[#F5EDE0]">
                   {isEn
                     ? 'Landing Page Sections Order & Labels'
                     : 'ترتيب وتعديل عناوين أقسام صفحة الهبوط'}
@@ -3042,7 +3088,7 @@ export function SuperAdminConsole({
                         setDragSectionIdx(null);
                       }
                     }}
-                    className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-2 text-xs cursor-grab"
+                    className="p-3 rounded-lg border border-slate-200 dark:border-[#254185] bg-slate-50 dark:bg-[#081536] space-y-2 text-xs cursor-grab"
                   >
                     <div className="flex items-center gap-2">
                       <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />
@@ -3062,7 +3108,7 @@ export function SuperAdminConsole({
                           );
                           updatePlatformConfig({ landingSections: next });
                         }}
-                        className="flex-1 min-w-0 bg-transparent border-b border-transparent focus:border-amber-500 outline-none font-semibold text-slate-900 dark:text-white"
+                        className="flex-1 min-w-0 bg-transparent border-b border-transparent focus:border-amber-500 outline-none font-semibold text-slate-900 dark:text-[#F5EDE0]"
                       />
                       <button
                         type="button"
@@ -3111,7 +3157,7 @@ export function SuperAdminConsole({
                     </div>
 
                     {/* Section Background Image + Opacity Layering Controls */}
-                    <div className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-slate-200 dark:border-slate-800 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-slate-200 dark:border-[#254185] text-[11px]">
                       <ImageIcon className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                       <input
                         type="text"
@@ -3124,9 +3170,9 @@ export function SuperAdminConsole({
                           updatePlatformConfig({ landingSections: next });
                         }}
                         placeholder={isEn ? 'Section background image URL...' : 'رابط صورة خلفية القسم...'}
-                        className="flex-1 min-w-[140px] px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                        className="flex-1 min-w-[140px] px-2 py-1 rounded border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] font-mono"
                       />
-                      <label className="px-2 py-1 rounded bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 font-bold cursor-pointer">
+                      <label className="px-2 py-1 rounded bg-slate-900 text-white dark:bg-amber-500 dark:text-[#081536] font-bold cursor-pointer">
                         <span>{isEn ? 'Upload' : 'رفع'}</span>
                         <input
                           type="file"
@@ -3188,15 +3234,15 @@ export function SuperAdminConsole({
             </div>
 
             {/* 2B. Custom Dynamic Landing Page Sections Builder (Full Width) */}
-            <div className="lg:col-span-2 p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+            <div className="lg:col-span-2 p-5 rounded-xl border border-slate-200 dark:border-[#254185] bg-white dark:bg-[#0F2354] space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-[#F5EDE0]">
                     {isEn
                       ? 'Custom Landing Page Sections Builder (Auto-indexed on Landing & Sanfor)'
                       : 'بناء وإضافة أقسام مخصصة في صفحة الهبوط (تظهر تلقائياً بالفهرس وتُغذّي سنفور)'}
                   </h3>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <p className="text-[11px] text-slate-500 dark:text-[#B9AC96]">
                     {isEn
                       ? 'Add announcement blocks, partner spotlights, or custom capability guides directly onto the Landing page.'
                       : 'أضف أقساماً جديدة أو إعلانات أو مزايا إضافية وستظهر فوراً في الأكورديون والقائمة الجانبية.'}
@@ -3230,7 +3276,7 @@ export function SuperAdminConsole({
                       ],
                     });
                   }}
-                  className="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 hover:opacity-90"
+                  className="px-3.5 py-2 rounded-xl bg-amber-500 text-[#081536] text-xs font-bold inline-flex items-center gap-1.5 hover:opacity-90"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>{isEn ? 'Add Custom Landing Section' : 'إضافة قسم جديد لصفحة الهبوط'}</span>
@@ -3238,7 +3284,7 @@ export function SuperAdminConsole({
               </div>
 
               {(platformConfig.landingCustomSections || []).length === 0 ? (
-                <div className="p-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-center text-xs text-slate-500">
+                <div className="p-4 rounded-xl border border-dashed border-slate-300 dark:border-[#2B4A96] text-center text-xs text-slate-500">
                   {isEn
                     ? 'No custom landing sections yet. Click "Add Custom Landing Section" to publish one live.'
                     : 'لا توجد أقسام مخصصة بعد. اضغط "إضافة قسم جديد لصفحة الهبوط" لنشر قسم تفاعلي جديد فوراً.'}
@@ -3248,7 +3294,7 @@ export function SuperAdminConsole({
                   {(platformConfig.landingCustomSections || []).map((csec, cIdx) => (
                     <div
                       key={csec.id}
-                      className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-3 text-xs"
+                      className="p-4 rounded-xl border border-slate-200 dark:border-[#254185] bg-slate-50 dark:bg-[#081536] space-y-3 text-xs"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
@@ -3332,7 +3378,7 @@ export function SuperAdminConsole({
                             })
                           }
                           placeholder={isEn ? 'Sidebar Label (AR)' : 'اسم القائمة (عربي)'}
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354]"
                         />
                         <input
                           type="text"
@@ -3348,7 +3394,7 @@ export function SuperAdminConsole({
                             })
                           }
                           placeholder="Sidebar Label (EN)"
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354]"
                         />
                         <input
                           type="text"
@@ -3363,7 +3409,7 @@ export function SuperAdminConsole({
                             })
                           }
                           placeholder={isEn ? 'Section Title (AR)' : 'العنوان الرئيسي (عربي)'}
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold"
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] font-semibold"
                         />
                         <input
                           type="text"
@@ -3379,7 +3425,7 @@ export function SuperAdminConsole({
                             })
                           }
                           placeholder="Section Title (EN)"
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold"
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] font-semibold"
                         />
                       </div>
 
@@ -3397,7 +3443,7 @@ export function SuperAdminConsole({
                             })
                           }
                           placeholder={isEn ? 'Body Description (AR)' : 'المحتوى التفصيلي (عربي)'}
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354]"
                         />
                         <textarea
                           rows={2}
@@ -3413,7 +3459,7 @@ export function SuperAdminConsole({
                             })
                           }
                           placeholder="Body Description (EN)"
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354]"
                         />
                       </div>
 
@@ -3431,7 +3477,7 @@ export function SuperAdminConsole({
                             })
                           }
                           placeholder={isEn ? 'CTA Button (AR)' : 'نص الزر (عربي)'}
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354]"
                         />
                         <input
                           type="text"
@@ -3447,7 +3493,7 @@ export function SuperAdminConsole({
                             })
                           }
                           placeholder="CTA Button (EN)"
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354]"
                         />
                         <select
                           value={csec.targetAction || 'register'}
@@ -3465,7 +3511,7 @@ export function SuperAdminConsole({
                               ),
                             })
                           }
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354]"
                         >
                           <option value="register">
                             {isEn ? 'Action: Register Restaurant' : 'الإجراء: تسجيل منشأة'}
@@ -3483,7 +3529,7 @@ export function SuperAdminConsole({
                       </div>
 
                       {/* Custom Section Background Image + Opacity */}
-                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-800 text-[11px]">
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200 dark:border-[#254185] text-[11px]">
                         <ImageIcon className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                         <input
                           type="text"
@@ -3499,9 +3545,9 @@ export function SuperAdminConsole({
                             })
                           }
                           placeholder={isEn ? 'Background image URL...' : 'رابط صورة خلفية القسم...'}
-                          className="flex-1 min-w-[160px] px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                          className="flex-1 min-w-[160px] px-2.5 py-1 rounded border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] font-mono"
                         />
-                        <label className="px-2.5 py-1 rounded bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 font-bold cursor-pointer">
+                        <label className="px-2.5 py-1 rounded bg-slate-900 text-white dark:bg-amber-500 dark:text-[#081536] font-bold cursor-pointer">
                           <span>{isEn ? 'Upload' : 'رفع'}</span>
                           <input
                             type="file"
@@ -3575,9 +3621,9 @@ export function SuperAdminConsole({
             </div>
 
             {/* 3. Drag & Drop Restaurant Dashboard Screens */}
-            <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+            <div className="p-5 rounded-xl border border-slate-200 dark:border-[#254185] bg-white dark:bg-[#0F2354] space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-[#F5EDE0]">
                   {isEn ? 'Restaurant Dashboard Screens Order' : 'ترتيب وإظهار شاشات لوحة المطعم'}
                 </h3>
               </div>
@@ -3600,7 +3646,7 @@ export function SuperAdminConsole({
                         setDragDashIdx(null);
                       }
                     }}
-                    className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center gap-2 text-xs cursor-grab"
+                    className="p-2.5 rounded-lg border border-slate-200 dark:border-[#254185] bg-slate-50 dark:bg-[#081536] flex items-center gap-2 text-xs cursor-grab"
                   >
                     <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />
                     <input
@@ -3617,7 +3663,7 @@ export function SuperAdminConsole({
                         );
                         updatePlatformConfig({ dashboardTabs: next });
                       }}
-                      className="flex-1 bg-transparent border-b border-transparent focus:border-amber-500 outline-none font-semibold text-slate-900 dark:text-white"
+                      className="flex-1 bg-transparent border-b border-transparent focus:border-amber-500 outline-none font-semibold text-slate-900 dark:text-[#F5EDE0]"
                     />
                     <button
                       type="button"
@@ -3661,9 +3707,9 @@ export function SuperAdminConsole({
             </div>
 
             {/* 4. Drag & Drop All Menu Themes Order, Rename & Visibility */}
-            <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+            <div className="p-5 rounded-xl border border-slate-200 dark:border-[#254185] bg-white dark:bg-[#0F2354] space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-[#F5EDE0] flex items-center gap-2">
                   <Palette className="w-4 h-4 text-amber-500" />
                   <span>
                     {isEn
@@ -3688,8 +3734,8 @@ export function SuperAdminConsole({
                       onClick={() => setThemeCategoryFilter(cat.id)}
                       className={`px-2 py-1 rounded text-[10px] font-bold ${
                         themeCategoryFilter === cat.id
-                          ? 'bg-amber-500 text-slate-950'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                          ? 'bg-amber-500 text-[#081536]'
+                          : 'bg-slate-100 dark:bg-[#152E6B] text-slate-600 dark:text-[#D5C9B5]'
                       }`}
                     >
                       {isEn ? cat.en : cat.ar}
@@ -3701,7 +3747,7 @@ export function SuperAdminConsole({
                   value={themeSearchQuery}
                   onChange={(e) => setThemeSearchQuery(e.target.value)}
                   placeholder={isEn ? 'Filter themes...' : 'فلترة الثيمات...'}
-                  className="px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-[11px]"
+                  className="px-2.5 py-1 rounded border border-slate-200 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-[11px]"
                 />
               </div>
               <div className="space-y-2 max-h-[420px] overflow-y-auto">
@@ -3727,7 +3773,7 @@ export function SuperAdminConsole({
                           setDragThemeIdx(null);
                         }
                       }}
-                      className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center gap-2 text-xs cursor-grab"
+                      className="p-2.5 rounded-lg border border-slate-200 dark:border-[#254185] bg-slate-50 dark:bg-[#081536] flex items-center gap-2 text-xs cursor-grab"
                     >
                       <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />
                       <span
@@ -3746,7 +3792,7 @@ export function SuperAdminConsole({
                             isEn ? { nameEn: e.target.value } : { nameAr: e.target.value },
                           )
                         }
-                        className="flex-1 min-w-0 bg-transparent border-b border-transparent focus:border-amber-500 outline-none font-semibold text-slate-900 dark:text-white"
+                        className="flex-1 min-w-0 bg-transparent border-b border-transparent focus:border-amber-500 outline-none font-semibold text-slate-900 dark:text-[#F5EDE0]"
                       />
                       <button
                         type="button"
@@ -3808,15 +3854,220 @@ export function SuperAdminConsole({
           </div>
         )}
 
+        {/* TAB: HOME (CLEAN CARD-BASED HUB) */}
+        {activeTab === 'home' && (
+          <div className="space-y-6">
+            {/* Compact KPI Overview Strip */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <div className="p-4 rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-[#FCF8F0] dark:bg-[#0F2354]">
+                <div className="text-[11px] font-bold text-slate-600 dark:text-[#B9AC96]">
+                  {isEn ? 'Registered Venues' : 'المنشآت المسجلة'}
+                </div>
+                <div className="mt-1 text-2xl font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0] tabular-nums">
+                  {restaurants.length}
+                </div>
+              </div>
+              <div className="p-4 rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-[#FCF8F0] dark:bg-[#0F2354]">
+                <div className="text-[11px] font-bold text-slate-600 dark:text-[#B9AC96]">
+                  {isEn ? 'Total Branches' : 'إجمالي الفروع'}
+                </div>
+                <div className="mt-1 text-2xl font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0] tabular-nums">
+                  {restaurants.reduce((sum, r) => sum + (r.branches?.length || 1), 0)}
+                </div>
+              </div>
+              <div className="p-4 rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-[#FCF8F0] dark:bg-[#0F2354]">
+                <div className="text-[11px] font-bold text-slate-600 dark:text-[#B9AC96]">
+                  {isEn ? 'Menu Themes' : 'قوالب القوائم'}
+                </div>
+                <div className="mt-1 text-2xl font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0] tabular-nums">
+                  {allThemes.length}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleSelectTab('turnkey_onboarding')}
+                className="p-4 rounded-2xl border border-[#EA6A10]/40 bg-[#0F2354] text-[#F5EDE0] text-start hover:bg-[#152E6B] transition-colors flex flex-col justify-between"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-[#FDBA74]">
+                    {isEn ? 'Fast Onboarding' : 'تأسيس سريع'}
+                  </span>
+                  <Wand2 className="w-4 h-4 text-[#F97316] shrink-0" />
+                </div>
+                <div className="mt-1 text-sm font-extrabold leading-snug">
+                  {isEn ? 'Launch Venue from Menu File' : 'تأسيس منشأة من ملف القائمة'}
+                </div>
+              </button>
+            </div>
+
+            {/* Organized Admin Section Cards */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0]">
+                  {isEn ? 'All Management Sections' : 'جميع أقسام الإدارة'}
+                </h2>
+                <span className="text-[11px] font-medium text-slate-500 dark:text-[#B9AC96]">
+                  {isEn ? 'Click any card to open it directly' : 'اضغط على أي بطاقة لفتح القسم مباشرة'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                {navItems
+                  .filter((item) => item.id !== 'home')
+                  .map(({ id, ar, en, descAr, descEn, Icon, badge }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => handleSelectTab(id)}
+                      className="group p-4 rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-white dark:bg-[#0F2354] hover:border-[#EA6A10] dark:hover:border-[#F97316] transition-all text-start flex flex-col justify-between gap-3"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-[#F5EEE1] dark:bg-[#152E6B] border border-[#DDD0B8] dark:border-[#2B4A96] flex items-center justify-center shrink-0">
+                          <Icon className="w-5 h-5 text-[#0F2354] dark:text-[#FDBA74] group-hover:text-[#EA6A10] transition-colors" />
+                        </div>
+                        {typeof badge === 'number' && (
+                          <span className="px-2 py-0.5 rounded-lg bg-[#0F2354]/10 dark:bg-[#152E6B] text-[#0F2354] dark:text-[#FDBA74] font-mono text-[11px] font-extrabold tabular-nums">
+                            {badge}
+                          </span>
+                        )}
+                      </div>
+                      <div className="space-y-1">
+                        <div className="text-sm font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0] group-hover:text-[#EA6A10] dark:group-hover:text-[#FDBA74] transition-colors">
+                          {isEn ? en : ar}
+                        </div>
+                        <p className="text-[11px] text-slate-600 dark:text-[#B9AC96] leading-relaxed">
+                          {isEn ? descEn : descAr}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1 text-[11px] font-extrabold text-[#EA6A10]">
+                        <span>{isEn ? 'Open section' : 'فتح القسم'}</span>
+                        <ArrowUpRight className="w-3.5 h-3.5" />
+                      </div>
+                    </button>
+                  ))}
+
+                {/* Smart User Guide Card */}
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('smart_guide')}
+                  className="group p-4 rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-[#FCF8F0] dark:bg-[#152E6B]/60 hover:border-[#EA6A10] transition-all text-start flex flex-col justify-between gap-3"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-[#0F2354] flex items-center justify-center shrink-0">
+                    <BookOpen className="w-5 h-5 text-[#FDBA74]" />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="text-sm font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0]">
+                      {isEn ? 'Smart User Guide' : 'دليل الاستخدام الذكي'}
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-[#B9AC96] leading-relaxed">
+                      {isEn
+                        ? 'Step-by-step operating manual for every role in the platform.'
+                        : 'شرح مبسط خطوة بخطوة لكل دور وشاشة داخل المنظومة.'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 text-[11px] font-extrabold text-[#EA6A10]">
+                    <span>{isEn ? 'Open guide' : 'فتح الدليل'}</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            {/* Recent Registered Owners & Venues Summary */}
+            <div className="rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-white dark:bg-[#0F2354] overflow-hidden">
+              <div className="px-4 py-3.5 border-b border-[#DDD0B8] dark:border-[#254185] bg-[#FCF8F0] dark:bg-[#081536]/60 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0]">
+                    {isEn ? 'Registered Venues & Owner Accounts' : 'أحدث الحسابات والمنشآت المسجلة'}
+                  </h3>
+                  <p className="text-[11px] text-slate-600 dark:text-[#B9AC96]">
+                    {isEn
+                      ? 'Owner contact details and instant access to each venue dashboard.'
+                      : 'بيانات التواصل لكل مالك مع زر دخول مباشر للوحة منشأته.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('restaurants')}
+                  className="px-3 py-1.5 rounded-xl bg-[#0F2354] text-[#F5EDE0] text-xs font-bold hover:bg-[#152E6B]"
+                >
+                  {isEn ? 'Manage All Venues' : 'إدارة كل المنشآت'}
+                </button>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-start">
+                  <thead className="bg-[#F5EEE1]/60 dark:bg-[#081536]/40 text-slate-600 dark:text-[#B9AC96] border-b border-[#DDD0B8] dark:border-[#254185]">
+                    <tr>
+                      <th className="px-4 py-2.5 text-start font-bold">{isEn ? 'Venue' : 'المنشأة'}</th>
+                      <th className="px-4 py-2.5 text-start font-bold">{isEn ? 'Owner' : 'المالك'}</th>
+                      <th className="px-4 py-2.5 text-start font-bold">{isEn ? 'Account Email' : 'البريد الإلكتروني'}</th>
+                      <th className="px-4 py-2.5 text-start font-bold">{isEn ? 'Phone / WhatsApp' : 'الهاتف / واتساب'}</th>
+                      <th className="px-4 py-2.5 text-end font-bold">{isEn ? 'Action' : 'إجراء'}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#DDD0B8]/60 dark:divide-[#254185]">
+                    {restaurants.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-8 text-center text-slate-500 dark:text-[#B9AC96]">
+                          {isEn ? 'No venues registered yet.' : 'لا توجد منشآت مسجلة حالياً.'}
+                        </td>
+                      </tr>
+                    ) : (
+                      restaurants.slice(0, 8).map((rest) => {
+                        const isPhoneAccount = rest.ownerEmail?.endsWith('@phone.tygos.app');
+                        const contactPhone = rest.ownerPhone || rest.whatsappNumber || '—';
+                        return (
+                          <tr key={rest.id} className="hover:bg-[#FCF8F0] dark:hover:bg-[#152E6B]/40">
+                            <td className="px-4 py-3">
+                              <div className="font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0]">
+                                {isEn ? rest.nameEn : rest.nameAr}
+                              </div>
+                              <div className="text-[10px] font-mono text-slate-500 dark:text-[#B9AC96]" dir="ltr">
+                                {rest.facilityCode || rest.slug} · {rest.branches?.length || 1} {isEn ? 'branches' : 'فروع'}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 font-semibold text-slate-800 dark:text-[#EDE3D2]">
+                              {rest.ownerName || '—'}
+                            </td>
+                            <td className="px-4 py-3 font-mono text-[11px] text-slate-600 dark:text-[#D5C9B5]" dir="ltr">
+                              {isPhoneAccount
+                                ? isEn
+                                  ? 'Phone Sign-In Account'
+                                  : 'حساب دخول برقم الهاتف'
+                                : rest.ownerEmail || '—'}
+                            </td>
+                            <td className="px-4 py-3 font-mono text-[11px] text-slate-700 dark:text-[#FDBA74]" dir="ltr">
+                              {contactPhone}
+                            </td>
+                            <td className="px-4 py-3 text-end">
+                              <button
+                                type="button"
+                                onClick={() => onEnterRestaurant?.(rest.id)}
+                                className="px-3 py-1.5 rounded-lg bg-[#EA6A10] text-white text-[11px] font-bold hover:opacity-90 whitespace-nowrap"
+                              >
+                                {isEn ? 'Enter Venue' : 'دخول للمنشأة'}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* TAB: RESTAURANTS & TENANTS */}
         {activeTab === 'restaurants' && (
           <div className="space-y-6">
             <form
               onSubmit={handleCreateTenant}
-              className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4"
+              className="p-5 rounded-xl border border-slate-200 dark:border-[#254185] bg-white dark:bg-[#0F2354] space-y-4"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-[#F5EDE0]">
                   <Plus className="w-4 h-4 text-amber-500" />
                   <span>
                     {isEn ? 'Build New Restaurant & Initial Menu' : 'إنشاء مطعم جديد ومنيو مبدئي'}
@@ -3830,14 +4081,14 @@ export function SuperAdminConsole({
                   value={newNameAr}
                   onChange={(e) => setNewNameAr(e.target.value)}
                   placeholder={isEn ? 'Name (AR)' : 'اسم المطعم بالعربي'}
-                  className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                  className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-slate-900 dark:text-[#F5EDE0]"
                 />
                 <input
                   type="text"
                   value={newNameEn}
                   onChange={(e) => setNewNameEn(e.target.value)}
                   placeholder={isEn ? 'Name (EN)' : 'الاسم بالإنجليزي'}
-                  className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                  className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-slate-900 dark:text-[#F5EDE0]"
                 />
                 <input
                   type="text"
@@ -3845,7 +4096,7 @@ export function SuperAdminConsole({
                   onChange={(e) => setNewSlug(e.target.value)}
                   placeholder="horus-menu"
                   dir="ltr"
-                  className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+                  className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-slate-900 dark:text-[#F5EDE0] font-mono"
                 />
                 <input
                   type="email"
@@ -3853,7 +4104,7 @@ export function SuperAdminConsole({
                   onChange={(e) => setNewOwnerEmail(e.target.value)}
                   placeholder="owner@email.com"
                   dir="ltr"
-                  className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                  className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-slate-900 dark:text-[#F5EDE0]"
                 />
                 <input
                   type="text"
@@ -3861,12 +4112,12 @@ export function SuperAdminConsole({
                   onChange={(e) => setNewWhatsapp(e.target.value)}
                   placeholder="2010..."
                   dir="ltr"
-                  className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+                  className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-slate-900 dark:text-[#F5EDE0] font-mono"
                 />
                 <select
                   value={newFacilityType}
                   onChange={(e) => setNewFacilityType(e.target.value as FacilityType)}
-                  className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                  className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-slate-900 dark:text-[#F5EDE0]"
                 >
                   <option value="restaurant">{isEn ? 'RE · Restaurant' : 'RE · مطعم'}</option>
                   <option value="cafe">{isEn ? 'CO · Cafe' : 'CO · كافيه'}</option>
@@ -3877,7 +4128,7 @@ export function SuperAdminConsole({
                 <select
                   value={newTheme}
                   onChange={(e) => setNewTheme(e.target.value as ThemeId)}
-                  className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                  className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-slate-900 dark:text-[#F5EDE0]"
                 >
                   {allThemes
                     .filter((t) => !platformConfig.disabledThemes.includes(t.id))
@@ -3889,7 +4140,7 @@ export function SuperAdminConsole({
                 </select>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100 dark:border-[#254185]">
                 <input
                   type="text"
                   value={dishNameAr}
@@ -3897,25 +4148,25 @@ export function SuperAdminConsole({
                   placeholder={
                     isEn ? 'First Dish Name (AR - optional)' : 'أول طبق بالمنيو (عربي - اختياري)'
                   }
-                  className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                  className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-slate-900 dark:text-[#F5EDE0]"
                 />
                 <input
                   type="text"
                   value={dishNameEn}
                   onChange={(e) => setDishNameEn(e.target.value)}
                   placeholder={isEn ? 'First Dish Name (EN)' : 'أول طبق بالمنيو (إنجليزي)'}
-                  className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"
+                  className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-slate-900 dark:text-[#F5EDE0]"
                 />
                 <input
                   type="number"
                   value={dishPrice}
                   onChange={(e) => setDishPrice(e.target.value)}
                   placeholder="Price"
-                  className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white tabular-nums"
+                  className="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-slate-50 dark:bg-[#081536] text-slate-900 dark:text-[#F5EDE0] tabular-nums"
                 />
                 <button
                   type="submit"
-                  className="px-4 py-2 text-xs font-semibold rounded-lg bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 hover:opacity-90"
+                  className="px-4 py-2 text-xs font-semibold rounded-lg bg-slate-900 text-white dark:bg-amber-500 dark:text-[#081536] hover:opacity-90"
                 >
                   {isEn ? 'Create Restaurant & Menu' : 'إنشاء المطعم والمنيو فوراً'}
                 </button>
@@ -3928,7 +4179,7 @@ export function SuperAdminConsole({
                 <div className="flex items-center gap-2">
                   <Cake className="w-5 h-5 text-amber-500 shrink-0" />
                   <div>
-                    <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+                    <h3 className="text-xs font-bold text-slate-900 dark:text-[#F5EDE0]">
                       {isEn
                         ? 'Restaurant Owners Upcoming Birthdays'
                         : 'تنبيهات أعياد ميلاد ملاك المطاعم المشتركين'}
@@ -3936,7 +4187,7 @@ export function SuperAdminConsole({
                   </div>
                 </div>
                 <div className="flex items-center gap-2 text-xs">
-                  <label className="text-slate-600 dark:text-slate-300 font-semibold">
+                  <label className="text-slate-600 dark:text-[#D5C9B5] font-semibold">
                     {isEn ? 'Notify before (days):' : 'التنبيه قبل (أيام):'}
                   </label>
                   <input
@@ -3952,7 +4203,7 @@ export function SuperAdminConsole({
                         ),
                       })
                     }
-                    className="w-16 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-center font-mono font-bold"
+                    className="w-16 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] text-center font-mono font-bold"
                   />
                 </div>
               </div>
@@ -3980,10 +4231,10 @@ export function SuperAdminConsole({
                     {matches.map(({ r, days }) => (
                       <div
                         key={r.id}
-                        className="p-3 rounded-xl border border-amber-500/30 bg-white dark:bg-slate-900 flex items-center justify-between gap-2"
+                        className="p-3 rounded-xl border border-amber-500/30 bg-white dark:bg-[#0F2354] flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
-                          <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                          <div className="text-xs font-bold text-slate-900 dark:text-[#F5EDE0] truncate">
                             {isEn ? r.nameEn : r.nameAr}
                           </div>
                           <div className="text-[11px] text-slate-500 truncate">{r.ownerEmail}</div>
@@ -4018,8 +4269,8 @@ export function SuperAdminConsole({
               })()}
             </div>
 
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3">
-              <div className="text-xs text-slate-600 dark:text-slate-300">
+            <div className="p-4 rounded-xl border border-slate-200 dark:border-[#254185] bg-white dark:bg-[#0F2354] flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs text-slate-600 dark:text-[#D5C9B5]">
                 {demoZeroed
                   ? isEn
                     ? 'Production Clean Mode is active: built-in demo restaurants are hidden.'
@@ -4033,7 +4284,7 @@ export function SuperAdminConsole({
                 onClick={() => toggleZeroDemoData(!demoZeroed)}
                 className={`px-3.5 py-2 text-xs font-semibold rounded-lg flex items-center gap-1.5 ${
                   demoZeroed
-                    ? 'border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    ? 'border border-slate-300 dark:border-[#2B4A96] text-slate-700 dark:text-[#EDE3D2] hover:bg-slate-100 dark:hover:bg-[#1A377C]'
                     : 'bg-rose-600 text-white hover:bg-rose-700'
                 }`}
               >
@@ -4050,10 +4301,10 @@ export function SuperAdminConsole({
               </button>
             </div>
 
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+            <div className="rounded-xl border border-slate-200 dark:border-[#254185] bg-white dark:bg-[#0F2354] overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-start">
-                  <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                  <thead className="bg-slate-50 dark:bg-[#081536]/60 text-slate-500 dark:text-[#B9AC96] border-b border-slate-200 dark:border-[#254185]">
                     <tr>
                       <th className="px-4 py-3 text-start font-medium">{isEn ? 'Restaurant' : 'المطعم'}</th>
                       <th className="px-4 py-3 text-start font-medium">{isEn ? 'Owner / Slug' : 'المالك / الرابط'}</th>
@@ -4078,7 +4329,7 @@ export function SuperAdminConsole({
                           <tr key={rest.id} className={isSelected ? 'bg-amber-500/10' : ''}>
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-2">
-                                <span className="font-semibold text-slate-900 dark:text-white">
+                                <span className="font-semibold text-slate-900 dark:text-[#F5EDE0]">
                                   {isEn ? rest.nameEn : rest.nameAr}
                                 </span>
                                 {rest.facilityCode && (
@@ -4094,11 +4345,22 @@ export function SuperAdminConsole({
                                 {rest.branches?.length || 1} {isEn ? 'branches' : 'فروع'} · {rest.id}
                               </div>
                             </td>
-                            <td className="px-4 py-3 font-mono text-slate-600 dark:text-slate-300">
-                              <div>{rest.ownerEmail}</div>
+                            <td className="px-4 py-3 font-mono text-slate-600 dark:text-[#D5C9B5]">
+                              <div>
+                                {rest.ownerEmail?.endsWith('@phone.tygos.app')
+                                  ? isEn
+                                    ? 'Phone Sign-In Account'
+                                    : 'حساب دخول برقم الهاتف'
+                                  : rest.ownerEmail}
+                              </div>
+                              {(rest.ownerPhone || rest.whatsappNumber) && (
+                                <div className="text-[11px] text-[#EA6A10] dark:text-[#FDBA74]" dir="ltr">
+                                  {rest.ownerPhone || rest.whatsappNumber}
+                                </div>
+                              )}
                               <div className="text-slate-400">/portal/{rest.facilityCode || rest.slug}</div>
                             </td>
-                            <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
+                            <td className="px-4 py-3 text-slate-600 dark:text-[#D5C9B5]">
                               <div className="font-mono text-[11px]">
                                 {rest.activeTheme} · {rest.whatsappNumber}
                               </div>
@@ -4123,7 +4385,7 @@ export function SuperAdminConsole({
                                       className={`px-1.5 py-0.5 rounded text-[10px] font-bold border transition-colors ${
                                         checked
                                           ? 'bg-amber-500/20 border-amber-500/50 text-amber-800 dark:text-amber-300'
-                                          : 'border-slate-200 dark:border-slate-700 text-slate-400'
+                                          : 'border-slate-200 dark:border-[#2B4A96] text-slate-400'
                                       }`}
                                     >
                                       {isEn ? u.id : u.nameAr.split('|')[0].trim()}
@@ -4149,7 +4411,7 @@ export function SuperAdminConsole({
                                   <button
                                     type="button"
                                     onClick={() => onEnterRestaurant(rest.id)}
-                                    className="px-3 py-1.5 rounded-lg bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 font-semibold hover:opacity-90 inline-flex items-center gap-1"
+                                    className="px-3 py-1.5 rounded-lg bg-slate-900 text-white dark:bg-amber-500 dark:text-[#081536] font-semibold hover:opacity-90 inline-flex items-center gap-1"
                                   >
                                     <ArrowUpRight className="w-3.5 h-3.5" />
                                     <span>{isEn ? 'Manage' : 'دخول لإدارة المطعم'}</span>
@@ -4161,7 +4423,7 @@ export function SuperAdminConsole({
                                   className={`px-3 py-1.5 rounded-lg font-medium ${
                                     isSelected
                                       ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/40 font-semibold'
-                                      : 'border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                                      : 'border border-slate-300 dark:border-[#2B4A96] text-slate-700 dark:text-[#EDE3D2]'
                                   }`}
                                 >
                                   {isSelected ? (isEn ? 'Selected' : 'محدد') : isEn ? 'Inspect' : 'معاينة'}
@@ -4171,7 +4433,7 @@ export function SuperAdminConsole({
                                   onClick={() =>
                                     updateRestaurant(rest.id, { isSuspended: !rest.isSuspended })
                                   }
-                                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] text-slate-700 dark:text-[#EDE3D2] hover:bg-slate-100 dark:hover:bg-[#1A377C]"
                                 >
                                   {rest.isSuspended ? (isEn ? 'Activate' : 'تفعيل') : isEn ? 'Suspend' : 'إيقاف'}
                                 </button>
@@ -4191,8 +4453,8 @@ export function SuperAdminConsole({
         {/* TAB: CHECK UNLOCK & PLATFORM PROMOS */}
         {activeTab === 'governance' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+            <div className="p-5 rounded-xl border border-slate-200 dark:border-[#254185] bg-white dark:bg-[#0F2354] space-y-3">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F5EDE0] flex items-center gap-2">
                 <Lock className="w-4 h-4 text-amber-500" />
                 <span>
                   {isEn
@@ -4209,7 +4471,7 @@ export function SuperAdminConsole({
                   {closedOrders.map((o) => (
                     <div
                       key={o.id}
-                      className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs"
+                      className="p-3 rounded-lg border border-slate-200 dark:border-[#254185] flex items-center justify-between text-xs"
                     >
                       <div>
                         <span className="font-mono font-bold">#{o.orderNumber}</span> ·{' '}
@@ -4219,7 +4481,7 @@ export function SuperAdminConsole({
                       <button
                         type="button"
                         onClick={() => unlockClosedOrderAsSuperAdmin(o.id)}
-                        className="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-semibold flex items-center gap-1"
+                        className="px-3 py-1.5 rounded-lg bg-amber-500 text-[#081536] font-semibold flex items-center gap-1"
                       >
                         <Unlock className="w-3.5 h-3.5" />
                         <span>{isEn ? 'Unlock Check' : 'فك القفل'}</span>
@@ -4230,15 +4492,15 @@ export function SuperAdminConsole({
               )}
             </div>
 
-            <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+            <div className="p-5 rounded-xl border border-slate-200 dark:border-[#254185] bg-white dark:bg-[#0F2354] space-y-3">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-[#F5EDE0]">
                 {isEn ? 'Platform Subscription Promos' : 'أكواد خصم المنصة'}
               </h3>
               <div className="space-y-2">
                 {platformPromos.map((p) => (
                   <div
                     key={p.id}
-                    className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs"
+                    className="p-3 rounded-lg border border-slate-200 dark:border-[#254185] flex items-center justify-between text-xs"
                   >
                     <div>
                       <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
@@ -4265,10 +4527,10 @@ export function SuperAdminConsole({
             </div>
 
             {/* SuperAdmin-only OAuth & Cloud Domain Diagnostics */}
-            <div className="p-5 rounded-xl border border-amber-500/30 bg-amber-500/5 dark:bg-slate-900 space-y-3">
+            <div className="p-5 rounded-xl border border-amber-500/30 bg-amber-500/5 dark:bg-[#0F2354] space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-[#F5EDE0] flex items-center gap-2">
                     <ShieldCheck className="w-4 h-4 text-amber-500" />
                     <span>
                       {isEn
@@ -4296,18 +4558,18 @@ export function SuperAdminConsole({
                 ].map((item) => (
                   <div
                     key={item.label}
-                    className="p-2.5 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2"
+                    className="p-2.5 rounded-lg bg-white dark:bg-[#081536] border border-slate-200 dark:border-[#254185] flex items-center justify-between gap-2"
                   >
                     <div className="min-w-0">
                       <div className="text-[10px] font-semibold text-slate-400">{item.label}</div>
-                      <div className="font-mono text-[11px] text-slate-800 dark:text-slate-200 truncate">
+                      <div className="font-mono text-[11px] text-slate-800 dark:text-[#EDE3D2] truncate">
                         {item.val}
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => navigator.clipboard?.writeText(item.val)}
-                      className="px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 text-[10px] font-bold hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+                      className="px-2.5 py-1 rounded border border-slate-200 dark:border-[#2B4A96] text-[10px] font-bold hover:bg-slate-100 dark:hover:bg-[#1A377C] shrink-0"
                     >
                       Copy
                     </button>
@@ -4320,6 +4582,13 @@ export function SuperAdminConsole({
 
         {activeTab === 'platform_analytics' && (
           <PlatformAnalyticsTab onEnterRestaurant={onEnterRestaurant} />
+        )}
+        {activeTab === 'turnkey_onboarding' && (
+          <TurnkeyOnboardingTab
+            onOpenRestaurant={(restId) => {
+              if (onEnterRestaurant) onEnterRestaurant(restId);
+            }}
+          />
         )}
         {activeTab === 'tygos_cms' && <TygosCmsTab />}
         {activeTab === 'sql_and_links' && <SqlAndLinksHubTab />}
@@ -4343,16 +4612,16 @@ export function SuperAdminConsole({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-4xl rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+            className="w-full max-w-4xl rounded-2xl border border-slate-200 dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
           >
-            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-[#254185] flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <span
                   className="w-4 h-4 rounded-full"
                   style={{ backgroundColor: previewModalTheme.recommendedColor }}
                 />
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-[#F5EDE0]">
                     #{previewModalTheme.number} · {isEn ? previewModalTheme.nameEn : previewModalTheme.nameAr}
                   </h3>
                   <p className="text-[11px] text-slate-500">
@@ -4368,7 +4637,7 @@ export function SuperAdminConsole({
                       handleLoadThemeIntoStudio(previewModalTheme);
                       setPreviewModalTheme(null);
                     }}
-                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-[#2B4A96] text-xs font-semibold hover:bg-slate-100 dark:hover:bg-[#1A377C]"
                   >
                     {isEn ? 'Edit in Studio' : 'تعديل في الاستوديو'}
                   </button>
@@ -4376,7 +4645,7 @@ export function SuperAdminConsole({
                 <button
                   type="button"
                   onClick={() => setPreviewModalTheme(null)}
-                  className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-[#1A377C]"
                 >
                   <X className="w-4 h-4" />
                 </button>

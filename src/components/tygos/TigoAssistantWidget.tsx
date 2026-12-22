@@ -75,7 +75,17 @@ export const TigoAssistantWidget: React.FC<TigoAssistantWidgetProps> = ({
   onOpenAuth,
 }) => {
   const { lang, isRtl, activeRestaurant, platformConfig, orders } = useApp();
-  const { financialSummary, inventoryItems, wasteLogs, hrProfiles } = useTygos();
+  const {
+    financialSummary,
+    inventoryItems,
+    wasteLogs,
+    hrProfiles,
+    operatingBlueprint,
+    requisitions,
+    auto86Alerts,
+    subRecipes,
+    hotelRooms,
+  } = useTygos();
   const isEn = lang === 'en';
   const ArrowIcon = isEn ? ArrowRight : ArrowLeft;
 
@@ -123,8 +133,18 @@ export const TigoAssistantWidget: React.FC<TigoAssistantWidgetProps> = ({
       : `أهلاً بيك يا غالي! أنا تيجو، مساعدك الذكي في TYGOS (${scopeText}). اسألني عن صافي الربح، تكلفة الأكل، الضرايب، نواقص المخزن، الرواتب، أو إزاي تختار باقتك وتشتغل فوراً.`;
 
     const defaultQuestions = isEn
-      ? ['What is my profit and food cost?', 'Check low stock and waste', 'Show all 8 module links']
-      : ['كسبانين كام وتكلفة الأكل كام؟', 'إيه اللي قرب يخلص في المخزن؟', 'وريني باقات وروابط النظام'];
+      ? [
+          'Where do I start step by step?',
+          'How is my branch doing & any issues?',
+          'Check requisitions & shortages',
+          'Cost controller & sub-recipes guide',
+        ]
+      : [
+          'أبدأ منين خطوة بخطوة؟',
+          'الفرع عامل إيه وإيه المشاكل؟',
+          'طلبيات الإدارات والنواقص',
+          'أعمل إيه كمحاسب تكاليف؟',
+        ];
 
     return {
       id: `tigo_init_${Date.now()}`,
@@ -172,6 +192,16 @@ export const TigoAssistantWidget: React.FC<TigoAssistantWidgetProps> = ({
       timestamp: nowStr,
     };
 
+    const pendingRequisitionsCount = requisitions.filter(
+      (r) => r.status === 'submitted' || r.status === 'dispatched',
+    ).length;
+    const shortageLinesCount = requisitions.reduce(
+      (sum, r) =>
+        sum + r.lines.filter((l) => l.status === 'not_available' || l.status === 'partial').length,
+      0,
+    );
+    const hotelOccupiedRooms = hotelRooms.filter((r) => r.status === 'occupied').length;
+
     const reply = queryTigoBrain(
       {
         lang,
@@ -183,6 +213,14 @@ export const TigoAssistantWidget: React.FC<TigoAssistantWidgetProps> = ({
         wasteLogsCount: wasteLogs.length,
         staffCount: hrProfiles.length,
         subscribedUnits: activeRestaurant.subscribedUnits || ['soufra'],
+        scalePreset: operatingBlueprint.scalePreset,
+        pendingRequisitionsCount,
+        shortageLinesCount,
+        auto86Count: auto86Alerts.length,
+        subRecipesCount: subRecipes.length,
+        hotelOccupiedRooms,
+        hotelTotalRooms: hotelRooms.length,
+        branchCount: activeRestaurant.branches?.length || 1,
       },
       knowledgeBase,
     );

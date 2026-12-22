@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { DEFAULT_MENU_STUDIO, useApp } from '../../contexts/AppContext';
+import { useTygos } from '../../contexts/TygosContext';
 import { isHappyHourActive } from '../../data/menuPreviewAssets';
 import { INITIAL_CATEGORIES, INITIAL_MENU_ITEMS } from '../../data/seedStore';
 import {
@@ -277,15 +278,25 @@ export function PublicQrMenuView({
 
   const accentColor = resolvedPalette.accentHex;
 
+  const { auto86Alerts, operatingBlueprint } = useTygos();
+
+  const blockedAuto86Ids = useMemo(() => {
+    if (!operatingBlueprint.enableAuto86) return new Set<string>();
+    return new Set(
+      auto86Alerts.filter((a) => a.status === 'blocked').map((a) => a.menuItemId),
+    );
+  }, [auto86Alerts, operatingBlueprint.enableAuto86]);
+
   const availableItems = useMemo(
     () =>
       menuItems.filter(
         (item) =>
           item.isAvailable &&
           !item.isHidden &&
-          !(activeBranch && item.disabledBranchIds?.includes(activeBranch.id)),
+          !(activeBranch && item.disabledBranchIds?.includes(activeBranch.id)) &&
+          !blockedAuto86Ids.has(item.id),
       ),
-    [menuItems, activeBranch],
+    [menuItems, activeBranch, blockedAuto86Ids],
   );
 
   const visibleItems = useMemo(() => {
@@ -961,19 +972,37 @@ export function PublicQrMenuView({
       | 'clean_table'
       | 'request_napkins'
       | 'request_bill_cash'
-      | 'request_bill_card',
+      | 'request_bill_card'
+      | 'cutlery_water'
+      | 'request_menu',
   ) => {
+    const baseGuestName =
+      customerName || activePersonName || guestProfile?.fullName || (isEn ? 'Guest' : 'ضيف');
+    const dbCallType = type === 'request_menu' ? 'call_waiter' : type;
+    const displayGuestName =
+      type === 'request_menu'
+        ? `${baseGuestName} · ${isEn ? 'Paper Menu' : 'طلب منيو'}`
+        : baseGuestName;
+
     createServiceCall({
       restaurantId: activeRestaurant.id,
       hallName: initialHall,
       tableNumber,
-      guestName: customerName || activePersonName || guestProfile?.fullName || (isEn ? 'Guest' : 'ضيف'),
-      callType: type,
+      guestName: displayGuestName,
+      callType: dbCallType,
     });
     const labels: Record<typeof type, { ar: string; en: string }> = {
       call_waiter: {
-        ar: `تم استدعاء الكابتن لطاولة ${tableNumber}`,
-        en: `Waiter notified for Table ${tableNumber}`,
+        ar: `تم استدعاء الكابتن لتسجيل الأوردر — طاولة ${tableNumber}`,
+        en: `Captain called to take your order — Table ${tableNumber}`,
+      },
+      cutlery_water: {
+        ar: `تم طلب مياه وأدوات مائدة لطاولة ${tableNumber}`,
+        en: `Water & cutlery requested for Table ${tableNumber}`,
+      },
+      request_menu: {
+        ar: `تم طلب منيو ورقي لطاولة ${tableNumber}`,
+        en: `Printed menu requested for Table ${tableNumber}`,
       },
       clean_table: {
         ar: `تم إرسال طلب تنظيف الطاولة ${tableNumber}`,
@@ -2627,27 +2656,40 @@ export function PublicQrMenuView({
         </div>
       )}
 
+      {/* Compact Floating Table Service Bell (Accessible while scrolling) */}
+      <button
+        type="button"
+        onClick={() => setServiceModalOpen(true)}
+        aria-label={isEn ? 'Table Service' : 'خدمة الطاولة واستدعاء الكابتن'}
+        className="fixed bottom-5 start-4 z-40 px-3.5 py-2.5 rounded-full bg-[#0F2354] text-[#F5EDE0] dark:bg-[#F97316] dark:text-[#081536] border border-[#F97316]/50 shadow-lg hover:scale-[1.03] active:scale-95 transition-transform flex items-center gap-2 text-xs font-extrabold no-print"
+      >
+        <Bell className="w-4 h-4 text-[#F97316] dark:text-[#081536] shrink-0" />
+        <span className="hidden sm:inline">
+          {isEn ? 'Table Service' : 'خدمة الطاولة'}
+        </span>
+      </button>
+
       {/* Table Service Popup Modal */}
       {serviceModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#081536]/75 backdrop-blur-sm p-4"
           onClick={() => setServiceModalOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-sm rounded-2xl bg-[#FCF8F0] dark:bg-[#0F2354] text-[#0B1E4B] dark:text-[#F5EDE0] border border-[#DDD0B8] dark:border-[#254185] p-5 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Bell className="w-4 h-4 text-amber-500" />
-                <h3 className="text-base font-bold">
+                <Bell className="w-4 h-4 text-[#EA6A10] dark:text-[#F97316]" />
+                <h3 className="text-base font-extrabold">
                   {isEn ? `Table Service (${tableNumber})` : `خدمة الطاولة (${tableNumber})`}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setServiceModalOpen(false)}
-                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="p-1.5 rounded-lg hover:bg-[#ECE2D0] dark:hover:bg-[#152E6B]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2657,16 +2699,34 @@ export function PublicQrMenuView({
               <button
                 type="button"
                 onClick={() => triggerServiceCall('call_waiter')}
-                className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-amber-500 hover:bg-amber-500/10 flex items-center gap-3 font-semibold text-start transition-colors"
+                className="w-full p-3 rounded-xl border border-[#EA6A10]/40 bg-[#EA6A10]/10 hover:bg-[#F97316] hover:text-[#081536] flex items-center gap-3 font-extrabold text-start transition-colors"
               >
-                <Bell className="w-4 h-4 text-amber-500 shrink-0" />
-                <span>{isEn ? 'Call Waiter / Captain' : 'استدعاء كابتن الصالة'}</span>
+                <Bell className="w-4 h-4 shrink-0" />
+                <span>{isEn ? 'Ready to Order · Call Captain' : 'عايز أوردر · استدعاء الكابتن'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => triggerServiceCall('request_menu')}
+                className="w-full p-3 rounded-xl border border-[#DDD0B8] dark:border-[#254185] hover:border-[#F97316] hover:bg-[#F97316]/10 flex items-center gap-3 font-semibold text-start transition-colors"
+              >
+                <Sparkles className="w-4 h-4 text-[#EA6A10] dark:text-[#F97316] shrink-0" />
+                <span>{isEn ? 'Request Printed Menu' : 'عايز منيو ورقي'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => triggerServiceCall('cutlery_water')}
+                className="w-full p-3 rounded-xl border border-[#DDD0B8] dark:border-[#254185] hover:border-sky-500 hover:bg-sky-500/10 flex items-center gap-3 font-semibold text-start transition-colors"
+              >
+                <CheckCircle2 className="w-4 h-4 text-sky-500 shrink-0" />
+                <span>{isEn ? 'Water & Cutlery' : 'مياه وأدوات مائدة'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => triggerServiceCall('clean_table')}
-                className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-sky-500 hover:bg-sky-500/10 flex items-center gap-3 font-semibold text-start transition-colors"
+                className="w-full p-3 rounded-xl border border-[#DDD0B8] dark:border-[#254185] hover:border-sky-500 hover:bg-sky-500/10 flex items-center gap-3 font-semibold text-start transition-colors"
               >
                 <Sparkles className="w-4 h-4 text-sky-500 shrink-0" />
                 <span>{isEn ? 'Clean Table' : 'تنظيف الطاولة'}</span>
@@ -2675,7 +2735,7 @@ export function PublicQrMenuView({
               <button
                 type="button"
                 onClick={() => triggerServiceCall('request_napkins')}
-                className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 hover:bg-emerald-500/10 flex items-center gap-3 font-semibold text-start transition-colors"
+                className="w-full p-3 rounded-xl border border-[#DDD0B8] dark:border-[#254185] hover:border-emerald-500 hover:bg-emerald-500/10 flex items-center gap-3 font-semibold text-start transition-colors"
               >
                 <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
                 <span>{isEn ? 'Request Napkins' : 'طلب مناديل'}</span>
@@ -2685,7 +2745,7 @@ export function PublicQrMenuView({
                 <button
                   type="button"
                   onClick={() => triggerServiceCall('request_bill_cash')}
-                  className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-500 hover:bg-emerald-500/10 flex items-center justify-center gap-1.5 font-semibold transition-colors"
+                  className="p-3 rounded-xl border border-[#DDD0B8] dark:border-[#254185] hover:border-emerald-500 hover:bg-emerald-500/10 flex items-center justify-center gap-1.5 font-semibold transition-colors"
                 >
                   <Banknote className="w-4 h-4 text-emerald-500 shrink-0" />
                   <span>{isEn ? 'Check (Cash)' : 'طلب الشيك (كاش)'}</span>
@@ -2694,9 +2754,9 @@ export function PublicQrMenuView({
                 <button
                   type="button"
                   onClick={() => triggerServiceCall('request_bill_card')}
-                  className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-indigo-500 hover:bg-indigo-500/10 flex items-center justify-center gap-1.5 font-semibold transition-colors"
+                  className="p-3 rounded-xl border border-[#DDD0B8] dark:border-[#254185] hover:border-[#F97316] hover:bg-[#F97316]/10 flex items-center justify-center gap-1.5 font-semibold transition-colors"
                 >
-                  <CreditCard className="w-4 h-4 text-indigo-500 shrink-0" />
+                  <CreditCard className="w-4 h-4 text-[#EA6A10] dark:text-[#F97316] shrink-0" />
                   <span>{isEn ? 'Check (Card)' : 'طلب الشيك (فيزا)'}</span>
                 </button>
               </div>

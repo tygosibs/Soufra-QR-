@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   Banknote,
   BarChart3,
+  BedDouble,
   Calculator,
   CheckCircle2,
   Clock,
@@ -83,9 +84,28 @@ export function CashierPosScreen() {
     enqueueThermalPrintJob,
     sendWhatsAppMessage,
   } = useApp();
-  const { salatyUiStyle, setSalatyUiStyle } = useTygos();
+  const {
+    salatyUiStyle,
+    setSalatyUiStyle,
+    auto86Alerts,
+    operatingBlueprint,
+    hotelRooms,
+    postRoomCharge,
+  } = useTygos();
   const isEn = lang === 'en';
   const actorName = activeStaffUser?.name || (isEn ? 'Cashier' : 'الكاشير');
+
+  const occupiedHotelRooms = useMemo(
+    () => hotelRooms.filter((r) => r.status === 'occupied'),
+    [hotelRooms],
+  );
+  const auto86Map = useMemo(() => {
+    const map = new Map<string, (typeof auto86Alerts)[number]>();
+    if (operatingBlueprint.enableAuto86) {
+      for (const al of auto86Alerts) map.set(al.menuItemId, al);
+    }
+    return map;
+  }, [auto86Alerts, operatingBlueprint.enableAuto86]);
 
   const [subTab, setSubTab] = useState<CashierTab>('quick_pos');
   const [selectedHallFilter, setSelectedHallFilter] = useState<string>('all');
@@ -96,7 +116,8 @@ export function CashierPosScreen() {
 
   // Settlement modal state
   const [settlingOrder, setSettlingOrder] = useState<Order | null>(null);
-  const [payMethod, setPayMethod] = useState<PaymentMethod>('cash');
+  const [payMethod, setPayMethod] = useState<PaymentMethod | 'room_charge'>('cash');
+  const [selectedRoomId, setSelectedRoomId] = useState<string>('');
   const [cashReceivedInput, setCashReceivedInput] = useState<string>('');
   const [splitCashInput, setSplitCashInput] = useState<string>('');
 
@@ -123,6 +144,15 @@ export function CashierPosScreen() {
   const [posSubmitting, setPosSubmitting] = useState(false);
 
   const handlePosQuickAdd = (item: MenuItem) => {
+    const alert86 = auto86Map.get(item.id);
+    if (alert86?.status === 'blocked') {
+      showNotice(
+        isEn
+          ? `Auto 86: "${item.nameEn}" is blocked (missing ${alert86.blockingItemNameEn}). Ask Chef to override in Taklefy.`
+          : `Auto 86: الصنف "${item.nameAr}" موقوف مؤقتاً لنفاد "${alert86.blockingItemNameAr}" — يمكن للشيف تشغيله من تكاليفي.`,
+      );
+      return;
+    }
     const defaultSize = item.sizes[0];
     const price = defaultSize ? defaultSize.price : item.basePrice;
     const key = `${item.id}::${defaultSize?.nameEn || ''}`;
@@ -326,6 +356,7 @@ export function CashierPosScreen() {
   const openSettleDialog = (order: Order) => {
     setSettlingOrder(order);
     setPayMethod('cash');
+    setSelectedRoomId(occupiedHotelRooms[0]?.id || '');
     setCashReceivedInput(String(Math.ceil(order.total)));
     setSplitCashInput(String(Math.round(order.total / 2)));
   };
@@ -333,6 +364,31 @@ export function CashierPosScreen() {
   const handleConfirmSettle = (printAfter = false) => {
     if (!settlingOrder) return;
     const targetOrder = settlingOrder;
+    if (payMethod === 'room_charge') {
+      const targetRoom = occupiedHotelRooms.find((r) => r.id === selectedRoomId) || occupiedHotelRooms[0];
+      if (!targetRoom) {
+        showNotice(isEn ? 'Select an occupied hotel room first.' : 'اختر غرفة مشغولة أولاً للترحيل عليها.');
+        return;
+      }
+      postRoomCharge(
+        targetRoom.id,
+        `POS #${targetOrder.orderNumber} (${targetOrder.items.length} ${isEn ? 'items' : 'أصناف'})`,
+        targetOrder.total,
+        actorName,
+      );
+      settleOrder(targetOrder.id, 'visa', { actorName: `${actorName} · Room ${targetRoom.roomNumber}` });
+      if (printAfter) {
+        enqueueThermalPrintJob(targetOrder, 'cashier', 'browser', 80);
+        setTicketModal(buildCustomerReceiptTicket(activeRestaurant, targetOrder, lang, 80));
+      }
+      showNotice(
+        isEn
+          ? `Check #${targetOrder.orderNumber} posted to Room ${targetRoom.roomNumber} Folio.`
+          : `تم ترحيل الشيك #${targetOrder.orderNumber} على فاتورة غرفة ${targetRoom.roomNumber}`,
+      );
+      setSettlingOrder(null);
+      return;
+    }
     if (payMethod === 'cash') {
       settleOrder(targetOrder.id, 'cash', {
         cashReceived: Math.max(cashDueAmount, Number(cashReceivedInput) || cashDueAmount),
@@ -1137,6 +1193,8 @@ export function CashierPosScreen() {
                       .filter((line) => line.menuItem.id === item.id)
                       .reduce((sum, line) => sum + line.quantity, 0);
                     const isFlashing = lastAddedPosKey === key;
+                    const alert86 = auto86Map.get(item.id);
+                    const isBlocked86 = alert86?.status === 'blocked';
 
                     return (
                       <div
@@ -1151,19 +1209,35 @@ export function CashierPosScreen() {
                             handlePosQuickAdd(item);
                           }
                         }}
-                        className={`p-3 rounded-xl border flex items-center justify-between gap-2.5 cursor-pointer select-none transition-all ${
+                        className={`p-3 rounded-xl border flex items-center justify-between gap-2.5 select-none transition-all ${
+                          isBlocked86
+                            ? 'opacity-60 border-rose-300 dark:border-rose-800 bg-rose-50/40 dark:bg-rose-950/20 cursor-not-allowed'
+                            : 'cursor-pointer hover:border-[#F97316]/70'
+                        } ${
                           isFlashing ? 'soufra-pos-flash bg-[#F97316]/12 border-[#F97316]' : ''
                         } ${
                           inCartQty > 0
                             ? 'border-[#F97316]/70 ring-1 ring-[#F97316]/25'
-                            : skinTokens.mutedSurface
-                        } hover:border-[#F97316]/70`}
+                            : !isBlocked86
+                              ? skinTokens.mutedSurface
+                              : ''
+                        }`}
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 min-w-0">
                             <span className="text-xs sm:text-sm font-extrabold truncate">
                               {isEn ? item.nameEn : item.nameAr}
                             </span>
+                            {isBlocked86 && (
+                              <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-extrabold shrink-0">
+                                86
+                              </span>
+                            )}
+                            {alert86?.status === 'override_active' && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-extrabold shrink-0 tabular-nums">
+                                +{alert86.overrideRemaining}
+                              </span>
+                            )}
                             {inCartQty > 0 && (
                               <span className="px-1.5 py-0.5 rounded-md bg-[#F97316] text-slate-950 font-mono text-[10px] font-black tabular-nums shrink-0">
                                 ×{inCartQty}
@@ -1176,7 +1250,13 @@ export function CashierPosScreen() {
                             )}
                           </div>
                           <div className="text-[11px] opacity-70 truncate">
-                            {isEn ? item.descriptionEn : item.descriptionAr}
+                            {isBlocked86
+                              ? isEn
+                                ? `Out of stock: ${alert86.blockingItemNameEn}`
+                                : `موقوف لنفاد: ${alert86.blockingItemNameAr}`
+                              : isEn
+                                ? item.descriptionEn
+                                : item.descriptionAr}
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
@@ -1713,7 +1793,7 @@ export function CashierPosScreen() {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 text-xs">
+                <div className={`grid ${operatingBlueprint.enableHotelPms && occupiedHotelRooms.length > 0 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'} gap-2 text-xs`}>
                   <button
                     type="button"
                     onClick={() => setPayMethod('cash')}
@@ -1744,7 +1824,39 @@ export function CashierPosScreen() {
                     <Split className="w-4 h-4" />
                     <span>{isEn ? 'Split' : 'مقسم'}</span>
                   </button>
+                  {operatingBlueprint.enableHotelPms && occupiedHotelRooms.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setPayMethod('room_charge')}
+                      className={`py-2.5 px-3 rounded-xl font-bold border flex items-center justify-center gap-1.5 ${
+                        payMethod === 'room_charge' ? skinTokens.navyBtn : 'border-current/20'
+                      }`}
+                    >
+                      <BedDouble className="w-4 h-4" />
+                      <span>{isEn ? 'Room' : 'غرفة'}</span>
+                    </button>
+                  )}
                 </div>
+
+                {payMethod === 'room_charge' && (
+                  <div className={`p-3 rounded-xl border space-y-2 text-xs ${skinTokens.mutedSurface}`}>
+                    <label className="block font-bold">
+                      {isEn ? 'Select Occupied Hotel Room (Folio)' : 'اختر الغرفة المشغولة للترحيل على فاتورتها'}
+                    </label>
+                    <select
+                      value={selectedRoomId}
+                      onChange={(e) => setSelectedRoomId(e.target.value)}
+                      className={`w-full px-3 py-2 rounded-lg border font-bold ${skinTokens.surface}`}
+                    >
+                      {occupiedHotelRooms.map((rm) => (
+                        <option key={rm.id} value={rm.id}>
+                          {isEn ? `Room ${rm.roomNumber}` : `غرفة ${rm.roomNumber}`}
+                          {rm.guestName ? ` — ${rm.guestName}` : ''} ({isEn ? 'Folio' : 'الرصيد'}: {rm.folioBalance})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 {payMethod === 'split' && (
                   <div className={`p-3 rounded-xl border space-y-1.5 text-xs ${skinTokens.mutedSurface}`}>

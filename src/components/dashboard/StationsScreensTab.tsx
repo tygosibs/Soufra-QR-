@@ -67,6 +67,61 @@ export function StationsScreensTab() {
         </p>
       </div>
 
+      {/* Quick-Add Preset Stations (incl. Shisha) */}
+      <div className="p-4 rounded-xl border border-[#DDD0B8] dark:border-[#254185] bg-[#FCF8F0] dark:bg-[#0F2354] space-y-2.5">
+        <div className="text-xs font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0]">
+          {isEn ? 'One-Click Quick-Add Screens' : 'إضافة سريعة لشاشات المحطات الجاهزة (بضغطة واحدة)'}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {[
+            { key: 'kitchen', ar: 'المطبخ الرئيسي', en: 'Main Kitchen', type: 'prep' as const, color: '#D97706' },
+            { key: 'grill', ar: 'الجريل والمشويات', en: 'Grill & Charcoal', type: 'prep' as const, color: '#DC2626' },
+            { key: 'bar', ar: 'البار والمشروبات', en: 'Bar & Espresso', type: 'prep' as const, color: '#0284C7' },
+            { key: 'pastry', ar: 'الحلواني والمخبوزات', en: 'Pastry & Bakery', type: 'prep' as const, color: '#9333EA' },
+            { key: 'shisha', ar: 'شاشة الشيشة', en: 'Shisha Station', type: 'prep' as const, color: '#EA580C' },
+            { key: 'captain', ar: 'كابتن الصالة', en: 'Captain / Pass', type: 'captain' as const, color: '#2563EB' },
+            { key: 'cashier', ar: 'شاشة الكاشير', en: 'Cashier POS', type: 'cashier' as const, color: '#059669' },
+          ].map((preset) => {
+            const exists = stations.some(
+              (s) =>
+                s.stationKey.toLowerCase() === preset.key ||
+                s.stationKey.toLowerCase().startsWith(`${preset.key}_`),
+            );
+            return (
+              <button
+                key={preset.key}
+                type="button"
+                disabled={exists}
+                onClick={() => {
+                  const created = addPrepStation({
+                    stationKey: preset.key,
+                    nameAr: preset.ar,
+                    nameEn: preset.en,
+                    color: preset.color,
+                    screenType: preset.type,
+                    isActive: true,
+                    showPrices: preset.type === 'cashier',
+                    thermalPrintMode: 'auto',
+                    paperWidth: 80,
+                    overdueAlertMinutes: preset.key === 'shisha' ? 12 : 15,
+                  });
+                  setSelectedStationKey(created.stationKey);
+                }}
+                className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors ${
+                  exists
+                    ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 cursor-default'
+                    : preset.key === 'shisha'
+                      ? 'border-[#EA6A10] bg-[#EA6A10]/10 text-[#EA6A10] dark:border-[#F97316] dark:text-[#F97316] hover:bg-[#F97316] hover:text-[#081536]'
+                      : 'border-[#DDD0B8] dark:border-[#2B4A96] bg-white dark:bg-[#081536] text-[#0B1E4B] dark:text-[#F5EDE0] hover:border-[#F97316]'
+                }`}
+              >
+                {exists ? `✓ ${isEn ? preset.en : preset.ar}` : `+ ${isEn ? preset.en : preset.ar}`}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Add New Screen Form */}
       <form
         onSubmit={handleCreateScreen}

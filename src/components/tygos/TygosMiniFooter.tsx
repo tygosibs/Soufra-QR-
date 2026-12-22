@@ -27,7 +27,7 @@ export const TygosMiniFooter: React.FC<TygosMiniFooterProps> = ({
   const telHref = `tel:${displayPhone.replace(/\s+/g, '')}`;
 
   return (
-    <footer className="no-print border-t border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF]/95 dark:bg-[#090D16]/95 text-[#0E1B3D] dark:text-slate-300 transition-colors overflow-x-clip">
+    <footer className="no-print border-t border-[#DDD0B8] dark:border-[#254185] bg-[#FCF8F0]/95 dark:bg-[#081536]/95 text-[#0B1E4B] dark:text-[#C9BDA8] transition-colors overflow-x-clip">
       <div
         className={`max-w-[1440px] mx-auto px-3 sm:px-6 ${
           compact ? 'py-2' : 'py-2.5'
@@ -37,7 +37,7 @@ export const TygosMiniFooter: React.FC<TygosMiniFooterProps> = ({
           <button
             type="button"
             onClick={onGoTygosHub}
-            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-[#E6D9C3] dark:border-slate-700 hover:border-[#F97316] text-[#0E2356] dark:text-[#FAF6EE] font-extrabold shrink-0"
+            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#F5EEE1] dark:bg-[#0F2354] border border-[#DDD0B8] dark:border-[#254185] hover:border-[#F97316] text-[#0B1E4B] dark:text-[#F5EDE0] font-extrabold shrink-0"
             title={isEn ? 'Open TYGOS Ecosystem' : 'الانتقال لمنصة TYGOS'}
           >
             <TygosBrandLogo variant="icon" className="!w-4 !h-4" />
@@ -45,12 +45,12 @@ export const TygosMiniFooter: React.FC<TygosMiniFooterProps> = ({
             <ArrowIcon className="w-3 h-3 text-[#F97316]" />
           </button>
 
-          <span className="hidden md:inline text-slate-400">·</span>
-          <span className="hidden md:inline font-bold text-[#0E2356] dark:text-white">
+          <span className="hidden md:inline opacity-50">·</span>
+          <span className="hidden md:inline font-bold text-[#0B1E4B] dark:text-[#F5EDE0]">
             {isEn ? activeUnitNameEn : activeUnitNameAr}
           </span>
-          <span className="text-slate-400">·</span>
-          <span className="text-slate-600 dark:text-slate-400">
+          <span className="opacity-50">·</span>
+          <span className="text-[#465475] dark:text-[#C9BDA8]">
             {isEn
               ? `© ${year} TYGOS OS · Integrated Hospitality Ecosystem · All Rights Reserved`
               : `© ${year} تايجوس · جميع الحقوق محفوظة · منظومة الضيافة المتكاملة`}
@@ -60,7 +60,7 @@ export const TygosMiniFooter: React.FC<TygosMiniFooterProps> = ({
         <div className="flex items-center gap-2 shrink-0">
           <a
             href={telHref}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-[#F97316] text-[#0E2356] dark:text-slate-100 font-bold"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#DDD0B8] dark:border-[#254185] bg-[#F5EEE1] dark:bg-[#0F2354] hover:border-[#F97316] text-[#0B1E4B] dark:text-[#F5EDE0] font-bold"
           >
             <Phone className="w-3 h-3 text-[#F97316] shrink-0" />
             <span>{isEn ? 'Support' : 'الدعم الفني'}:</span>

@@ -153,7 +153,15 @@ export interface TygosWarehouse {
   nameAr: string;
   nameEn: string;
   branchId?: string;
-  type: 'central' | 'kitchen' | 'bar' | 'branch';
+  type:
+    | 'central'
+    | 'sub_store'
+    | 'prep_kitchen'
+    | 'kitchen'
+    | 'bar'
+    | 'pastry'
+    | 'floor'
+    | 'branch';
 }
 
 export interface TygosInventoryItem {
@@ -225,11 +233,57 @@ export interface TygosRecipe {
   nameEn: string;
   yieldServings: number;
   sellingPrice: number;
+  targetFoodCostPercent?: number;
   prepLaborPerUnit: number;
   packagingPerUnit: number;
   overheadPerUnit: number;
   ingredients: TygosRecipeIngredient[];
   versions: TygosRecipeVersion[];
+}
+
+export type StockMovementType =
+  | 'opening'
+  | 'po_receipt'
+  | 'transfer_out'
+  | 'transfer_in'
+  | 'production_out'
+  | 'production_in'
+  | 'req_dispatch'
+  | 'req_receipt'
+  | 'order_reserve'
+  | 'pos_sale'
+  | 'waste_out'
+  | 'stocktake_adj';
+
+export interface TygosStockMovement {
+  id: string;
+  restaurantId: string;
+  itemId: string;
+  itemName: string;
+  warehouseId: string;
+  type: StockMovementType;
+  quantityDelta: number;
+  unit: MeasureUnit;
+  unitCost: number;
+  totalValue: number;
+  reference: string;
+  notes: string;
+  createdAt: string;
+}
+
+export interface TygosPhysicalCount {
+  id: string;
+  restaurantId: string;
+  itemId: string;
+  itemName: string;
+  systemQty: number;
+  countedQty: number;
+  varianceQty: number;
+  varianceValue: number;
+  unit: MeasureUnit;
+  notes: string;
+  recordedBy: string;
+  createdAt: string;
 }
 
 export interface TygosSupplier {
@@ -250,6 +304,7 @@ export interface TygosPurchaseOrderLine {
   quantity: number;
   unit: MeasureUnit;
   unitCost: number;
+  previousUnitCost?: number;
   vatRate: number;
 }
 
@@ -267,6 +322,7 @@ export interface TygosPurchaseOrder {
   totalAmount: number;
   createdAt: string;
   receivedAt?: string;
+  paidAt?: string;
 }
 
 // ---------- HESABATY: Chart of Accounts, Journal Entries, Treasuries, Cost Centers ----------
@@ -462,6 +518,14 @@ export interface TigoBrainContextInput {
   wasteLogsCount: number;
   staffCount: number;
   subscribedUnits: TygosUnitId[];
+  scalePreset?: TygosScalePreset;
+  pendingRequisitionsCount?: number;
+  shortageLinesCount?: number;
+  auto86Count?: number;
+  subRecipesCount?: number;
+  hotelOccupiedRooms?: number;
+  hotelTotalRooms?: number;
+  branchCount?: number;
 }
 
 export interface TigoAssistantReply {
@@ -469,3 +533,234 @@ export interface TigoAssistantReply {
   actionLinks?: TigoActionLink[];
   suggestedFollowUps?: string[];
 }
+
+// =====================================================================
+// MASTER BLUEPRINT V2 — ADAPTIVE SETUP, PREP, REQUISITIONS, AUTO 86,
+// 3-TIER TREASURY, REASON CODES, AUDIT TRAIL & HOSPITALITY SUITE
+// =====================================================================
+
+export type TygosScalePreset = 'micro_kiosk' | 'single_restaurant' | 'multi_branch' | 'hotel_resort';
+export type TygosKitchenMode = 'single_direct' | 'prep_and_line' | 'central_commissary';
+export type TygosWarehouseMode = 'single_store' | 'hierarchical';
+export type TygosRecipeMode = 'backflushing' | 'production_orders';
+export type TygosTreasuryMode = 'cashier_only' | 'three_tier';
+
+export interface TygosOperatingBlueprint {
+  scalePreset: TygosScalePreset;
+  kitchenMode: TygosKitchenMode;
+  warehouseMode: TygosWarehouseMode;
+  recipeMode: TygosRecipeMode;
+  treasuryMode: TygosTreasuryMode;
+  enableAuto86: boolean;
+  enableDepartmentRequisitions: boolean;
+  enableHotelPms: boolean;
+  enableCatering: boolean;
+  enableAggregators: boolean;
+  enableHaccp: boolean;
+  enableAssets: boolean;
+  enableUsali: boolean;
+  enableServiceCharge12: boolean;
+  approvalLimits: {
+    smallVarianceMax: number;
+    mediumVarianceMax: number;
+  };
+  operationalOwnerName: string;
+  silentPartnersNote?: string;
+  setupCompletedAt?: string;
+}
+
+// Multi-Level Sub-Recipes & Production Orders
+export interface TygosSubRecipe {
+  id: string;
+  restaurantId: string;
+  nameAr: string;
+  nameEn: string;
+  outputItemId: string;
+  outputQty: number;
+  outputUnit: MeasureUnit;
+  yieldPercent: number;
+  mode: TygosRecipeMode;
+  ingredients: TygosRecipeIngredient[];
+  updatedAt: string;
+}
+
+export interface TygosProductionOrder {
+  id: string;
+  restaurantId: string;
+  orderNumber: string;
+  subRecipeId: string;
+  subRecipeName: string;
+  plannedQty: number;
+  actualQty: number;
+  unit: MeasureUnit;
+  sourceWarehouseId: string;
+  destWarehouseId: string;
+  totalRawCost: number;
+  unitCostProduced: number;
+  status: 'completed';
+  createdBy: string;
+  createdAt: string;
+}
+
+// Automated Department Requisitions (Chef / Bar / Pastry / Hall Manager <-> Storekeeper)
+export type TygosRequisitionStatus = 'draft' | 'submitted' | 'dispatched' | 'received' | 'cancelled';
+
+export interface TygosRequisitionLine {
+  inventoryItemId: string;
+  itemName: string;
+  unit: MeasureUnit;
+  suggestedQty: number;
+  requestedQty: number;
+  dispatchedQty: number;
+  receivedQty: number;
+  status: 'pending' | 'approved' | 'not_available' | 'partial';
+  note?: string;
+}
+
+export interface TygosRequisition {
+  id: string;
+  restaurantId: string;
+  reqNumber: string;
+  departmentKey: 'hot_kitchen' | 'bar' | 'pastry' | 'hall_floor' | 'prep_kitchen' | 'housekeeping';
+  departmentLabelAr: string;
+  departmentLabelEn: string;
+  fromWarehouseId: string;
+  toWarehouseId: string;
+  status: TygosRequisitionStatus;
+  isAutoGenerated: boolean;
+  lines: TygosRequisitionLine[];
+  notes: string;
+  requestedBy: string;
+  createdAt: string;
+  submittedAt?: string;
+  dispatchedAt?: string;
+  dispatchedBy?: string;
+  receivedAt?: string;
+  receivedBy?: string;
+}
+
+// Auto 86 — Instant Out-of-Stock + Chef/Barman Override
+export interface TygosAuto86Override {
+  menuItemId: string;
+  remainingOrders: number;
+  approvedBy: string;
+  approvedAt: string;
+}
+
+export interface TygosAuto86Alert {
+  menuItemId: string;
+  menuItemNameAr: string;
+  menuItemNameEn: string;
+  blockingItemId: string;
+  blockingItemNameAr: string;
+  blockingItemNameEn: string;
+  currentStock: number;
+  reservedQty: number;
+  availableAfterReserve: number;
+  unit: MeasureUnit;
+  status: 'blocked' | 'override_active';
+  overrideRemaining?: number;
+  approvedBy?: string;
+}
+
+// 3-Tier Treasury Hierarchy (Cashier Drawer -> Branch Sub-Safe -> HQ Main Safe)
+export type TreasuryTierKind = 'cashier_drawer' | 'branch_subsafe' | 'hq_mainsafe';
+
+export interface TygosTreasuryTransfer {
+  id: string;
+  restaurantId: string;
+  fromTier: TreasuryTierKind;
+  toTier: TreasuryTierKind;
+  branchId?: string;
+  amount: number;
+  note: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+// Governed Standard Reason Codes
+export interface TygosReasonCode {
+  id: string;
+  code: string;
+  category: 'waste' | 'variance' | 'discount' | 'void';
+  labelAr: string;
+  labelEn: string;
+  isSystem: boolean;
+}
+
+// Immutable Audit Trail
+export interface TygosAuditLog {
+  id: string;
+  restaurantId: string;
+  actorName: string;
+  actorRole: string;
+  module: string;
+  action: string;
+  summaryAr: string;
+  summaryEn: string;
+  financialImpact: number;
+  createdAt: string;
+}
+
+// Chapter 9: Hotel & Enterprise Expansion Suite
+export interface TygosHotelRoom {
+  id: string;
+  restaurantId: string;
+  roomNumber: string;
+  floor: string;
+  guestName?: string;
+  status: 'vacant_clean' | 'occupied' | 'dirty' | 'maintenance';
+  folioBalance: number;
+  checkInDate?: string;
+  charges: Array<{ id: string; desc: string; amount: number; createdAt: string }>;
+}
+
+export interface TygosCateringEvent {
+  id: string;
+  restaurantId: string;
+  titleAr: string;
+  titleEn: string;
+  eventDate: string;
+  paxCount: number;
+  pricePerPax: number;
+  estimatedCostPerPax: number;
+  status: 'inquiry' | 'confirmed' | 'completed';
+  notes: string;
+}
+
+export interface TygosAggregatorChannel {
+  id: string;
+  name: string;
+  commissionPct: number;
+  packagingFeePerOrder: number;
+  markupPct: number;
+  monthlyOrders: number;
+  avgBaseOrderValue: number;
+  active: boolean;
+}
+
+export interface TygosHaccpLog {
+  id: string;
+  restaurantId: string;
+  checkType: 'fridge_temp' | 'freezer_temp' | 'expiry_fifo' | 'sanitation';
+  zoneName: string;
+  readingValue: string;
+  passed: boolean;
+  notes: string;
+  recordedBy: string;
+  createdAt: string;
+}
+
+export interface TygosAssetRecord {
+  id: string;
+  restaurantId: string;
+  nameAr: string;
+  nameEn: string;
+  category: string;
+  location: string;
+  status: 'operational' | 'needs_service' | 'out_of_order';
+  nextMaintenanceDate: string;
+  lastRepairCost: number;
+  notes: string;
+}
+

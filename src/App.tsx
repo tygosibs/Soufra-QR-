@@ -102,7 +102,7 @@ class AppErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-[#090D16] text-white p-6">
+        <div className="min-h-screen flex items-center justify-center bg-[#081536] text-[#F5EDE0] p-6">
           <div className="max-w-md w-full p-6 rounded-2xl border border-rose-500/40 bg-[#131A29] space-y-3 text-center">
             <h2 className="text-lg font-bold text-rose-400">Unexpected Interface Error</h2>
             <p className="text-xs text-slate-300 font-mono">{this.state.message}</p>
@@ -710,9 +710,9 @@ function AppShell() {
 
   const routeSuspenseFallback = (
     <div className="min-h-[60vh] flex items-center justify-center p-6">
-      <div className="px-6 py-4 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF] dark:bg-slate-900 flex items-center gap-3 shadow-sm">
-        <div className="w-5 h-5 rounded-full border-2 border-[#E8833A] border-t-transparent animate-spin" />
-        <span className="text-xs font-bold text-[#0E1B3D] dark:text-slate-200">
+      <div className="px-6 py-4 rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-[#FCF8F0] dark:bg-[#0F2354] flex items-center gap-3 shadow-sm">
+        <div className="w-5 h-5 rounded-full border-2 border-[#EA6A10] dark:border-[#F97316] border-t-transparent animate-spin" />
+        <span className="text-xs font-bold text-[#0B1E4B] dark:text-[#F5EDE0]">
           {lang === 'en' ? 'Loading workspace...' : 'جاري تحميل الشاشة...'}
         </span>
       </div>
@@ -720,7 +720,7 @@ function AppShell() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col justify-between overflow-x-clip bg-[#F3EBDD] text-[#0E1B3D] dark:bg-[#090D16] dark:text-[#F8FAFC] transition-colors">
+    <div className="min-h-screen flex flex-col justify-between overflow-x-clip bg-[#F5EEE1] text-[#0B1E4B] dark:bg-[#081536] dark:text-[#F5EDE0] transition-colors">
       <div>
         <OfflineIndicator isEn={lang === 'en'} />
         <TopNav
@@ -842,23 +842,23 @@ function AppShell() {
           {route === 'menu' && (
             resolvingMenu ? (
               <div className="min-h-[70vh] flex items-center justify-center p-6">
-                <div className="max-w-sm w-full p-6 rounded-2xl border border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF] dark:bg-slate-900 text-center space-y-2 shadow-sm">
-                  <div className="w-8 h-8 rounded-full border-2 border-[#E8833A] border-t-transparent animate-spin mx-auto" />
-                  <div className="text-sm font-bold text-[#0E1B3D] dark:text-white">
+                <div className="max-w-sm w-full p-6 rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-[#FCF8F0] dark:bg-[#0F2354] text-center space-y-2 shadow-sm">
+                  <div className="w-8 h-8 rounded-full border-2 border-[#EA6A10] dark:border-[#F97316] border-t-transparent animate-spin mx-auto" />
+                  <div className="text-sm font-bold text-[#0B1E4B] dark:text-[#F5EDE0]">
                     {lang === 'en' ? 'Loading Menu...' : 'جاري فتح المنيو الإلكتروني...'}
                   </div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400 font-mono" dir="ltr">
+                  <div className="text-xs text-[#4A556E] dark:text-[#C9BDA8] font-mono" dir="ltr">
                     /m/{getMenuSlugFromLocation()}
                   </div>
                 </div>
               </div>
             ) : menuNotFoundSlug ? (
               <div className="min-h-[70vh] flex items-center justify-center p-6">
-                <div className="max-w-md w-full p-6 rounded-2xl border border-rose-500/30 bg-[#FBF7EF] dark:bg-slate-900 text-center space-y-3 shadow-sm">
-                  <h2 className="text-base font-bold text-[#0E1B3D] dark:text-white">
+                <div className="max-w-md w-full p-6 rounded-2xl border border-rose-500/35 bg-[#FCF8F0] dark:bg-[#0F2354] text-center space-y-3 shadow-sm">
+                  <h2 className="text-base font-bold text-[#0B1E4B] dark:text-[#F5EDE0]">
                     {lang === 'en' ? 'Menu Link Not Found' : 'لم يتم العثور على رابط هذا المنيو'}
                   </h2>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  <p className="text-xs text-[#4A556E] dark:text-[#C9BDA8] leading-relaxed">
                     {lang === 'en'
                       ? `No restaurant or branch matches "/m/${menuNotFoundSlug}". Please verify the link with the establishment.`
                       : `لا يوجد مطعم أو فرع مسجل بالرابط "/m/${menuNotFoundSlug}". تأكد من كتابة الرابط بشكل صحيح أو تواصل مع المنشأة.`}
@@ -866,7 +866,7 @@ function AppShell() {
                   <button
                     type="button"
                     onClick={() => navigateRoute('landing')}
-                    className="px-4 py-2 rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 text-xs font-bold hover:opacity-90"
+                    className="px-4 py-2 rounded-xl bg-[#0B1E4B] text-[#F5EDE0] dark:bg-[#F97316] dark:text-[#081536] text-xs font-bold hover:opacity-90"
                   >
                     {lang === 'en' ? 'Back to TYGOS Hub' : 'العودة إلى الرئيسية'}
                   </button>

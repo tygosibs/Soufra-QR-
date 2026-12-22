@@ -151,7 +151,7 @@ export function TopNav({
 
     return (
       <>
-        <header className="fixed top-0 inset-x-0 z-40 border-b border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF]/95 dark:bg-[#090D16]/95 backdrop-blur-md no-print overflow-x-clip">
+        <header className="fixed top-0 inset-x-0 z-40 border-b border-[#DDD0B8] dark:border-[#254185] bg-[#FCF8F0]/95 dark:bg-[#081536]/95 backdrop-blur-md no-print overflow-x-clip">
           <div className="max-w-[1440px] w-full mx-auto px-2.5 sm:px-5 h-14 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1 overflow-hidden">
               {(currentRoute === 'admin' || currentRoute === 'superadmin') && onToggleSidebar ? (
@@ -160,7 +160,7 @@ export function TopNav({
                   onClick={onToggleSidebar}
                   title={isEn ? 'Toggle Navigation Sidebar' : 'فتح / إغلاق القائمة الجانبية'}
                   aria-label={isEn ? 'Toggle Menu' : 'القائمة'}
-                  className="p-2 rounded-xl border border-[#E6D9C3] dark:border-slate-800 bg-[#F3EBDD] dark:bg-slate-900 text-[#0E1B3D] dark:text-slate-200 hover:bg-[#E6D9C3]/60 dark:hover:bg-slate-800 shrink-0 transition-colors"
+                  className="p-2 rounded-xl border border-[#DDD0B8] dark:border-[#254185] bg-[#F5EEE1] dark:bg-[#0F2354] text-[#0B1E4B] dark:text-[#F5EDE0] hover:border-[#F97316] shrink-0 transition-colors"
                 >
                   <Menu className="w-5 h-5" />
                 </button>
@@ -171,7 +171,7 @@ export function TopNav({
                   onClick={onToggleLandingDrawer}
                   title={isEn ? 'Toggle Navigation Sidebar' : 'فتح / إغلاق القائمة الجانبية'}
                   aria-label={isEn ? 'Toggle Menu' : 'القائمة'}
-                  className="p-2 rounded-xl border border-[#E6D9C3] dark:border-slate-800 bg-[#F3EBDD] dark:bg-slate-900 text-[#0E1B3D] dark:text-slate-200 hover:bg-[#E6D9C3]/60 dark:hover:bg-slate-800 shrink-0 transition-colors"
+                  className="p-2 rounded-xl border border-[#DDD0B8] dark:border-[#254185] bg-[#F5EEE1] dark:bg-[#0F2354] text-[#0B1E4B] dark:text-[#F5EDE0] hover:border-[#F97316] shrink-0 transition-colors"
                 >
                   <Menu className="w-5 h-5" />
                 </button>
@@ -197,9 +197,9 @@ export function TopNav({
                 <button
                   type="button"
                   onClick={() => onNavigate('superadmin')}
-                  className="flex items-center gap-1.5 min-w-0 px-2.5 py-1.5 rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A]/15 dark:border dark:border-[#E8833A]/40 dark:text-[#FDBA74] text-xs font-bold truncate"
+                  className="flex items-center gap-1.5 min-w-0 px-2.5 py-1.5 rounded-xl bg-[#0F2354] text-[#F5EDE0] dark:bg-[#F97316]/15 dark:border dark:border-[#F97316]/40 dark:text-[#FDBA74] text-xs font-bold truncate"
                 >
-                  <ShieldCheck className="w-4 h-4 text-[#E8833A] shrink-0" />
+                  <ShieldCheck className="w-4 h-4 text-[#EA6A10] shrink-0" />
                   <span className="truncate hidden sm:inline">
                     {isEn ? 'Super Admin' : 'إدارة المنصة'}
                   </span>
@@ -209,7 +209,7 @@ export function TopNav({
                   <button
                     type="button"
                     onClick={handleHomeClick}
-                    className="flex items-center gap-2 min-w-0 px-2 py-1 rounded-xl hover:bg-[#F3EBDD] dark:hover:bg-slate-900 transition-colors"
+                    className="flex items-center gap-2 min-w-0 px-2 py-1 rounded-xl hover:bg-[#F5EEE1] dark:hover:bg-slate-900 transition-colors"
                   >
                     <img
                       src={activeRestaurant.logoUrl || brandLogo}
@@ -217,7 +217,7 @@ export function TopNav({
                       referrerPolicy="no-referrer"
                       className="w-8 h-8 rounded-xl object-contain bg-transparent shrink-0"
                     />
-                    <span className="text-xs sm:text-sm font-bold text-[#0E1B3D] dark:text-white truncate max-w-[140px] sm:max-w-[260px]">
+                    <span className="text-xs sm:text-sm font-bold text-[#0B1E4B] dark:text-[#F5EDE0] truncate max-w-[140px] sm:max-w-[260px]">
                       {isEn ? activeRestaurant.nameEn : activeRestaurant.nameAr}
                     </span>
                   </button>
@@ -225,7 +225,7 @@ export function TopNav({
               )}
 
               {isDemoSession && (
-                <span className="hidden md:inline-flex items-center px-2.5 py-1 rounded-lg bg-[#E8833A]/15 border border-[#E8833A]/40 text-[#9A3412] dark:text-[#FDBA74] text-[11px] font-extrabold shrink-0">
+                <span className="hidden md:inline-flex items-center px-2.5 py-1 rounded-lg bg-[#F97316]/15 border border-[#F97316]/40 text-[#9A3412] dark:text-[#FDBA74] text-[11px] font-extrabold shrink-0">
                   {isEn ? 'Interactive Demo Mode' : 'بيئة تجربة تفاعلية'}
                 </span>
               )}
@@ -238,11 +238,11 @@ export function TopNav({
                   type="button"
                   onClick={onOpenGlobalSearch}
                   title={isEn ? 'Global Search (Ctrl+K)' : 'البحث الشامل والانتقال السريع (Ctrl+K)'}
-                  className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[#E6D9C3] dark:border-slate-800 bg-white/80 dark:bg-slate-900 text-[#0E1B3D] dark:text-slate-200 hover:bg-[#F3EBDD] dark:hover:bg-slate-800 text-xs font-bold transition-colors"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[#DDD0B8] dark:border-[#254185] bg-white/80 dark:bg-[#0F2354] text-[#0B1E4B] dark:text-[#EDE3D2] hover:bg-[#F5EEE1] dark:hover:bg-[#1A377C] text-xs font-bold transition-colors"
                 >
-                  <Search className="w-3.5 h-3.5 text-[#E8833A]" />
+                  <Search className="w-3.5 h-3.5 text-[#EA6A10]" />
                   <span className="hidden lg:inline">{isEn ? 'Search' : 'بحث'}</span>
-                  <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                  <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#152E6B] text-slate-500 dark:text-[#B9AC96]">
                     ⌘K
                   </kbd>
                 </button>
@@ -252,9 +252,9 @@ export function TopNav({
                 <button
                   type="button"
                   onClick={() => onNavigate('superadmin')}
-                  className="px-2.5 sm:px-3 py-2 rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity"
+                  className="px-2.5 sm:px-3 py-2 rounded-xl bg-[#0F2354] text-[#F5EDE0] dark:bg-[#F97316] dark:text-[#081536] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity"
                 >
-                  <ShieldCheck className="w-4 h-4 shrink-0 text-[#E8833A] dark:text-slate-950" />
+                  <ShieldCheck className="w-4 h-4 shrink-0 text-[#EA6A10] dark:text-[#081536]" />
                   <span className="hidden sm:inline">
                     {isEn ? 'Back to Super Admin' : 'العودة للوحة السوبر أدمن'}
                   </span>
@@ -268,7 +268,7 @@ export function TopNav({
                   onClick={() => onNavigate('kds')}
                   title={isEn ? 'Kitchen Screens (KDS)' : 'شاشات المطبخ'}
                   aria-label={isEn ? 'Kitchen Screens' : 'شاشات المطبخ'}
-                  className="hidden sm:inline-flex p-2 rounded-xl border border-[#E6D9C3] dark:border-slate-800 text-[#0E1B3D] dark:text-slate-300 hover:bg-[#F3EBDD] dark:hover:bg-slate-800 transition-colors"
+                  className="hidden sm:inline-flex p-2 rounded-xl border border-[#DDD0B8] dark:border-[#254185] text-[#0B1E4B] dark:text-[#D5C9B5] hover:bg-[#F5EEE1] dark:hover:bg-[#1A377C] transition-colors"
                 >
                   <UtensilsCrossed className="w-4 h-4" />
                 </button>
@@ -280,7 +280,7 @@ export function TopNav({
                   onClick={() => onNavigate('menu')}
                   title={isEn ? 'Preview QR Menu' : 'معاينة المنيو'}
                   aria-label={isEn ? 'Preview Menu' : 'معاينة المنيو'}
-                  className="hidden sm:inline-flex p-2 rounded-xl border border-[#E6D9C3] dark:border-slate-800 text-[#0E1B3D] dark:text-slate-300 hover:bg-[#F3EBDD] dark:hover:bg-slate-800 transition-colors"
+                  className="hidden sm:inline-flex p-2 rounded-xl border border-[#DDD0B8] dark:border-[#254185] text-[#0B1E4B] dark:text-[#D5C9B5] hover:bg-[#F5EEE1] dark:hover:bg-[#1A377C] transition-colors"
                 >
                   <QrCode className="w-4 h-4" />
                 </button>
@@ -290,7 +290,7 @@ export function TopNav({
                 <button
                   type="button"
                   onClick={onExitDemoWorkspace}
-                  className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap hover:opacity-90 transition-opacity"
+                  className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#0F2354] text-[#F5EDE0] dark:bg-[#F97316] dark:text-[#081536] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap hover:opacity-90 transition-opacity"
                 >
                   <Home className="w-3.5 h-3.5 shrink-0" />
                   <span>{isEn ? 'Exit Demo' : 'دليل المنظومة'}</span>
@@ -301,7 +301,7 @@ export function TopNav({
                   onClick={handleHomeClick}
                   title={isEn ? 'Dashboard Home' : 'الرئيسية'}
                   aria-label={isEn ? 'Home' : 'الرئيسية'}
-                  className="p-2 rounded-xl border border-[#E6D9C3] dark:border-slate-800 text-[#0E1B3D] dark:text-slate-300 hover:bg-[#F3EBDD] dark:hover:bg-slate-800 transition-colors"
+                  className="p-2 rounded-xl border border-[#DDD0B8] dark:border-[#254185] text-[#0B1E4B] dark:text-[#D5C9B5] hover:bg-[#F5EEE1] dark:hover:bg-[#1A377C] transition-colors"
                 >
                   <Home className="w-4 h-4" />
                 </button>
@@ -311,9 +311,9 @@ export function TopNav({
                 type="button"
                 onClick={toggleLang}
                 title={isEn ? 'التبديل للعربية' : 'Switch to English'}
-                className="px-2.5 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-800 text-[#0E1B3D] dark:text-slate-200 hover:bg-[#F3EBDD] dark:hover:bg-slate-800 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                className="px-2.5 py-2 rounded-xl border border-[#DDD0B8] dark:border-[#254185] text-[#0B1E4B] dark:text-[#EDE3D2] hover:bg-[#F5EEE1] dark:hover:bg-[#1A377C] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
               >
-                <Languages className="w-4 h-4 shrink-0 text-[#E8833A]" />
+                <Languages className="w-4 h-4 shrink-0 text-[#EA6A10]" />
                 <span>{isEn ? 'عربي' : 'EN'}</span>
               </button>
 
@@ -322,7 +322,7 @@ export function TopNav({
                 onClick={toggleDarkMode}
                 title={darkMode ? (isEn ? 'Light Mode' : 'الوضع الفاتح') : isEn ? 'Dark Mode' : 'الوضع الداكن'}
                 aria-label={isEn ? 'Toggle Theme' : 'تغيير المظهر'}
-                className="hidden sm:inline-flex p-2 rounded-xl border border-[#E6D9C3] dark:border-slate-800 text-[#0E1B3D] dark:text-slate-300 hover:bg-[#F3EBDD] dark:hover:bg-slate-800 transition-colors"
+                className="hidden sm:inline-flex p-2 rounded-xl border border-[#DDD0B8] dark:border-[#254185] text-[#0B1E4B] dark:text-[#D5C9B5] hover:bg-[#F5EEE1] dark:hover:bg-[#1A377C] transition-colors"
               >
                 {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               </button>
@@ -337,8 +337,8 @@ export function TopNav({
                   aria-label={isEn ? 'Account & Settings' : 'حسابي والإعدادات'}
                   className={`p-2 rounded-xl border transition-colors ${
                     gearOpen
-                      ? 'border-[#14285A] bg-[#14285A] text-[#FBF7EF] dark:border-[#E8833A] dark:bg-[#E8833A] dark:text-slate-950'
-                      : 'border-[#E6D9C3] dark:border-slate-800 bg-[#F3EBDD] dark:bg-slate-900 text-[#0E1B3D] dark:text-slate-200 hover:bg-[#E6D9C3]/70 dark:hover:bg-slate-800'
+                      ? 'border-[#0F2354] bg-[#0F2354] text-[#F5EDE0] dark:border-[#F97316] dark:bg-[#F97316] dark:text-[#081536]'
+                      : 'border-[#DDD0B8] dark:border-[#254185] bg-[#F5EEE1] dark:bg-[#0F2354] text-[#0B1E4B] dark:text-[#EDE3D2] hover:bg-[#DDD0B8]/70 dark:hover:bg-[#1A377C]'
                   }`}
                 >
                   <Settings className="w-4 h-4" />
@@ -347,15 +347,15 @@ export function TopNav({
                 {gearOpen && (
                   <div
                     role="menu"
-                    className="absolute end-0 mt-2 w-64 rounded-2xl border border-[#E6D9C3] dark:border-slate-700 bg-[#FBF7EF] dark:bg-[#0F1624] shadow-2xl p-2.5 space-y-1.5 z-50"
+                    className="absolute end-0 mt-2 w-64 rounded-2xl border border-[#DDD0B8] dark:border-[#2B4A96] bg-[#FCF8F0] dark:bg-[#0F2354] shadow-2xl p-2.5 space-y-1.5 z-50"
                   >
-                    <div className="px-2.5 py-2 rounded-xl bg-[#14285A] text-[#FBF7EF] space-y-0.5">
+                    <div className="px-2.5 py-2 rounded-xl bg-[#0F2354] text-[#F5EDE0] space-y-0.5">
                       <div className="text-[11px] font-mono truncate text-[#FDBA74]" dir="ltr">
                         {activeStaffUser
                           ? `@${activeStaffUser.username}`
                           : authEmail || (isDemoSession ? 'demo@tygos' : 'account')}
                       </div>
-                      <div className="text-[11px] font-bold text-[#FBF7EF]/90">
+                      <div className="text-[11px] font-bold text-[#F5EDE0]/90">
                         {activeStaffUser
                           ? activeStaffUser.jobTitleAr
                           : isSuperAdmin
@@ -379,9 +379,9 @@ export function TopNav({
                           toggleLang();
                           setGearOpen(false);
                         }}
-                        className="px-2.5 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#0E1B3D] dark:text-white flex items-center justify-center gap-1.5 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                        className="px-2.5 py-2 rounded-xl border border-[#DDD0B8] dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] text-xs font-bold text-[#0B1E4B] dark:text-[#F5EDE0] flex items-center justify-center gap-1.5 hover:bg-[#F5EEE1] dark:hover:bg-[#1A377C]"
                       >
-                        <Languages className="w-3.5 h-3.5 text-[#E8833A]" />
+                        <Languages className="w-3.5 h-3.5 text-[#EA6A10]" />
                         <span>{isEn ? 'العربية' : 'English'}</span>
                       </button>
 
@@ -391,12 +391,12 @@ export function TopNav({
                           toggleDarkMode();
                           setGearOpen(false);
                         }}
-                        className="px-2.5 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#0E1B3D] dark:text-white flex items-center justify-center gap-1.5 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                        className="px-2.5 py-2 rounded-xl border border-[#DDD0B8] dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] text-xs font-bold text-[#0B1E4B] dark:text-[#F5EDE0] flex items-center justify-center gap-1.5 hover:bg-[#F5EEE1] dark:hover:bg-[#1A377C]"
                       >
                         {darkMode ? (
-                          <Sun className="w-3.5 h-3.5 text-[#E8833A]" />
+                          <Sun className="w-3.5 h-3.5 text-[#EA6A10]" />
                         ) : (
-                          <Moon className="w-3.5 h-3.5 text-[#14285A]" />
+                          <Moon className="w-3.5 h-3.5 text-[#0F2354]" />
                         )}
                         <span>{darkMode ? (isEn ? 'Light' : 'فاتح') : isEn ? 'Dark' : 'داكن'}</span>
                       </button>
@@ -409,9 +409,9 @@ export function TopNav({
                           setGearOpen(false);
                           onNavigate('superadmin');
                         }}
-                        className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#0E1B3D] dark:text-slate-100 flex items-center gap-2 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                        className="w-full px-3 py-2 rounded-xl border border-[#DDD0B8] dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] text-xs font-bold text-[#0B1E4B] dark:text-[#F5EDE0] flex items-center gap-2 hover:bg-[#F5EEE1] dark:hover:bg-[#1A377C]"
                       >
-                        <ShieldCheck className="w-4 h-4 text-[#E8833A] shrink-0" />
+                        <ShieldCheck className="w-4 h-4 text-[#EA6A10] shrink-0" />
                         <span>{isEn ? 'Super Admin Console' : 'لوحة السوبر أدمن'}</span>
                       </button>
                     )}
@@ -423,9 +423,9 @@ export function TopNav({
                           setGearOpen(false);
                           onNavigate('admin');
                         }}
-                        className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#0E1B3D] dark:text-slate-100 flex items-center gap-2 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                        className="w-full px-3 py-2 rounded-xl border border-[#DDD0B8] dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] text-xs font-bold text-[#0B1E4B] dark:text-[#F5EDE0] flex items-center gap-2 hover:bg-[#F5EEE1] dark:hover:bg-[#1A377C]"
                       >
-                        <LayoutDashboard className="w-4 h-4 text-[#14285A] dark:text-[#E8833A] shrink-0" />
+                        <LayoutDashboard className="w-4 h-4 text-[#0F2354] dark:text-[#EA6A10] shrink-0" />
                         <span>{isEn ? 'Venue Dashboard' : 'لوحة تحكم المنشأة'}</span>
                       </button>
                     )}
@@ -436,9 +436,9 @@ export function TopNav({
                         setGearOpen(false);
                         onNavigate('landing');
                       }}
-                      className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#0E1B3D] dark:text-slate-100 flex items-center gap-2 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                      className="w-full px-3 py-2 rounded-xl border border-[#DDD0B8] dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] text-xs font-bold text-[#0B1E4B] dark:text-[#F5EDE0] flex items-center gap-2 hover:bg-[#F5EEE1] dark:hover:bg-[#1A377C]"
                     >
-                      <Home className="w-4 h-4 text-[#E8833A] shrink-0" />
+                      <Home className="w-4 h-4 text-[#EA6A10] shrink-0" />
                       <span>{isEn ? 'TYGOS Public Hub' : 'العودة لمنصة TYGOS'}</span>
                     </button>
 
@@ -449,10 +449,10 @@ export function TopNav({
                           setGearOpen(false);
                           onOpenGlobalSearch();
                         }}
-                        className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#0E1B3D] dark:text-slate-100 flex items-center justify-between gap-2 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                        className="w-full px-3 py-2 rounded-xl border border-[#DDD0B8] dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] text-xs font-bold text-[#0B1E4B] dark:text-[#F5EDE0] flex items-center justify-between gap-2 hover:bg-[#F5EEE1] dark:hover:bg-[#1A377C]"
                       >
                         <span className="inline-flex items-center gap-2">
-                          <Search className="w-4 h-4 text-[#E8833A] shrink-0" />
+                          <Search className="w-4 h-4 text-[#EA6A10] shrink-0" />
                           <span>{isEn ? 'Global Search' : 'البحث الشامل'}</span>
                         </span>
                         <kbd className="text-[10px] font-mono text-slate-400">⌘K</kbd>
@@ -466,14 +466,14 @@ export function TopNav({
                           setGearOpen(false);
                           onOpenCostSimulator();
                         }}
-                        className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#0E1B3D] dark:text-slate-100 flex items-center gap-2 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                        className="w-full px-3 py-2 rounded-xl border border-[#DDD0B8] dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] text-xs font-bold text-[#0B1E4B] dark:text-[#F5EDE0] flex items-center gap-2 hover:bg-[#F5EEE1] dark:hover:bg-[#1A377C]"
                       >
-                        <Sliders className="w-4 h-4 text-[#14285A] dark:text-[#E8833A] shrink-0" />
+                        <Sliders className="w-4 h-4 text-[#0F2354] dark:text-[#EA6A10] shrink-0" />
                         <span>{isEn ? 'Price & Margin Simulator' : 'محاكي الأسعار والأرباح'}</span>
                       </button>
                     )}
 
-                    <div className="pt-1 border-t border-[#E6D9C3] dark:border-slate-800">
+                    <div className="pt-1 border-t border-[#DDD0B8] dark:border-[#254185]">
                       {isAuthenticated ? (
                         <button
                           type="button"
@@ -493,7 +493,7 @@ export function TopNav({
                             setGearOpen(false);
                             onExitDemoWorkspace();
                           }}
-                          className="w-full px-3 py-2 rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 text-xs font-extrabold flex items-center justify-center gap-2"
+                          className="w-full px-3 py-2 rounded-xl bg-[#0F2354] text-[#F5EDE0] dark:bg-[#F97316] dark:text-[#081536] text-xs font-extrabold flex items-center justify-center gap-2"
                         >
                           <Home className="w-4 h-4 shrink-0" />
                           <span>{isEn ? 'Exit Demo' : 'الخروج من التجربة'}</span>
@@ -596,12 +596,12 @@ export function TopNav({
 
   const headerLayoutClass =
     navStyleVariant === 'floating-glass'
-      ? 'fixed top-2.5 inset-x-2 sm:inset-x-6 z-40 rounded-2xl border border-[#E6D9C3]/80 dark:border-slate-700/80 bg-[#FBF7EF]/85 dark:bg-[#090D16]/85 backdrop-blur-xl shadow-lg overflow-x-clip no-print transition-all'
+      ? 'fixed top-2.5 inset-x-2 sm:inset-x-6 z-40 rounded-2xl border border-[#DDD0B8]/85 dark:border-[#254185]/85 bg-[#FCF8F0]/90 dark:bg-[#081536]/90 backdrop-blur-xl shadow-lg overflow-x-clip no-print transition-all'
       : navStyleVariant === 'bordered-editorial'
-        ? 'fixed top-0 inset-x-0 z-40 border-b-2 border-[#0E1B3D] dark:border-slate-700 bg-[#FBF7EF] dark:bg-[#090D16] overflow-x-clip no-print transition-all'
+        ? 'fixed top-0 inset-x-0 z-40 border-b-2 border-[#0B1E4B] dark:border-[#254185] bg-[#FCF8F0] dark:bg-[#081536] overflow-x-clip no-print transition-all'
         : navStyleVariant === 'minimal-split'
-          ? 'fixed top-0 inset-x-0 z-40 border-b border-[#E6D9C3]/60 dark:border-slate-800/70 bg-[#FBF7EF]/90 dark:bg-[#090D16]/90 backdrop-blur-md overflow-x-clip no-print transition-all'
-          : 'fixed top-0 inset-x-0 z-40 border-b border-[#E6D9C3] dark:border-slate-800 bg-[#FBF7EF]/95 dark:bg-[#090D16]/95 backdrop-blur-md overflow-x-clip no-print transition-all';
+          ? 'fixed top-0 inset-x-0 z-40 border-b border-[#DDD0B8]/70 dark:border-[#254185]/70 bg-[#FCF8F0]/92 dark:bg-[#081536]/92 backdrop-blur-md overflow-x-clip no-print transition-all'
+          : 'fixed top-0 inset-x-0 z-40 border-b border-[#DDD0B8] dark:border-[#254185] bg-[#FCF8F0]/95 dark:bg-[#081536]/95 backdrop-blur-md overflow-x-clip no-print transition-all';
 
   // Fixed, airy 3-zone public header with Settings Gear Popover + 1 Primary CTA
   return (
@@ -639,7 +639,7 @@ export function TopNav({
                 onClick={onToggleLandingDrawer}
                 title={isEn ? 'Navigation Sidebar' : 'القائمة الجانبية وفهرس الوحدات'}
                 aria-label={isEn ? 'Open Navigation Sidebar' : 'فتح القائمة الجانبية'}
-                className="p-2 rounded-xl border border-[#E6D9C3] dark:border-slate-800 bg-[#F3EBDD] dark:bg-slate-900 text-[#14285A] dark:text-slate-100 hover:bg-[#E6D9C3]/70 dark:hover:bg-slate-800 transition-colors shrink-0"
+                className="p-2 rounded-xl border border-[#DDD0B8] dark:border-[#254185] bg-[#F5EEE1] dark:bg-[#0F2354] text-[#0B1E4B] dark:text-[#F5EDE0] hover:border-[#F97316] transition-colors shrink-0"
               >
                 <Menu className="w-4 h-4 sm:w-5 sm:h-5" />
               </button>
@@ -667,7 +667,7 @@ export function TopNav({
                 className="w-8 h-8 object-contain bg-transparent shrink-0"
               />
               <span
-                className="text-sm sm:text-base font-extrabold tracking-tight text-[#0E1B3D] dark:text-white whitespace-nowrap truncate max-w-[130px] sm:max-w-[190px]"
+                className="text-sm sm:text-base font-extrabold tracking-tight text-[#0B1E4B] dark:text-[#F5EDE0] whitespace-nowrap truncate max-w-[130px] sm:max-w-[190px]"
                 style={{
                   fontFamily: isPublicLandingRoute ? 'var(--soufra-heading-font)' : undefined,
                   color: landingCustomNavColors ? landingCustomNavColors.headingHex : undefined,
@@ -704,7 +704,7 @@ export function TopNav({
                     key={lnk.key}
                     type="button"
                     onClick={lnk.action}
-                    className="whitespace-nowrap shrink-0 py-1 text-slate-600 dark:text-slate-300 hover:text-[#0E2356] dark:hover:text-white hover:underline underline-offset-8 decoration-2 decoration-[#F97316] transition-colors"
+                    className="whitespace-nowrap shrink-0 py-1 text-slate-600 dark:text-[#D5C9B5] hover:text-[#0B1E4B] dark:hover:text-white hover:underline underline-offset-8 decoration-2 decoration-[#F97316] transition-colors"
                   >
                     {isEn ? lnk.en : lnk.ar}
                   </button>
@@ -715,7 +715,7 @@ export function TopNav({
                       key={sec.id}
                       type="button"
                       onClick={() => handleLandingJump(sec.id)}
-                      className="whitespace-nowrap shrink-0 py-1 text-slate-600 dark:text-slate-300 hover:text-[#14285A] dark:hover:text-white hover:underline underline-offset-8 decoration-2 decoration-[#E8833A] transition-colors"
+                      className="whitespace-nowrap shrink-0 py-1 text-slate-600 dark:text-[#D5C9B5] hover:text-[#0F2354] dark:hover:text-white hover:underline underline-offset-8 decoration-2 decoration-[#E8833A] transition-colors"
                     >
                       {isEn ? sec.en : sec.ar}
                     </button>
@@ -729,8 +729,8 @@ export function TopNav({
                         onClick={() => onNavigate(link.id as MainRoute)}
                         className={`whitespace-nowrap shrink-0 py-1 transition-colors border-b-2 ${
                           active
-                            ? 'border-[#E8833A] text-[#14285A] dark:text-white font-extrabold'
-                            : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-[#14285A] dark:hover:text-white'
+                            ? 'border-[#F97316] text-[#0F2354] dark:text-[#F5EDE0] font-extrabold'
+                            : 'border-transparent text-slate-600 dark:text-[#B9AC96] hover:text-[#0F2354] dark:hover:text-white'
                         }`}
                       >
                         {isEn ? link.labelEn : link.labelAr}
@@ -752,7 +752,7 @@ export function TopNav({
                 onClick={onOpenGlobalSearch}
                 title={isEn ? 'Global Search (Ctrl+K)' : 'البحث الشامل والانتقال السريع (Ctrl+K)'}
                 aria-label={isEn ? 'Global Search' : 'البحث الشامل'}
-                className="p-2.5 rounded-xl border border-[#E6D9C3] dark:border-slate-800 bg-white/80 dark:bg-slate-900 text-[#14285A] dark:text-slate-200 hover:bg-[#F3EBDD] dark:hover:bg-slate-800 transition-colors"
+                className="p-2.5 rounded-xl border border-[#DDD0B8] dark:border-[#254185] bg-white/80 dark:bg-[#0F2354] text-[#0F2354] dark:text-[#EDE3D2] hover:bg-[#F5EEE1] dark:hover:bg-[#1A377C] transition-colors"
               >
                 <Search className="w-4 h-4" />
               </button>
@@ -767,8 +767,8 @@ export function TopNav({
                 aria-label={isEn ? 'Settings & Portals' : 'الإعدادات وبوابات الدخول'}
                 className={`p-2.5 rounded-xl border transition-colors ${
                   gearOpen
-                    ? 'border-[#14285A] bg-[#14285A] text-[#FBF7EF] dark:border-[#E8833A] dark:bg-[#E8833A] dark:text-slate-950'
-                    : 'border-[#E6D9C3] dark:border-slate-800 bg-white/80 dark:bg-slate-900 text-[#14285A] dark:text-slate-200 hover:bg-[#F3EBDD] dark:hover:bg-slate-800'
+                    ? 'border-[#0B1E4B] bg-[#0B1E4B] text-[#F5EDE0] dark:border-[#F97316] dark:bg-[#F97316] dark:text-[#081536]'
+                    : 'border-[#DDD0B8] dark:border-[#254185] bg-[#F5EEE1] dark:bg-[#0F2354] text-[#0B1E4B] dark:text-[#F5EDE0] hover:border-[#F97316]'
                 }`}
               >
                 <Settings className="w-4 h-4" />
@@ -777,9 +777,9 @@ export function TopNav({
               {gearOpen && (
                 <div
                   role="menu"
-                  className="absolute end-0 mt-2 w-64 rounded-2xl border border-[#E6D9C3] dark:border-slate-700 bg-[#FBF7EF] dark:bg-[#0F1624] shadow-2xl p-2.5 space-y-1.5 z-50"
+                  className="absolute end-0 mt-2 w-64 rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-[#FCF8F0] dark:bg-[#0F2354] shadow-2xl p-2.5 space-y-1.5 z-50"
                 >
-                  <div className="px-2.5 py-1 text-[11px] font-extrabold text-slate-500 dark:text-slate-400 border-b border-[#E6D9C3] dark:border-slate-800">
+                  <div className="px-2.5 py-1 text-[11px] font-extrabold text-[#465475] dark:text-[#C9BDA8] border-b border-[#DDD0B8] dark:border-[#254185]">
                     {isEn ? 'Preferences & Access' : 'التفضيلات وبوابات الدخول'}
                   </div>
 
@@ -790,9 +790,9 @@ export function TopNav({
                         toggleLang();
                         setGearOpen(false);
                       }}
-                      className="px-2.5 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#0E1B3D] dark:text-white flex items-center justify-center gap-1.5 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                      className="px-2.5 py-2 rounded-xl border border-[#DDD0B8] dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] text-xs font-bold text-[#0B1E4B] dark:text-[#F5EDE0] flex items-center justify-center gap-1.5 hover:bg-[#F5EEE1] dark:hover:bg-[#1A377C]"
                     >
-                      <Languages className="w-3.5 h-3.5 text-[#E8833A]" />
+                      <Languages className="w-3.5 h-3.5 text-[#EA6A10]" />
                       <span>{isEn ? 'العربية' : 'English'}</span>
                     </button>
 
@@ -802,12 +802,12 @@ export function TopNav({
                         toggleDarkMode();
                         setGearOpen(false);
                       }}
-                      className="px-2.5 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#0E1B3D] dark:text-white flex items-center justify-center gap-1.5 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                      className="px-2.5 py-2 rounded-xl border border-[#DDD0B8] dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] text-xs font-bold text-[#0B1E4B] dark:text-[#F5EDE0] flex items-center justify-center gap-1.5 hover:bg-[#F5EEE1] dark:hover:bg-[#1A377C]"
                     >
                       {darkMode ? (
-                        <Sun className="w-3.5 h-3.5 text-[#E8833A]" />
+                        <Sun className="w-3.5 h-3.5 text-[#EA6A10]" />
                       ) : (
-                        <Moon className="w-3.5 h-3.5 text-[#14285A]" />
+                        <Moon className="w-3.5 h-3.5 text-[#0F2354]" />
                       )}
                       <span>{darkMode ? (isEn ? 'Light' : 'فاتح') : isEn ? 'Dark' : 'داكن'}</span>
                     </button>
@@ -821,7 +821,7 @@ export function TopNav({
                           setGearOpen(false);
                           onOpenAuth('signin');
                         }}
-                        className="w-full px-3 py-2 rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 text-xs font-bold flex items-center gap-2 hover:opacity-90"
+                        className="w-full px-3 py-2 rounded-xl bg-[#0F2354] text-[#F5EDE0] dark:bg-[#F97316] dark:text-[#081536] text-xs font-bold flex items-center gap-2 hover:opacity-90"
                       >
                         <LogIn className="w-4 h-4 shrink-0" />
                         <span>{isEn ? 'Owner Sign In' : 'دخول أصحاب المطاعم'}</span>
@@ -833,9 +833,9 @@ export function TopNav({
                           setGearOpen(false);
                           onOpenAuth('register_restaurant');
                         }}
-                        className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#0E1B3D] dark:text-slate-100 flex items-center gap-2 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                        className="w-full px-3 py-2 rounded-xl border border-[#DDD0B8] dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] text-xs font-bold text-[#0B1E4B] dark:text-[#F5EDE0] flex items-center gap-2 hover:bg-[#F5EEE1] dark:hover:bg-[#1A377C]"
                       >
-                        <Store className="w-4 h-4 text-[#E8833A] shrink-0" />
+                        <Store className="w-4 h-4 text-[#EA6A10] shrink-0" />
                         <span>{isEn ? 'Register Establishment' : 'تسجيل منشأة جديدة'}</span>
                       </button>
 
@@ -845,7 +845,7 @@ export function TopNav({
                           setGearOpen(false);
                           onOpenAuth('staff_portal');
                         }}
-                        className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#0E1B3D] dark:text-slate-100 flex items-center gap-2 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                        className="w-full px-3 py-2 rounded-xl border border-[#DDD0B8] dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] text-xs font-bold text-[#0B1E4B] dark:text-[#F5EDE0] flex items-center gap-2 hover:bg-[#F5EEE1] dark:hover:bg-[#1A377C]"
                       >
                         <UserCheck className="w-4 h-4 text-[#2F8F5B] shrink-0" />
                         <span>{isEn ? 'Staff Portal Login' : 'بوابة دخول الموظفين'}</span>
@@ -860,10 +860,10 @@ export function TopNav({
                         setGearOpen(false);
                         onOpenGlobalSearch();
                       }}
-                      className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#0E1B3D] dark:text-slate-100 flex items-center justify-between gap-2 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                      className="w-full px-3 py-2 rounded-xl border border-[#DDD0B8] dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] text-xs font-bold text-[#0B1E4B] dark:text-[#F5EDE0] flex items-center justify-between gap-2 hover:bg-[#F5EEE1] dark:hover:bg-[#1A377C]"
                     >
                       <span className="inline-flex items-center gap-2">
-                        <Search className="w-4 h-4 text-[#E8833A] shrink-0" />
+                        <Search className="w-4 h-4 text-[#EA6A10] shrink-0" />
                         <span>{isEn ? 'Global Search' : 'البحث الشامل'}</span>
                       </span>
                       <kbd className="text-[10px] font-mono text-slate-400">⌘K</kbd>
@@ -877,9 +877,9 @@ export function TopNav({
                         setGearOpen(false);
                         onOpenCostSimulator();
                       }}
-                      className="w-full px-3 py-2 rounded-xl border border-[#E6D9C3] dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-[#0E1B3D] dark:text-slate-100 flex items-center gap-2 hover:bg-[#F3EBDD] dark:hover:bg-slate-800"
+                      className="w-full px-3 py-2 rounded-xl border border-[#DDD0B8] dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] text-xs font-bold text-[#0B1E4B] dark:text-[#F5EDE0] flex items-center gap-2 hover:bg-[#F5EEE1] dark:hover:bg-[#1A377C]"
                     >
-                      <Sliders className="w-4 h-4 text-[#14285A] dark:text-[#E8833A] shrink-0" />
+                      <Sliders className="w-4 h-4 text-[#0F2354] dark:text-[#EA6A10] shrink-0" />
                       <span>{isEn ? 'Price & Margin Simulator' : 'محاكي الأسعار والأرباح'}</span>
                     </button>
                   )}
@@ -893,7 +893,7 @@ export function TopNav({
               <button
                 type="button"
                 onClick={() => onNavigate(isSuperAdmin ? 'superadmin' : 'admin')}
-                className="px-2.5 sm:px-3.5 py-2 text-xs font-extrabold rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 hover:opacity-90 transition-opacity inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                className="px-2.5 sm:px-3.5 py-2 text-xs font-extrabold rounded-xl bg-[#0F2354] text-[#F5EDE0] dark:bg-[#F97316] dark:text-[#081536] hover:opacity-90 transition-opacity inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
                 <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
                 <span className="hidden sm:inline">{isEn ? 'Dashboard' : 'لوحة التحكم'}</span>
@@ -902,7 +902,7 @@ export function TopNav({
               <button
                 type="button"
                 onClick={() => onOpenAuth('signin')}
-                className="px-2.5 sm:px-3.5 py-2 text-xs font-extrabold rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 hover:opacity-90 transition-opacity inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                className="px-2.5 sm:px-3.5 py-2 text-xs font-extrabold rounded-xl bg-[#0F2354] text-[#F5EDE0] dark:bg-[#F97316] dark:text-[#081536] hover:opacity-90 transition-opacity inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
                 <LogIn className="w-3.5 h-3.5 shrink-0" />
                 <span>{isEn ? 'Sign In' : 'دخول المنصة'}</span>
@@ -911,7 +911,7 @@ export function TopNav({
               <button
                 type="button"
                 onClick={() => onNavigate(currentRoute === 'menu' ? homeRoute : 'menu')}
-                className="px-2.5 sm:px-3.5 py-2 text-xs font-extrabold rounded-xl bg-[#14285A] text-[#FBF7EF] dark:bg-[#E8833A] dark:text-slate-950 hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+                className="px-2.5 sm:px-3.5 py-2 text-xs font-extrabold rounded-xl bg-[#0F2354] text-[#F5EDE0] dark:bg-[#F97316] dark:text-[#081536] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
               >
                 {currentRoute === 'menu'
                   ? isEn
@@ -928,7 +928,7 @@ export function TopNav({
         {/* Scroll Progress Indicator Bar */}
         {isSoufraShowcase && (
           <div
-            className="h-1 w-full bg-[#E6D9C3]/70 dark:bg-slate-800 overflow-hidden"
+            className="h-1 w-full bg-[#DDD0B8]/70 dark:bg-[#152E6B] overflow-hidden"
             style={landingCustomNavColors ? { backgroundColor: `${landingCustomNavColors.borderHex}90` } : undefined}
           >
             <div

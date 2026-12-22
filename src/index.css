@@ -8,6 +8,37 @@
     --font-arabic: "IBM Plex Sans Arabic", "Cairo", system-ui, sans-serif;
     --font-arabic-display: "Cairo", "IBM Plex Sans Arabic", system-ui, sans-serif;
     --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+    /* TYGOS Signature Palette — Light Mode (Sandy Beige Canvas + Deep Royal Blue + Subtle Orange) */
+    --tygos-canvas: #F5EEE1;
+    --tygos-surface: #FCF8F0;
+    --tygos-surface-muted: #EFE5D3;
+    --tygos-border: #DDD0B8;
+    --tygos-ink: #0B1E4B;
+    --tygos-ink-muted: #465475;
+    --tygos-primary: #0B1E4B;
+    --tygos-primary-elev: #122A63;
+    --tygos-primary-ink: #FAF5EB;
+    --tygos-accent: #EA6A10;
+    --tygos-accent-soft: rgba(234, 106, 16, 0.12);
+    --tygos-accent-border: rgba(234, 106, 16, 0.35);
+  }
+
+  .dark {
+    /* TYGOS Signature Palette — Dark Mode (Deep Royal Navy Canvas + Sandy Off-White Ink + Subtle Orange) */
+    --tygos-canvas: #081536;
+    --tygos-surface: #0F2354;
+    --tygos-surface-muted: #152E6B;
+    --tygos-border: #254185;
+    --tygos-ink: #F5EDE0;
+    --tygos-ink-muted: #C9BDA8;
+    --tygos-primary: #F5EDE0;
+    --tygos-primary-elev: #193678;
+    --tygos-primary-ink: #081536;
+    --tygos-accent: #F97316;
+    --tygos-accent-soft: rgba(249, 115, 22, 0.15);
+    --tygos-accent-border: rgba(249, 115, 22, 0.42);
+    color-scheme: dark;
   }
 
   html {
@@ -15,12 +46,20 @@
     scroll-behavior: smooth;
     overflow-x: clip;
     max-width: 100%;
+    background-color: var(--tygos-canvas);
+    color: var(--tygos-ink);
   }
 
   body,
   #root {
     overflow-x: clip;
     max-width: 100%;
+    background-color: var(--tygos-canvas);
+    color: var(--tygos-ink);
+  }
+
+  .dark body {
+    letter-spacing: 0.005em;
   }
 
   html[lang="ar"] {
@@ -57,12 +96,20 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(20, 40, 90, 0.28);
+  background: rgba(11, 30, 75, 0.28);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(20, 40, 90, 0.5);
+  background: rgba(11, 30, 75, 0.52);
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(245, 237, 224, 0.25);
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(249, 115, 22, 0.55);
 }
 
 /* Print styles for Thermal Receipts (58/80mm) and A4 Reports / Invoices */
