@@ -21,7 +21,7 @@ import {
   INITIAL_WHATSAPP_MESSAGES,
 } from '../data/seedStore';
 import { isPermissionDeniedError, isSupabaseConfigured, isSuperAdminEmail, supabase } from '../lib/supabaseClient';
-import { isTygosDemoWriteBlocked } from '../lib/tygosCloudSync';
+import { isRealTenantUuid, isTygosDemoWriteBlocked } from '../lib/tygosCloudSync';
 import { dispatchTelegramEvent } from '../lib/telegramClient';
 import {
   buildWhatsAppReceiptText,
@@ -4914,18 +4914,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           : Promise.resolve(),
         supabase
           .from('staff_members')
-          .insert({
-            ...baseStaffRow,
-            portal_password: ownerStaffToSave.tempPassword || '123456',
-          })
+          .insert(baseStaffRow)
           .then(async (staffRes) => {
-            if (
-              staffRes.error &&
-              (staffRes.error.code === 'PGRST204' ||
-                staffRes.error.code === '42703' ||
-                (staffRes.error.message || '').toLowerCase().includes('column'))
-            ) {
-              await supabase!.from('staff_members').insert(baseStaffRow);
+            if (staffRes.error) {
+              console.warn('[TYGOS Staff] Failed to create owner staff record:', staffRes.error.message);
             }
           }),
         supabase.from('menu_categories').insert({
@@ -5801,33 +5793,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       selectedBranchId?: string,
     ) => {
       const needle = restaurantPortalOrSlug.trim().toLowerCase();
-      const targetRest =
+      const matchedTargetRest =
         restaurants.find(
           (r) =>
             r.slug.toLowerCase() === needle ||
             (r.facilityCode || '').toLowerCase() === needle,
-        ) || activeRestaurant;
+        ) || null;
+      const targetRest = matchedTargetRest || activeRestaurant;
 
-      const localMember = allStaff.find(
-        (s) =>
-          s.restaurantId === targetRest.id &&
-          s.username.toLowerCase() === username.trim().toLowerCase(),
-      );
+      const isOfflineOrDemo =
+        !supabase ||
+        isTygosDemoWriteBlocked() ||
+        (matchedTargetRest ? !isRealTenantUuid(matchedTargetRest.id) : !needle);
 
       let matchedMember: StaffMember | null = null;
       let resolvedRestId = targetRest.id;
 
-      if (localMember) {
-        const expectedPassword = localMember.tempPassword || '123456';
-        if (password !== expectedPassword) {
+      if (isOfflineOrDemo) {
+        const localMember = allStaff.find(
+          (s) =>
+            s.restaurantId === targetRest.id &&
+            s.username.toLowerCase() === username.trim().toLowerCase(),
+        );
+        if (!localMember || !localMember.tempPassword || password !== localMember.tempPassword) {
           return {
             ok: false,
-            error: lang === 'en' ? 'Incorrect password.' : 'كلمة المرور غير صحيحة.',
+            error:
+              lang === 'en'
+                ? 'Invalid username or password for this establishment.'
+                : 'اسم المستخدم أو كلمة المرور غير صحيحة لهذه المنشأة.',
           };
         }
         matchedMember = localMember;
       } else if (supabase && needle) {
-        // Query Supabase RPC directly so fresh devices / uncached browsers can authenticate staff cleanly
+        // Always authenticate live tenants on the server; never fall back to local password comparison.
         try {
           const { data, error } = await supabase.rpc('verify_staff_portal_credentials', {
             p_portal: restaurantPortalOrSlug.trim(),
@@ -8009,23 +8008,48 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           is_active: created.isActive,
           must_change_password: created.mustChangePassword,
         };
+        // Hash password server-side via SECURITY DEFINER RPC; never write plaintext portal_password from client
         void supabase
-          .from('staff_members')
-          .insert({
-            ...baseStaffInsert,
-            branch_id: created.branchId || '',
-            branch_name: created.branchName || '',
-            birth_date: created.birthDate || '',
-            portal_password: created.tempPassword || '123456',
+          .rpc('create_staff_member_secure', {
+            p_id: created.id,
+            p_rest_id: activeRestaurant.id,
+            p_name: created.name,
+            p_username: created.username,
+            p_phone: created.phone || '',
+            p_email: created.email || '',
+            p_role: created.role,
+            p_job_title_name: created.jobTitleAr || '',
+            p_allowed_screens: created.allowedScreens || [],
+            p_allowed_stations: created.allowedStations || [],
+            p_effective_permissions: created.permissions || {},
+            p_invite_code: created.inviteCode || '',
+            p_branch_id: created.branchId || '',
+            p_branch_name: created.branchName || '',
+            p_birth_date: created.birthDate || '',
+            p_is_active: created.isActive,
+            p_must_change_password: created.mustChangePassword,
+            p_initial_password: created.tempPassword && created.tempPassword.trim().length >= 6 ? created.tempPassword.trim() : null,
           })
-          .then(({ error }) => {
-            if (
-              error &&
-              (error.code === 'PGRST204' ||
-                error.code === '42703' ||
-                (error.message || '').toLowerCase().includes('column'))
-            ) {
-              void supabase!.from('staff_members').insert(baseStaffInsert);
+          .then(({ data, error }) => {
+            if (!error) {
+              const row = Array.isArray(data) ? data[0] : data;
+              if (row?.temp_password) {
+                setAllStaff((prev) =>
+                  prev.map((s) =>
+                    s.id === created.id ? { ...s, tempPassword: String(row.temp_password) } : s,
+                  ),
+                );
+              }
+              return;
+            }
+            if (error.code === 'PGRST202') {
+              // Migration 20260102 not yet executed on live DB: insert row WITHOUT plaintext portal_password
+              void supabase!.from('staff_members').insert({
+                ...baseStaffInsert,
+                branch_id: created.branchId || '',
+                branch_name: created.branchName || '',
+                birth_date: created.birthDate || '',
+              });
             }
           });
       }

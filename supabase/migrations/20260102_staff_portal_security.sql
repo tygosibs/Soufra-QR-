@@ -348,13 +348,114 @@ BEGIN
 END;
 $$;
 
+-- 9) Secure staff creation with server-side bcrypt hashing (no plaintext portal_password writes from client)
+CREATE OR REPLACE FUNCTION public.create_staff_member_secure(
+  p_id uuid,
+  p_rest_id uuid,
+  p_name text,
+  p_username text,
+  p_phone text DEFAULT '',
+  p_email text DEFAULT '',
+  p_role text DEFAULT 'station_staff',
+  p_job_title_name text DEFAULT '',
+  p_allowed_screens text[] DEFAULT ARRAY[]::text[],
+  p_allowed_stations text[] DEFAULT ARRAY[]::text[],
+  p_effective_permissions jsonb DEFAULT '{}'::jsonb,
+  p_invite_code text DEFAULT '',
+  p_branch_id text DEFAULT '',
+  p_branch_name text DEFAULT '',
+  p_birth_date text DEFAULT '',
+  p_is_active boolean DEFAULT true,
+  p_must_change_password boolean DEFAULT true,
+  p_initial_password text DEFAULT NULL
+)
+RETURNS TABLE (
+  staff_id uuid,
+  temp_password text
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_is_boss boolean;
+  v_actor_role text;
+  v_actor_rank integer := 0;
+  v_target_rank integer := 0;
+  v_plain_password text;
+  v_staff_id uuid := coalesce(p_id, gen_random_uuid());
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Authentication required' USING errcode = '42501';
+  END IF;
+
+  v_is_boss := public.is_super_admin() OR public.is_restaurant_owner(p_rest_id);
+
+  IF NOT v_is_boss THEN
+    IF NOT public.staff_has_permission(p_rest_id, 'canManageStaff') THEN
+      RAISE EXCEPTION 'Permission denied: canManageStaff required' USING errcode = '42501';
+    END IF;
+    SELECT s.role INTO v_actor_role
+    FROM public.staff_members s
+    WHERE s.restaurant_id = p_rest_id AND s.user_id = v_uid AND s.is_active = true
+    LIMIT 1;
+    IF v_actor_role IS NULL OR v_actor_role NOT IN ('owner', 'general_manager', 'manager') THEN
+      RAISE EXCEPTION 'Permission denied: insufficient role to create staff' USING errcode = '42501';
+    END IF;
+    IF lower(coalesce(p_role, '')) = 'owner' THEN
+      RAISE EXCEPTION 'Permission denied: only owner or super admin can grant owner role' USING errcode = '42501';
+    END IF;
+    v_actor_rank := CASE lower(coalesce(v_actor_role, ''))
+      WHEN 'owner' THEN 100 WHEN 'general_manager' THEN 90 WHEN 'manager' THEN 80 ELSE 20 END;
+    v_target_rank := CASE lower(coalesce(p_role, ''))
+      WHEN 'owner' THEN 100 WHEN 'general_manager' THEN 90 WHEN 'manager' THEN 80
+      WHEN 'branch_manager' THEN 70 WHEN 'accountant' THEN 65 WHEN 'hall_manager' THEN 60
+      WHEN 'cashier' THEN 40 WHEN 'captain' THEN 35 WHEN 'host' THEN 35
+      WHEN 'kitchen' THEN 30 WHEN 'bar' THEN 30 WHEN 'pastry' THEN 30
+      WHEN 'station_staff' THEN 25 ELSE 20 END;
+    IF v_actor_rank <= v_target_rank THEN
+      RAISE EXCEPTION 'Permission denied: cannot create staff with equal or higher role' USING errcode = '42501';
+    END IF;
+  END IF;
+
+  IF p_initial_password IS NOT NULL AND length(trim(p_initial_password)) >= 6 THEN
+    v_plain_password := trim(p_initial_password);
+  ELSE
+    -- Server-generated strong random 10-char temporary password (returned once)
+    v_plain_password := substr(
+      regexp_replace(encode(gen_random_bytes(12), 'base64'), '[^A-Za-z0-9]', '', 'g'),
+      1, 10
+    );
+  END IF;
+
+  INSERT INTO public.staff_members (
+    id, restaurant_id, owner_id, name, username, phone, email, role,
+    job_title_name, allowed_screens, allowed_stations, effective_permissions,
+    invite_code, branch_id, branch_name, birth_date, is_active,
+    must_change_password, portal_password, portal_password_hash
+  ) VALUES (
+    v_staff_id, p_rest_id, v_uid, trim(p_name), lower(trim(p_username)),
+    coalesce(p_phone, ''), coalesce(p_email, ''), coalesce(p_role, 'station_staff'),
+    coalesce(p_job_title_name, ''), coalesce(p_allowed_screens, ARRAY[]::text[]),
+    coalesce(p_allowed_stations, ARRAY[]::text[]), coalesce(p_effective_permissions, '{}'::jsonb),
+    coalesce(p_invite_code, ''), coalesce(p_branch_id, ''), coalesce(p_branch_name, ''),
+    coalesce(p_birth_date, ''), coalesce(p_is_active, true),
+    coalesce(p_must_change_password, true), '', crypt(v_plain_password, gen_salt('bf', 10))
+  );
+
+  RETURN QUERY SELECT v_staff_id, v_plain_password;
+END;
+$$;
+
 GRANT EXECUTE ON FUNCTION public.verify_staff_portal_credentials(text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.update_staff_portal_password(uuid, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.is_valid_staff_portal_session(uuid, uuid, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.staff_load_workspace_secure(uuid, uuid, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.bind_staff_portal_auth_user(uuid, uuid, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.create_staff_member_secure(uuid, uuid, text, text, text, text, text, text, text[], text[], jsonb, text, text, text, text, boolean, boolean, text) TO authenticated;
 
--- 9) ROLLOUT STEP (Uncomment AFTER deploying updated frontend that calls staff_load_workspace_secure):
+-- 10) ROLLOUT STEP (Uncomment AFTER deploying updated frontend that calls staff_load_workspace_secure):
 -- REVOKE EXECUTE ON FUNCTION public.staff_load_workspace(uuid, uuid) FROM anon;
 -- REVOKE EXECUTE ON FUNCTION public.is_verified_portal_staff(uuid, uuid) FROM anon;
 

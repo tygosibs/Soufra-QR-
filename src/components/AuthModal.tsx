@@ -1982,7 +1982,7 @@ export function AuthModal({
                       type={showStaffPassword ? 'text' : 'password'}
                       value={staffPassword}
                       onChange={(e) => setStaffPassword(e.target.value)}
-                      placeholder={isEn ? 'Password (temp: 123456)' : 'كلمة المرور (المؤقتة: 123456)'}
+                      placeholder={isEn ? 'Password' : 'كلمة المرور'}
                       dir="ltr"
                       required
                       className="w-full ps-9 pe-10 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white"

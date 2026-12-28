@@ -857,7 +857,7 @@ export function StaffRbacTab() {
               </div>
               <div className="text-slate-900 dark:text-white">
                 Username: <strong>{qrMember.username}</strong> · Temp Pass:{' '}
-                <strong>{qrMember.tempPassword || '123456'}</strong>
+                <strong>{qrMember.tempPassword || (isEn ? '(Encrypted)' : '(مشفّرة)')}</strong>
               </div>
             </div>
 
