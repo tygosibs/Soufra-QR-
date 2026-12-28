@@ -18,6 +18,8 @@ SELECT
   name_en,
   tagline,
   tagline_en,
+  whatsapp_number,
+  subscribed_units,
   logo_url,
   active_theme,
   primary_color,

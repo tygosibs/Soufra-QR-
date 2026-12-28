@@ -583,6 +583,7 @@ interface AppContextValue {
   roleMode: ActiveRoleMode;
   setRoleMode: (mode: ActiveRoleMode) => void;
   activeStaffUser: StaffMember | null;
+  staffPortalToken: string | null;
   signInWithSupabase: (
     email: string,
     password: string,
@@ -866,7 +867,7 @@ interface AppContextValue {
     branchId?: string;
     branchName?: string;
   }) => Promise<CustomerProfile | null>;
-  lookupGuestByPhone: (restaurantId: string, phone: string) => Promise<CustomerProfile | null>;
+  lookupGuestByPhone: (restaurantId: string, phone: string, sessionToken?: string) => Promise<CustomerProfile | null>;
   toggleGuestFavorite: (restaurantId: string, phone: string, itemId: string) => Promise<string[]>;
   addMenuOffer: (offer: Omit<MenuOffer, 'id' | 'restaurantId' | 'sortOrder'>) => MenuOffer;
   toggleMenuOffer: (offerId: string) => void;
@@ -1134,6 +1135,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   activeStaffUserIdRef.current = activeStaffUserId;
   // In-memory staff portal session token (never persisted in localStorage)
   const staffPortalTokenRef = useRef<string | null>(null);
+  const [staffPortalToken, setStaffPortalToken] = useState<string | null>(null);
   const activeRestaurantIdRef = useRef<string>(activeRestaurantId);
   activeRestaurantIdRef.current = activeRestaurantId;
   const publicMenuRestIdRef = useRef<string | null>(publicMenuRestId);
@@ -2761,84 +2763,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const staffId = op.staffId || activeStaffUserIdRef.current;
       const hasAuth = Boolean(authUserIdRef.current);
 
+      const retryDelaysMs = [500, 2000];
+      const sleepMs = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
       try {
         if (op.type === 'guest_submit_order') {
           const order = op.payload as Order;
           if (!order || !isUuid(order.id)) return { ok: true };
-          const rpcRes = await supabase.rpc('guest_submit_order', {
-            p_rest_id: op.restaurantId,
-            p_order: order,
-            p_items: order.items || [],
-          });
-          if (!rpcRes.error && Boolean(rpcRes.data)) return { ok: true };
-
-          // Fallback to legacy direct insert if RPC not installed yet in Supabase
-          const fallbackPayload: Record<string, any> = {
-            id: order.id,
-            restaurant_id: op.restaurantId,
-            order_number: order.orderNumber,
-            customer_name: order.customerName,
-            customer_phone: order.customerPhone,
-            order_type: order.orderType,
-            branch_id: order.branchId || '',
-            branch_name: order.branchName || '',
-            hall_name: order.hallName || '',
-            table_number: order.tableNumber || '',
-            delivery_address: order.deliveryAddress || '',
-            notes: order.notes || '',
-            subtotal: order.subtotal,
-            service_charge: order.serviceCharge,
-            tax_amount: order.taxAmount,
-            discount_amount: order.discountAmount,
-            promo_code: order.promoCode || '',
-            total: order.total,
-            status: 'pending',
-            shift_id: order.shiftId && isUuid(order.shiftId) ? order.shiftId : null,
-          };
-          let ins = await supabase.from('orders').insert(fallbackPayload);
-          if (ins.error?.code === '23503') {
-            ins = await supabase.from('orders').insert({ ...fallbackPayload, shift_id: null });
-          }
-          if (ins.error) {
-            return {
-              ok: false,
-              permanent: isPermanentSyncFailure(ins.error.code, ins.error.message),
-              errorMsg: ins.error.message,
-            };
-          }
-          if (Array.isArray(order.items) && order.items.length > 0) {
-            const validItems = order.items
-              .filter((oi) => isUuid(oi.id))
-              .map((oi) => ({
-                id: oi.id,
-                order_id: order.id,
-                restaurant_id: op.restaurantId,
-                menu_item_id: isUuid(oi.menuItemId) ? oi.menuItemId : null,
-                station_key: oi.stationKey,
-                station_name: oi.stationNameAr,
-                item_name: oi.nameAr,
-                item_name_en: oi.nameEn,
-                size_name: oi.sizeName || '',
-                addon_names: oi.addonNames,
-                quantity: oi.quantity,
-                unit_price: oi.unitPrice,
-                line_total: oi.lineTotal,
-                notes: oi.notes || '',
-                guest_name: oi.guestName || '',
-                prep_state: 'pending',
-              }));
-            if (validItems.length > 0) {
-              const itemsIns = await supabase.from('order_items').upsert(validItems, { onConflict: 'id' });
-              if (itemsIns.error) {
-                return {
-                  ok: false,
-                  permanent: isPermanentSyncFailure(itemsIns.error.code, itemsIns.error.message),
-                  errorMsg: itemsIns.error.message,
-                };
-              }
+          let lastErrorMsg = 'guest_submit_order failed';
+          let isPerm = false;
+          for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
+            const rpcRes = await supabase.rpc('guest_submit_order', {
+              p_rest_id: op.restaurantId,
+              p_order: order,
+              p_items: order.items || [],
+            });
+            if (!rpcRes.error && Boolean(rpcRes.data)) return { ok: true };
+            lastErrorMsg = rpcRes.error?.message || 'guest_submit_order returned false';
+            isPerm = Boolean(rpcRes.error && isPermanentSyncFailure(rpcRes.error.code, rpcRes.error.message));
+            if (isPerm) break;
+            if (attempt < retryDelaysMs.length) {
+              await sleepMs(retryDelaysMs[attempt]);
             }
           }
-          return { ok: true };
+          // Never fall back to direct client INSERT into orders/order_items; keep queued in outbox
+          return {
+            ok: false,
+            permanent: isPerm,
+            errorMsg: lastErrorMsg,
+          };
         }
 
         if (op.type === 'guest_service_call') {
@@ -2850,33 +2803,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             callType: string;
           };
           if (!call || !isUuid(call.id)) return { ok: true };
-          const rpcRes = await supabase.rpc('guest_create_service_call', {
-            p_id: call.id,
-            p_rest_id: op.restaurantId,
-            p_hall_name: call.hallName || '',
-            p_table_number: call.tableNumber || '',
-            p_guest_name: call.guestName || 'Guest',
-            p_call_type: call.callType || 'call_waiter',
-          });
-          if (!rpcRes.error && Boolean(rpcRes.data)) return { ok: true };
-
-          const { error } = await supabase.from('service_calls').insert({
-            id: call.id,
-            restaurant_id: op.restaurantId,
-            hall_name: call.hallName || '',
-            table_number: call.tableNumber || '',
-            guest_name: call.guestName || 'Guest',
-            call_type: call.callType || 'call_waiter',
-            status: 'pending',
-          });
-          if (error) {
-            return {
-              ok: false,
-              permanent: isPermanentSyncFailure(error.code, error.message),
-              errorMsg: error.message,
-            };
+          let lastErrorMsg = 'guest_create_service_call failed';
+          let isPerm = false;
+          for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
+            const rpcRes = await supabase.rpc('guest_create_service_call', {
+              p_id: call.id,
+              p_rest_id: op.restaurantId,
+              p_hall_name: call.hallName || '',
+              p_table_number: call.tableNumber || '',
+              p_guest_name: call.guestName || 'Guest',
+              p_call_type: call.callType || 'call_waiter',
+            });
+            if (!rpcRes.error && Boolean(rpcRes.data)) return { ok: true };
+            lastErrorMsg = rpcRes.error?.message || 'guest_create_service_call returned false';
+            isPerm = Boolean(rpcRes.error && isPermanentSyncFailure(rpcRes.error.code, rpcRes.error.message));
+            if (isPerm) break;
+            if (attempt < retryDelaysMs.length) {
+              await sleepMs(retryDelaysMs[attempt]);
+            }
           }
-          return { ok: true };
+          // Never fall back to direct client INSERT into service_calls; keep queued in outbox
+          return {
+            ok: false,
+            permanent: isPerm,
+            errorMsg: lastErrorMsg,
+          };
         }
 
         if (op.type === 'update_order_item_prep') {
@@ -4304,6 +4255,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     if (supabase) await supabase.auth.signOut();
     activeStaffUserIdRef.current = null;
+    staffPortalTokenRef.current = null;
+    setStaffPortalToken(null);
     setActiveStaffUserId(null);
     setAuthUserId(null);
     setAuthEmail('');
@@ -5883,8 +5836,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           });
           const row = Array.isArray(data) ? data[0] : data;
           if (!error && row?.staff_id) {
-            staffPortalTokenRef.current = typeof row.portal_token === 'string' && row.portal_token ? row.portal_token : null;
+            const token = typeof row.portal_token === 'string' && row.portal_token ? row.portal_token : null;
+            staffPortalTokenRef.current = token;
+            setStaffPortalToken(token);
             resolvedRestId = row.restaurant_id;
+
+            // Bind Supabase Anonymous Auth UID so auth.uid()-based RLS policies work for staff portal sessions.
+            // Falls back gracefully to portal_token RPCs if Anonymous Auth is disabled in Supabase.
+            if (token && !authUserIdRef.current && supabase) {
+              try {
+                const anonRes = await supabase.auth.signInAnonymously();
+                if (!anonRes.error && anonRes.data?.user?.id) {
+                  await supabase.rpc('bind_staff_portal_auth_user', {
+                    p_rest_id: row.restaurant_id,
+                    p_staff_id: row.staff_id,
+                    p_portal_token: token,
+                  });
+                } else if (anonRes.error) {
+                  console.warn(
+                    '[TYGOS Auth] Anonymous Sign-In unavailable for staff portal RLS binding:',
+                    anonRes.error.message,
+                  );
+                }
+              } catch (bindErr) {
+                console.warn('[TYGOS Auth] Staff portal anonymous binding skipped:', bindErr);
+              }
+            }
             matchedMember = {
               id: row.staff_id,
               restaurantId: row.restaurant_id,
@@ -8517,22 +8494,48 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const lookupGuestByPhone = useCallback(
-    async (restaurantId: string, phone: string): Promise<CustomerProfile | null> => {
+    async (
+      restaurantId: string,
+      phone: string,
+      sessionToken?: string,
+    ): Promise<CustomerProfile | null> => {
       const cleanPhone = phone.trim();
       if (!cleanPhone) return null;
 
       if (supabase && isUuid(restaurantId)) {
         try {
-          const { data } = await supabase.rpc('lookup_guest_profile', {
-            p_rest_id: restaurantId,
-            p_phone: cleanPhone,
-          });
-          const row = Array.isArray(data) ? data[0] : data;
+          let row: Record<string, any> | null = null;
+          let shouldFallbackLegacy = !sessionToken;
+
+          if (sessionToken) {
+            const secured = await supabase.rpc('guest_lookup_profile', {
+              p_rest_id: restaurantId,
+              p_phone: cleanPhone,
+              p_session_token: sessionToken,
+            });
+            if (!secured.error) {
+              row = (Array.isArray(secured.data) ? secured.data[0] : secured.data) || null;
+              shouldFallbackLegacy = false;
+            } else if (secured.error.code === 'PGRST202') {
+              // Migration 20260103 not yet executed on live DB
+              shouldFallbackLegacy = true;
+            }
+          }
+
+          if (!row && shouldFallbackLegacy) {
+            const { data } = await supabase.rpc('lookup_guest_profile', {
+              p_rest_id: restaurantId,
+              p_phone: cleanPhone,
+            });
+            row = (Array.isArray(data) ? data[0] : data) || null;
+          }
+
           if (row && (row.id || row.full_name !== undefined)) {
             const profile: CustomerProfile = {
               id: row.id || `guest_${cleanPhone.replace(/\D/g, '')}`,
               restaurantId: row.restaurant_id || restaurantId,
               fullName: row.full_name || '',
+              // guest_lookup_profile intentionally omits phone echo; keep locally entered value
               phone: row.phone || cleanPhone,
               gender: row.gender === 'male' || row.gender === 'female' ? row.gender : '',
               ageGroup: row.age_group || undefined,
@@ -10005,6 +10008,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     roleMode,
     setRoleMode,
     activeStaffUser,
+    staffPortalToken,
     signInWithSupabase,
     signUpWithSupabase,
     registerNewRestaurantOwner,

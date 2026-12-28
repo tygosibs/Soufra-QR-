@@ -27,6 +27,8 @@ import {
   Eye,
   Calendar,
   Gift,
+  AlertTriangle,
+  RefreshCw,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { DEFAULT_MENU_STUDIO, useApp } from '../../contexts/AppContext';
@@ -39,6 +41,7 @@ import {
   normalizeTypographyConfig,
 } from '../../data/typographyCatalog';
 import { buildWhatsAppReceiptText, buildWhatsAppShareUrl } from '../../lib/thermalPrinter';
+import { supabase } from '../../lib/supabaseClient';
 import { CustomerProfile, ItemSize, MenuItem, OrderType, ThemeId } from '../../types/soufra';
 import { resolvePolaritySafeThemeColors } from '../../lib/contrastGuard';
 import { SmartMediaFrame } from '../SmartMediaFrame';
@@ -94,6 +97,8 @@ export function PublicQrMenuView({
     createServiceCall,
     updateThemeSettings,
     setActiveBranchId,
+    pendingSyncCount,
+    forceSyncNow,
   } = useApp();
   const isEn = lang === 'en';
 
@@ -170,7 +175,62 @@ export function PublicQrMenuView({
   const menuCanvasRef = useRef<HTMLDivElement | null>(null);
   const trackedRestViewRef = useRef<string>('');
 
+  const [guestSessionToken, setGuestSessionToken] = useState<string>('');
   const guestStorageKey = `soufra_guest_${activeRestaurant.id}`;
+  const guestSessionStorageKey = `soufra_guest_session_${activeRestaurant.id}_${(tableNumber || 'GENERAL').trim().toUpperCase()}`;
+
+  useEffect(() => {
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    if (previewMode || isDemoRestaurant || !supabase || !uuidRegex.test(activeRestaurant.id)) {
+      return;
+    }
+    let cancelled = false;
+    try {
+      const raw = localStorage.getItem(guestSessionStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { token?: string; expiresAt?: string };
+        const expMs = parsed.expiresAt ? Date.parse(parsed.expiresAt) : 0;
+        if (parsed.token && parsed.token.length >= 16 && expMs > Date.now() + 60_000) {
+          setGuestSessionToken(parsed.token);
+          return;
+        }
+      }
+    } catch {
+      // ignore invalid cache
+    }
+
+    void (async () => {
+      try {
+        const { data, error } = await supabase.rpc('open_guest_table_session', {
+          p_rest_id: activeRestaurant.id,
+          p_table_number: (tableNumber || 'GENERAL').trim() || 'GENERAL',
+          p_hall_name: initialHall || '',
+        });
+        if (cancelled || error) return;
+        const row = Array.isArray(data) ? data[0] : data;
+        if (row?.guest_token) {
+          setGuestSessionToken(String(row.guest_token));
+          try {
+            localStorage.setItem(
+              guestSessionStorageKey,
+              JSON.stringify({
+                token: String(row.guest_token),
+                expiresAt: row.expires_at ? String(row.expires_at) : new Date(Date.now() + 4 * 60 * 60 * 1000).toISOString(),
+              }),
+            );
+          } catch {
+            // ignore storage quota
+          }
+        }
+      } catch {
+        // ignore if RPC not yet migrated
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeRestaurant.id, guestSessionStorageKey, initialHall, isDemoRestaurant, previewMode, tableNumber]);
 
   useEffect(() => {
     try {
@@ -836,7 +896,11 @@ export function PublicQrMenuView({
     setGuestAuthBusy(true);
     setGuestAuthError('');
     try {
-      const found = await lookupGuestByPhone(activeRestaurant.id, guestFormPhone.trim());
+      const found = await lookupGuestByPhone(
+        activeRestaurant.id,
+        guestFormPhone.trim(),
+        guestSessionToken || undefined,
+      );
       if (!found) {
         setGuestAuthError(
           isEn
@@ -1821,6 +1885,27 @@ export function PublicQrMenuView({
         {/* In-Feed Featured Promo Showcase Cards */}
         {inFeedOffers.length > 0 && (
           <div className="space-y-3">{inFeedOffers.map(renderOfferCard)}</div>
+        )}
+
+        {pendingSyncCount > 0 && !previewMode && (
+          <div className="p-3 rounded-xl bg-amber-500/95 text-slate-950 text-xs font-semibold flex flex-wrap items-center justify-between gap-2 shadow-sm">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>
+                {isEn
+                  ? 'Order not sent yet — retrying automatically'
+                  : 'الطلب لم يُرسل — جارٍ إعادة المحاولة'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void forceSyncNow()}
+              className="px-3 py-1 rounded-lg bg-slate-950 text-amber-300 font-bold inline-flex items-center gap-1.5 hover:bg-slate-900 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>{isEn ? 'Try Now' : 'حاول الآن'}</span>
+            </button>
+          </div>
         )}
 
         {serviceToast && (

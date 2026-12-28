@@ -283,11 +283,78 @@ BEGIN
 END;
 $$;
 
+-- 8) Bind Supabase Anonymous Auth UID to staff_members after portal login
+-- Allows all existing RLS policies using auth.uid() / staff_has_permission()
+-- to work seamlessly for Staff Portal sessions without relaxing RLS.
+CREATE OR REPLACE FUNCTION public.bind_staff_portal_auth_user(
+  p_rest_id uuid,
+  p_staff_id uuid,
+  p_portal_token text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_current_uid uuid;
+BEGIN
+  IF v_uid IS NULL THEN
+    RETURN false;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.staff_portal_sessions ps
+    JOIN public.staff_members s ON s.id = ps.staff_id
+    WHERE ps.token = p_portal_token
+      AND ps.staff_id = p_staff_id
+      AND ps.restaurant_id = p_rest_id
+      AND ps.expires_at > now()
+      AND s.is_active = true
+      AND (
+        s.suspended_type = ''
+        OR (s.suspended_type = 'timed' AND s.suspended_until IS NOT NULL AND s.suspended_until <= now())
+      )
+  ) THEN
+    RETURN false;
+  END IF;
+
+  SELECT user_id INTO v_current_uid
+  FROM public.staff_members
+  WHERE id = p_staff_id AND restaurant_id = p_rest_id;
+
+  -- Safe binding: allow binding when unlinked, or refreshing when the previous UID was anonymous
+  -- (never overwrite an owner/permanent Auth user link unless it already matches v_uid).
+  IF v_current_uid IS NULL OR v_current_uid = v_uid THEN
+    UPDATE public.staff_members
+    SET user_id = v_uid,
+        last_login_at = now()
+    WHERE id = p_staff_id AND restaurant_id = p_rest_id;
+    RETURN true;
+  END IF;
+
+  -- Allow re-binding when the previously linked auth.users row is anonymous (staff switching device)
+  IF EXISTS (SELECT 1 FROM auth.users u WHERE u.id = v_current_uid AND coalesce(u.is_anonymous, false) = true) THEN
+    UPDATE public.staff_members
+    SET user_id = v_uid,
+        last_login_at = now()
+    WHERE id = p_staff_id AND restaurant_id = p_rest_id;
+    RETURN true;
+  END IF;
+
+  RETURN false;
+END;
+$$;
+
 GRANT EXECUTE ON FUNCTION public.verify_staff_portal_credentials(text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.update_staff_portal_password(uuid, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.is_valid_staff_portal_session(uuid, uuid, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.staff_load_workspace_secure(uuid, uuid, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.bind_staff_portal_auth_user(uuid, uuid, text) TO authenticated;
 
--- 8) ROLLOUT STEP (Uncomment AFTER deploying updated frontend that calls staff_load_workspace_secure):
+-- 9) ROLLOUT STEP (Uncomment AFTER deploying updated frontend that calls staff_load_workspace_secure):
 -- REVOKE EXECUTE ON FUNCTION public.staff_load_workspace(uuid, uuid) FROM anon;
 -- REVOKE EXECUTE ON FUNCTION public.is_verified_portal_staff(uuid, uuid) FROM anon;
+

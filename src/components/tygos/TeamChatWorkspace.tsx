@@ -56,6 +56,7 @@ export function TeamChatWorkspace({ compact = false }: TeamChatWorkspaceProps) {
     lang,
     activeRestaurant,
     activeStaffUser,
+    staffPortalToken,
     isSuperAdmin,
     staff,
     orders,
@@ -133,6 +134,7 @@ export function TeamChatWorkspace({ compact = false }: TeamChatWorkspaceProps) {
     const res = await loadBranchChatWorkspace({
       restaurantId: activeRestaurant.id,
       staffId: activeStaffUser?.id,
+      portalToken: staffPortalToken,
       branchId: resolvedBranchId,
       ownerName: activeRestaurant.ownerName || (isEn ? 'Owner' : 'المالك'),
       actorName: actorNameFallback,
@@ -154,6 +156,7 @@ export function TeamChatWorkspace({ compact = false }: TeamChatWorkspaceProps) {
     activeRestaurant.id,
     activeRestaurant.ownerName,
     activeStaffUser?.id,
+    staffPortalToken,
     actorNameFallback,
     actorRoleFallback,
     isEn,
@@ -281,6 +284,7 @@ export function TeamChatWorkspace({ compact = false }: TeamChatWorkspaceProps) {
     const created = await openOrCreateBranchThread({
       restaurantId: activeRestaurant.id,
       staffId: activeStaffUser?.id,
+      portalToken: staffPortalToken,
       branchId: resolvedBranchId,
       threadType: 'direct',
       titleAr: colleague.name,
@@ -301,6 +305,7 @@ export function TeamChatWorkspace({ compact = false }: TeamChatWorkspaceProps) {
     const created = await openOrCreateBranchThread({
       restaurantId: activeRestaurant.id,
       staffId: activeStaffUser?.id,
+      portalToken: staffPortalToken,
       branchId: resolvedBranchId,
       threadType: 'management',
       titleAr: newMgmtTitleAr.trim(),
@@ -337,6 +342,7 @@ export function TeamChatWorkspace({ compact = false }: TeamChatWorkspaceProps) {
       const sent = await sendBranchChatMessage({
         restaurantId: activeRestaurant.id,
         staffId: activeStaffUser?.id,
+        portalToken: staffPortalToken,
         branchId: resolvedBranchId,
         threadId: selectedThread.id,
         content: draft,
@@ -363,6 +369,7 @@ export function TeamChatWorkspace({ compact = false }: TeamChatWorkspaceProps) {
     const updated = await reactToBranchMessage({
       restaurantId: activeRestaurant.id,
       staffId: activeStaffUser?.id,
+      portalToken: staffPortalToken,
       branchId: resolvedBranchId,
       messageId: msgId,
       emoji,
