@@ -666,18 +666,15 @@ export function TopNav({
                 referrerPolicy="no-referrer"
                 className="w-8 h-8 object-contain bg-transparent shrink-0"
               />
-              <span
-                className="text-sm sm:text-base font-extrabold tracking-tight text-[#0B1E4B] dark:text-[#F5EDE0] whitespace-nowrap truncate max-w-[130px] sm:max-w-[190px]"
-                style={{
-                  fontFamily: isPublicLandingRoute ? 'var(--soufra-heading-font)' : undefined,
-                  color: landingCustomNavColors ? landingCustomNavColors.headingHex : undefined,
-                }}
-              >
-                {currentRoute === 'landing'
-                  ? isEn
-                    ? 'TYGOS'
-                    : 'تايجوس'
-                  : currentRoute === 'unit' && activeUnitSpec
+              {currentRoute !== 'landing' && (
+                <span
+                  className="text-sm sm:text-base font-extrabold tracking-tight text-[#0B1E4B] dark:text-[#F5EDE0] whitespace-nowrap truncate max-w-[130px] sm:max-w-[190px]"
+                  style={{
+                    fontFamily: isPublicLandingRoute ? 'var(--soufra-heading-font)' : undefined,
+                    color: landingCustomNavColors ? landingCustomNavColors.headingHex : undefined,
+                  }}
+                >
+                  {currentRoute === 'unit' && activeUnitSpec
                     ? activeUnitSpec.id === 'soufra'
                       ? isEn
                         ? 'Soufra QR'
@@ -688,7 +685,8 @@ export function TopNav({
                     : isEn
                       ? 'Soufra QR'
                       : 'سفرة QR'}
-              </span>
+                </span>
+              )}
             </button>
           </div>
 
@@ -893,19 +891,21 @@ export function TopNav({
               <button
                 type="button"
                 onClick={() => onNavigate(isSuperAdmin ? 'superadmin' : 'admin')}
-                className="px-2.5 sm:px-3.5 py-2 text-xs font-extrabold rounded-xl bg-[#0F2354] text-[#F5EDE0] dark:bg-[#F97316] dark:text-[#081536] hover:opacity-90 transition-opacity inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                title={isEn ? 'Dashboard' : 'لوحة التحكم'}
+                aria-label={isEn ? 'Dashboard' : 'لوحة التحكم'}
+                className="p-2.5 rounded-xl bg-[#0F2354] text-[#F5EDE0] dark:bg-[#F97316] dark:text-[#081536] hover:opacity-90 transition-opacity inline-flex items-center justify-center shrink-0"
               >
-                <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">{isEn ? 'Dashboard' : 'لوحة التحكم'}</span>
+                <LayoutDashboard className="w-4 h-4 shrink-0" />
               </button>
             ) : isTygosPublic && onOpenAuth ? (
               <button
                 type="button"
                 onClick={() => onOpenAuth('signin')}
-                className="px-2.5 sm:px-3.5 py-2 text-xs font-extrabold rounded-xl bg-[#0F2354] text-[#F5EDE0] dark:bg-[#F97316] dark:text-[#081536] hover:opacity-90 transition-opacity inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                title={isEn ? 'Sign In' : 'دخول المنصة'}
+                aria-label={isEn ? 'Sign In' : 'دخول المنصة'}
+                className="p-2.5 rounded-xl bg-[#0F2354] text-[#F5EDE0] dark:bg-[#F97316] dark:text-[#081536] hover:opacity-90 transition-opacity inline-flex items-center justify-center shrink-0"
               >
-                <LogIn className="w-3.5 h-3.5 shrink-0" />
-                <span>{isEn ? 'Sign In' : 'دخول المنصة'}</span>
+                <LogIn className="w-4 h-4 shrink-0" />
               </button>
             ) : (
               <button

@@ -364,9 +364,6 @@ export const TigoAssistantWidget: React.FC<TigoAssistantWidgetProps> = ({
               className="w-full h-full object-contain pointer-events-none tygos-mascot-contour"
             />
           </div>
-          <span className="px-2 py-0.5 rounded-md bg-[#0E2356] text-[#FAF6EE] dark:bg-[#F97316] dark:text-slate-950 text-[10px] font-extrabold shadow-sm whitespace-nowrap pointer-events-none">
-            {isEn ? 'Tigo' : 'تيجو'}
-          </span>
         </button>
       )}
 

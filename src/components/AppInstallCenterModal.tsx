@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  Clock,
   Download,
   ExternalLink,
   Monitor,
@@ -41,7 +42,7 @@ export function AppInstallCenterModal({
   onClose,
   updateState,
 }: AppInstallCenterModalProps) {
-  const { isIosSafari } = usePWAInstall();
+  const { isInstallable, isIosSafari, promptInstall } = usePWAInstall();
   const [showIosSteps, setShowIosSteps] = useState(isIosSafari);
 
   if (!open || typeof document === 'undefined') return null;
@@ -51,7 +52,7 @@ export function AppInstallCenterModal({
       className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-[#081536]/65 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label={isEn ? 'Download TYGOS Apps' : 'تنزيل تطبيق تايجوس'}
+      aria-label={isEn ? 'Download App' : 'تنزيل التطبيق'}
       onClick={onClose}
     >
       <div
@@ -66,7 +67,7 @@ export function AppInstallCenterModal({
             </div>
             <div className="min-w-0">
               <h2 className="text-sm sm:text-base font-extrabold truncate">
-                {isEn ? 'Download TYGOS App' : 'تنزيل تطبيق تايجوس'}
+                {isEn ? 'Download App' : 'تنزيل التطبيق'}
               </h2>
               <p className="text-[11px] text-slate-600 dark:text-[#C9BDA8] truncate">
                 {isEn
@@ -122,11 +123,13 @@ export function AppInstallCenterModal({
             </div>
           )}
 
-          {/* 4 Unified Platforms in exact requested order: Android -> iOS/iPad -> Linux -> Windows Desktop */}
+          {/* 4 Unified Platforms: Android -> iPhone & iPad -> Linux -> Windows Desktop */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {PLATFORM_DOWNLOAD_SPECS.map((spec) => {
               const Icon = getPlatformIcon(spec.id);
               const isIos = spec.id === 'ios';
+              const hasRealFile = Boolean(spec.downloadUrl && !isIos);
+
               return (
                 <div
                   key={spec.id}
@@ -155,7 +158,7 @@ export function AppInstallCenterModal({
                       <Share2 className="w-3.5 h-3.5" />
                       <span>{isEn ? spec.actionEn : spec.actionAr}</span>
                     </button>
-                  ) : (
+                  ) : hasRealFile ? (
                     <a
                       href={spec.downloadUrl}
                       target="_blank"
@@ -166,6 +169,20 @@ export function AppInstallCenterModal({
                       <span>{isEn ? spec.actionEn : spec.actionAr}</span>
                       <ExternalLink className="w-3 h-3 opacity-60" />
                     </a>
+                  ) : isInstallable ? (
+                    <button
+                      type="button"
+                      onClick={() => void promptInstall()}
+                      className="w-full py-2.5 px-3 rounded-xl bg-[#0F2354] text-[#F5EDE0] dark:bg-[#152E6B] dark:border dark:border-[#2B4A96] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 hover:border-[#EA6A10] transition-all"
+                    >
+                      <Download className="w-3.5 h-3.5 text-[#F97316]" />
+                      <span>{isEn ? 'Install Now' : 'تثبيت الآن'}</span>
+                    </button>
+                  ) : (
+                    <div className="w-full py-2.5 px-3 rounded-xl border border-[#DDD0B8] dark:border-[#254185] bg-[#F5EEE1]/70 dark:bg-[#0F2354] text-[11px] font-bold text-slate-600 dark:text-[#C9BDA8] inline-flex items-center justify-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-[#EA6A10] shrink-0" />
+                      <span>{isEn ? 'Installer coming soon' : 'الملف المستقل قريباً'}</span>
+                    </div>
                   )}
                 </div>
               );
@@ -182,8 +199,8 @@ export function AppInstallCenterModal({
               <ol className="list-decimal list-inside space-y-1 text-[11px] text-slate-700 dark:text-[#EDE3D2] leading-relaxed">
                 <li>
                   {isEn
-                    ? 'Open the official link in Safari.'
-                    : 'افتح الرابط الرسمي من متصفح سفاري.'}
+                    ? 'Open this site in Safari.'
+                    : 'افتح الموقع من متصفح سفاري.'}
                 </li>
                 <li>
                   {isEn
@@ -199,20 +216,15 @@ export function AppInstallCenterModal({
             </div>
           )}
 
-          {/* Footer metadata */}
-          <div className="pt-2 border-t border-[#DDD0B8] dark:border-[#254185] flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-[#B9AC96]">
+          <div className="pt-2 border-t border-[#DDD0B8] dark:border-[#254185] flex items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-[#B9AC96]">
+            <span>
+              {isEn
+                ? 'One app identity with automatic updates.'
+                : 'تطبيق موحد مع تحديث تلقائي مستمر.'}
+            </span>
             <span className="font-mono font-bold" dir="ltr">
               v{APP_DISTRIBUTION.version}
             </span>
-            <a
-              href={APP_DISTRIBUTION.githubLatestReleaseUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 font-extrabold text-[#EA6A10] hover:underline"
-            >
-              <span>{isEn ? 'All Releases' : 'صفحة الإصدارات الرسمية'}</span>
-              <ExternalLink className="w-3 h-3" />
-            </a>
           </div>
         </div>
       </div>
