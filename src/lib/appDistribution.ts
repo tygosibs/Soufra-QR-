@@ -6,14 +6,14 @@ export const APP_DISTRIBUTION = {
   nameEn: 'TYGOS',
   version: '2026.12.1',
   canonicalWebUrl: 'https://saas.tygos.workers.dev',
-  githubRepoUrl: 'https://github.com/tygosibs/Tygos',
-  githubLatestReleaseUrl: 'https://github.com/tygosibs/Tygos/releases/latest',
+  githubRepoUrl: 'https://github.com/tygosibs/Soufra-QR-',
+  githubLatestReleaseUrl: 'https://github.com/tygosibs/Soufra-QR-/releases/latest',
   // Unified permanent download links — the URL never changes between releases.
   downloads: {
-    android: 'https://github.com/tygosibs/Tygos/releases/latest/download/TYGOS-Android.apk',
+    android: 'https://github.com/tygosibs/Soufra-QR-/releases/latest/download/TYGOS-Android.apk',
     ios: 'https://saas.tygos.workers.dev/',
-    linux: 'https://github.com/tygosibs/Tygos/releases/latest/download/TYGOS-Linux.AppImage',
-    windows: 'https://github.com/tygosibs/Tygos/releases/latest/download/TYGOS-Windows-Setup.exe',
+    linux: 'https://github.com/tygosibs/Soufra-QR-/releases/latest/download/TYGOS-Linux.AppImage',
+    windows: 'https://github.com/tygosibs/Soufra-QR-/releases/latest/download/TYGOS-Windows-Setup.exe',
   },
 } as const;
 

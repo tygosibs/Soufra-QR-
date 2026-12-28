@@ -9,8 +9,8 @@ An integrated cloud hospitality ecosystem for restaurants, cafes, hotels, and re
 ## 1. الروابط الرسمية | Official Links
 
 - **الموقع الرسمي (الإنتاج)**: https://saas.tygos.workers.dev
-- **مستودع GitHub**: https://github.com/tygosibs/Tygos
-- **أحدث الإصدارات (ثابت لا يتغير)**: https://github.com/tygosibs/Tygos/releases/latest
+- **مستودع GitHub**: https://github.com/tygosibs/Soufra-QR-
+- **أحدث الإصدارات (ثابت لا يتغير)**: https://github.com/tygosibs/Soufra-QR-/releases/latest
 - **لوحة قاعدة البيانات (Supabase)**: https://supabase.com/dashboard/project/nqittyufcmylatplnhki
 - **محرر SQL في Supabase**: https://supabase.com/dashboard/project/nqittyufcmylatplnhki/sql/new
 - **إعدادات روابط المصادقة (Auth URLs)**: https://supabase.com/dashboard/project/nqittyufcmylatplnhki/auth/url-configuration
@@ -63,9 +63,9 @@ npm run build    # بناء نسخة الإنتاج داخل مجلد dist/
 4. **الكمبيوتر (ويندوز)** — أجهزة الكاشير المكتبية (`TYGOS-Windows-Setup.exe`)
 
 ### الروابط الثابتة (لا تتغير بين الإصدارات)
-- `https://github.com/tygosibs/Tygos/releases/latest/download/TYGOS-Android.apk`
-- `https://github.com/tygosibs/Tygos/releases/latest/download/TYGOS-Linux.AppImage`
-- `https://github.com/tygosibs/Tygos/releases/latest/download/TYGOS-Windows-Setup.exe`
+- `https://github.com/tygosibs/Soufra-QR-/releases/latest/download/TYGOS-Android.apk`
+- `https://github.com/tygosibs/Soufra-QR-/releases/latest/download/TYGOS-Linux.AppImage`
+- `https://github.com/tygosibs/Soufra-QR-/releases/latest/download/TYGOS-Windows-Setup.exe`
 
 ### كيف يعمل التحديث التلقائي بدون إعادة التثبيت؟
 - **الويب وتطبيقات الهاتف (`capacitor.config.json` + PWA)**: تتحقق تلقائياً من `/version.json` ومن Service Worker عند فتح التطبيق أو العودة إليه، وعند وجود تحديث جديد تظهر **علامة داونلود/تحديث + رسالة «يوجد تحديث جديد — برجاء التحديث الآن»**.
