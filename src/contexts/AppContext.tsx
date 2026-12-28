@@ -2311,30 +2311,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const hydrateStaffWorkspaceRpc = useCallback(
     async (restId: string, staffId: string) => {
       if (!supabase || !isUuid(restId) || !isUuid(staffId)) return false;
+      if (!staffPortalTokenRef.current) return false;
       try {
-        let data: unknown = null;
-        let error: { message?: string; code?: string } | null = null;
-        if (staffPortalTokenRef.current) {
-          const secRes = await supabase.rpc('staff_load_workspace_secure', {
-            p_rest_id: restId,
-            p_staff_id: staffId,
-            p_portal_token: staffPortalTokenRef.current,
-          });
-          if (!secRes.error && secRes.data) {
-            data = secRes.data;
-          } else {
-            error = secRes.error;
-          }
-        }
-        // Backward-compatible fallback until migration 20260102_staff_portal_security.sql is executed on live Supabase
-        if (!data && (!error || error.code === 'PGRST202' || (error.message || '').includes('does not exist'))) {
-          const legacyRes = await supabase.rpc('staff_load_workspace', {
-            p_rest_id: restId,
-            p_staff_id: staffId,
-          });
-          data = legacyRes.data;
-          error = legacyRes.error;
-        }
+        const { data, error } = await supabase.rpc('staff_load_workspace_secure', {
+          p_rest_id: restId,
+          p_staff_id: staffId,
+          p_portal_token: staffPortalTokenRef.current,
+        });
         if (error || !data || typeof data !== 'object') return false;
         const payload = data as Record<string, any>;
         const hallMap = new Map<string, { nameAr: string; nameEn: string }>();
@@ -5801,95 +5784,92 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ) || null;
       const targetRest = matchedTargetRest || activeRestaurant;
 
-      const isOfflineOrDemo =
-        !supabase ||
-        isTygosDemoWriteBlocked() ||
-        (matchedTargetRest ? !isRealTenantUuid(matchedTargetRest.id) : !needle);
-
       let matchedMember: StaffMember | null = null;
       let resolvedRestId = targetRest.id;
 
-      if (isOfflineOrDemo) {
-        const localMember = allStaff.find(
-          (s) =>
-            s.restaurantId === targetRest.id &&
-            s.username.toLowerCase() === username.trim().toLowerCase(),
-        );
-        if (!localMember || !localMember.tempPassword || password !== localMember.tempPassword) {
-          return {
-            ok: false,
-            error:
-              lang === 'en'
-                ? 'Invalid username or password for this establishment.'
-                : 'اسم المستخدم أو كلمة المرور غير صحيحة لهذه المنشأة.',
-          };
-        }
-        matchedMember = localMember;
-      } else if (supabase && needle) {
-        // Always authenticate live tenants on the server; never fall back to local password comparison.
-        try {
-          const { data, error } = await supabase.rpc('verify_staff_portal_credentials', {
-            p_portal: restaurantPortalOrSlug.trim(),
-            p_username: username.trim(),
-            p_password: password,
-          });
-          const row = Array.isArray(data) ? data[0] : data;
-          if (!error && row?.staff_id) {
-            const token = typeof row.portal_token === 'string' && row.portal_token ? row.portal_token : null;
-            staffPortalTokenRef.current = token;
-            setStaffPortalToken(token);
-            resolvedRestId = row.restaurant_id;
+      if (!supabase || !needle) {
+        return {
+          ok: false,
+          error:
+            lang === 'en'
+              ? 'Server connection is required to sign in to the staff portal. Please sign in again.'
+              : 'يتطلب دخول بوابة الموظفين اتصالاً مباشراً بالسيرفر. يرجى إعادة تسجيل الدخول.',
+        };
+      }
 
-            // Bind Supabase Anonymous Auth UID so auth.uid()-based RLS policies work for staff portal sessions.
-            // Falls back gracefully to portal_token RPCs if Anonymous Auth is disabled in Supabase.
-            if (token && !authUserIdRef.current && supabase) {
-              try {
-                const anonRes = await supabase.auth.signInAnonymously();
-                if (!anonRes.error && anonRes.data?.user?.id) {
-                  await supabase.rpc('bind_staff_portal_auth_user', {
-                    p_rest_id: row.restaurant_id,
-                    p_staff_id: row.staff_id,
-                    p_portal_token: token,
-                  });
-                } else if (anonRes.error) {
-                  console.warn(
-                    '[TYGOS Auth] Anonymous Sign-In unavailable for staff portal RLS binding:',
-                    anonRes.error.message,
-                  );
-                }
-              } catch (bindErr) {
-                console.warn('[TYGOS Auth] Staff portal anonymous binding skipped:', bindErr);
-              }
-            }
-            matchedMember = {
-              id: row.staff_id,
-              restaurantId: row.restaurant_id,
-              name: row.name,
-              username: row.username,
-              email: row.email || '',
-              phone: row.phone || '',
-              role: (row.role === 'custom' ? 'station_staff' : row.role || 'station_staff') as StaffMember['role'],
-              jobTitleAr: row.job_title_name || 'موظف',
-              jobTitleEn: row.job_title_name || 'Staff',
-              allowedStations: Array.isArray(row.allowed_stations) ? row.allowed_stations : [],
-              allowedScreens: Array.isArray(row.allowed_screens) ? row.allowed_screens : [],
-              permissions: { ...FULL_PERMISSIONS, ...(row.effective_permissions || {}) },
-              hallId: row.hall_id || undefined,
-              branchId: row.branch_id || undefined,
-              branchName: row.branch_name || undefined,
-              tempPassword: password,
-              mustChangePassword: Boolean(row.must_change_password),
-              isActive: row.is_active ?? true,
-              suspendedType: (row.suspended_type || '') as StaffMember['suspendedType'],
-              lastLoginAt: new Date().toISOString(),
+      // Always authenticate on the server and require a valid portal_token.
+      try {
+        const { data, error } = await supabase.rpc('verify_staff_portal_credentials', {
+          p_portal: restaurantPortalOrSlug.trim(),
+          p_username: username.trim(),
+          p_password: password,
+        });
+        const row = Array.isArray(data) ? data[0] : data;
+        if (!error && row?.staff_id) {
+          const token = typeof row.portal_token === 'string' && row.portal_token ? row.portal_token : null;
+          if (!token) {
+            staffPortalTokenRef.current = null;
+            setStaffPortalToken(null);
+            return {
+              ok: false,
+              error:
+                lang === 'en'
+                  ? 'No session token was returned from the server. Please sign in again.'
+                  : 'لم يتم استلام رمز الجلسة (portal_token) من السيرفر. يرجى إعادة تسجيل الدخول.',
             };
-            setAllStaff((prev) =>
-              prev.some((s) => s.id === matchedMember!.id) ? prev : [...prev, matchedMember!],
-            );
           }
-        } catch {
-          // ignore RPC fallback failure
+          staffPortalTokenRef.current = token;
+          setStaffPortalToken(token);
+          resolvedRestId = row.restaurant_id;
+
+          // Bind Supabase Anonymous Auth UID so auth.uid()-based RLS policies work for staff portal sessions.
+          if (!authUserIdRef.current && supabase) {
+            try {
+              const anonRes = await supabase.auth.signInAnonymously();
+              if (!anonRes.error && anonRes.data?.user?.id) {
+                await supabase.rpc('bind_staff_portal_auth_user', {
+                  p_rest_id: row.restaurant_id,
+                  p_staff_id: row.staff_id,
+                  p_portal_token: token,
+                });
+              } else if (anonRes.error) {
+                console.warn(
+                  '[TYGOS Auth] Anonymous Sign-In unavailable for staff portal RLS binding:',
+                  anonRes.error.message,
+                );
+              }
+            } catch (bindErr) {
+              console.warn('[TYGOS Auth] Staff portal anonymous binding skipped:', bindErr);
+            }
+          }
+          matchedMember = {
+            id: row.staff_id,
+            restaurantId: row.restaurant_id,
+            name: row.name,
+            username: row.username,
+            email: row.email || '',
+            phone: row.phone || '',
+            role: (row.role === 'custom' ? 'station_staff' : row.role || 'station_staff') as StaffMember['role'],
+            jobTitleAr: row.job_title_name || 'موظف',
+            jobTitleEn: row.job_title_name || 'Staff',
+            allowedStations: Array.isArray(row.allowed_stations) ? row.allowed_stations : [],
+            allowedScreens: Array.isArray(row.allowed_screens) ? row.allowed_screens : [],
+            permissions: { ...FULL_PERMISSIONS, ...(row.effective_permissions || {}) },
+            hallId: row.hall_id || undefined,
+            branchId: row.branch_id || undefined,
+            branchName: row.branch_name || undefined,
+            tempPassword: password,
+            mustChangePassword: Boolean(row.must_change_password),
+            isActive: row.is_active ?? true,
+            suspendedType: (row.suspended_type || '') as StaffMember['suspendedType'],
+            lastLoginAt: new Date().toISOString(),
+          };
+          setAllStaff((prev) =>
+            prev.some((s) => s.id === matchedMember!.id) ? prev : [...prev, matchedMember!],
+          );
         }
+      } catch {
+        // Server verification failed — never fall back to local credentials
       }
 
       if (!matchedMember) {
@@ -6347,7 +6327,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         mustChangePassword: Boolean(matchedMember.mustChangePassword),
       };
     },
-    [activeRestaurant, allStaff, hydrateStaffWorkspaceRpc, lang, restaurants],
+    [activeRestaurant, hydrateStaffWorkspaceRpc, lang, restaurants],
   );
 
   const changeStaffPassword = useCallback(

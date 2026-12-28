@@ -13,6 +13,7 @@ SELECT
   slug,
   facility_type,
   facility_prefix,
+  facility_serial,
   facility_code,
   name,
   name_en,

@@ -17,11 +17,13 @@ An integrated cloud hospitality ecosystem for restaurants, cafes, hotels, and re
 
 ## 2. التشغيل المحلي | Local Development
 
+مدير الحزم الرسمي للمشروع هو **bun** (ملف القفل `bun.lock`).
+
 ```bash
-npm install
-npm run dev      # يعمل على المنفذ 3000 عبر server.ts + Vite
-npm run lint     # فحص TypeScript (tsc --noEmit)
-npm run build    # بناء نسخة الإنتاج داخل مجلد dist/
+bun install
+bun run dev      # يعمل على المنفذ 3000 عبر server.ts + Vite
+bun run lint     # فحص TypeScript (tsc --noEmit)
+bun run build    # بناء نسخة الإنتاج داخل مجلد dist/
 ```
 
 ### متغيرات البيئة المطلوبة (Environment Variables)
