@@ -4,6 +4,25 @@ import {
   handleTelegramDispatchRequest,
   handleTelegramWebhookRequest,
 } from './src/lib/telegramServer';
+import {
+  handleOnboardingParseMenuRequest,
+  handleOnboardingProvisionOwnerRequest,
+} from './src/lib/onboardingServer';
+
+const SECURITY_HEADERS: Record<string, string> = {
+  'X-Frame-Options': 'SAMEORIGIN',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Content-Security-Policy-Report-Only':
+    "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://accounts.google.com; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self';",
+};
+
+function applySecurityHeaders(headers: Headers): void {
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
+    headers.set(k, v);
+  }
+}
 
 interface AssetsBinding {
   fetch(request: Request): Promise<Response>;
@@ -14,6 +33,10 @@ interface WorkerEnv {
   VITE_SUPABASE_URL?: string;
   VITE_SUPABASE_ANON_KEY?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
+  GEMINI_API_KEY?: string;
+  APP_VERSION?: string;
+  COMMIT_SHA?: string;
+  BUILT_AT?: string;
 }
 
 interface ResolvedMenuBrandInfo {
@@ -167,13 +190,24 @@ export default {
       ? authHeader.slice(7).trim()
       : undefined;
 
+    const onboardingEnv = {
+      supabaseUrl: env.VITE_SUPABASE_URL,
+      supabaseAnonKey: env.VITE_SUPABASE_ANON_KEY,
+      supabaseServiceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
+      geminiApiKey: env.GEMINI_API_KEY,
+    };
+
     if (url.pathname === '/api/health') {
       return Response.json({
         ok: true,
         app: 'TYGOS',
         runtime: 'cloudflare-workers',
+        version: env.APP_VERSION || '2026.12.1',
+        commit: env.COMMIT_SHA || 'local',
+        builtAt: env.BUILT_AT || null,
         supabaseConfigured: Boolean(env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY),
         telegramReady: Boolean(env.SUPABASE_SERVICE_ROLE_KEY),
+        onboardingAiReady: Boolean(env.GEMINI_API_KEY),
         timestamp: new Date().toISOString(),
       });
     }
@@ -215,6 +249,18 @@ export default {
       return Response.json(out.body, { status: out.status });
     }
 
+    if (url.pathname === '/api/onboarding/parse-menu' && request.method === 'POST') {
+      const body = await request.json().catch(() => ({}));
+      const out = await handleOnboardingParseMenuRequest(onboardingEnv, body, bearerJwt);
+      return Response.json(out.body, { status: out.status });
+    }
+
+    if (url.pathname === '/api/onboarding/provision-owner' && request.method === 'POST') {
+      const body = await request.json().catch(() => ({}));
+      const out = await handleOnboardingProvisionOwnerRequest(onboardingEnv, body, bearerJwt);
+      return Response.json(out.body, { status: out.status });
+    }
+
     if (url.pathname.startsWith('/api/telegram/webhook/') && request.method === 'POST') {
       const restId = url.pathname.replace('/api/telegram/webhook/', '').split('/')[0] || '';
       const secretHeader = request.headers.get('X-Telegram-Bot-Api-Secret-Token');
@@ -253,6 +299,7 @@ export default {
         const headers = new Headers(assetResponse.headers);
         headers.set('Content-Type', 'text/html; charset=utf-8');
         headers.set('Cache-Control', 'public, max-age=0, must-revalidate');
+        applySecurityHeaders(headers);
         headers.delete('Content-Length');
 
         return new Response(request.method === 'HEAD' ? null : injectedHtml, {

@@ -9,8 +9,6 @@ An integrated cloud hospitality ecosystem for restaurants, cafes, hotels, and re
 ## 1. الروابط الرسمية | Official Links
 
 - **الموقع الرسمي (الإنتاج)**: https://saas.tygos.workers.dev
-- **مستودع GitHub**: https://github.com/tygosibs/Soufra-QR-
-- **أحدث الإصدارات (ثابت لا يتغير)**: https://github.com/tygosibs/Soufra-QR-/releases/latest
 - **لوحة قاعدة البيانات (Supabase)**: https://supabase.com/dashboard/project/nqittyufcmylatplnhki
 - **محرر SQL في Supabase**: https://supabase.com/dashboard/project/nqittyufcmylatplnhki/sql/new
 - **إعدادات روابط المصادقة (Auth URLs)**: https://supabase.com/dashboard/project/nqittyufcmylatplnhki/auth/url-configuration
@@ -57,31 +55,45 @@ npm run build    # بناء نسخة الإنتاج داخل مجلد dist/
 ## 4. تنزيل التطبيق والتحديث التلقائي | Multi-Platform Apps & Auto-Update
 
 الأيقونة العلوية للتنزيل تعرض المنصات الـ 4 بهذا الترتيب الثابت:
-1. **أندرويد (Android)** — هواتف وتابلت أندرويد (`TYGOS-Android.apk`)
-2. **آيفون وآيباد (iPhone & iPad)** — أجهزة أبل `iOS` و`iPadOS` عبر سفاري
-3. **لينكس (Linux)** — أجهزة نقاط البيع ومحطات الفروع (`TYGOS-Linux.AppImage`)
-4. **الكمبيوتر (ويندوز)** — أجهزة الكاشير المكتبية (`TYGOS-Windows-Setup.exe`)
+1. **أندرويد (Android)** — هواتف وتابلت أندرويد *(قريباً — ملف `.apk` لم يُبنَ ويوقّع بعد)*
+2. **آيفون وآيباد (iPhone & iPad)** — أجهزة أبل `iOS` و`iPadOS` عبر تثبيت PWA من سفاري (شغال حالياً)
+3. **لينكس (Linux)** — أجهزة نقاط البيع ومحطات الفروع *(قريباً — ملف `.AppImage` لم يُنشر بعد)*
+4. **الكمبيوتر (ويندوز)** — أجهزة الكاشير المكتبية *(قريباً — ملف `.exe` لم يُنشر بعد)*
 
-### الروابط الثابتة (لا تتغير بين الإصدارات)
-- `https://github.com/tygosibs/Soufra-QR-/releases/latest/download/TYGOS-Android.apk`
-- `https://github.com/tygosibs/Soufra-QR-/releases/latest/download/TYGOS-Linux.AppImage`
-- `https://github.com/tygosibs/Soufra-QR-/releases/latest/download/TYGOS-Windows-Setup.exe`
+> **ملاحظة صادقة:** لا تُضاف أي روابط تحميل مباشرة داخل `src/lib/appDistribution.ts` إلا بعد بناء الملفات التنفيذية (`.apk` / `.AppImage` / `.exe`) ورفعها فعلياً على CDN/R2 أو مخزن توزيع معتمد لتجنب أي روابط 404.
 
-### كيف يعمل التحديث التلقائي بدون إعادة التثبيت؟
-- **الويب وتطبيقات الهاتف (`capacitor.config.json` + PWA)**: تتحقق تلقائياً من `/version.json` ومن Service Worker عند فتح التطبيق أو العودة إليه، وعند وجود تحديث جديد تظهر **علامة داونلود/تحديث + رسالة «يوجد تحديث جديد — برجاء التحديث الآن»**.
-- **الكمبيوتر ويندوز ولينكس (`desktop/`)**: يفتح التطبيق الرابط الرسمي مباشرة `https://saas.tygos.workers.dev` (فأي تحديث ويب يصل فوراً!)، كما يفحص `electron-updater` أحدث Release على GitHub لتحديث نسخة سطح المكتب تلقائياً.
+### كيف يعمل التحديث التلقائي؟
+- **الويب و PWA**: يتحقق التطبيق تلقائياً من `/version.json` ومن Service Worker، وعند وجود إصدار أحدث يعرض **علامة التحديث + إشعار للمستخدم**.
+- **الكمبيوتر ويندوز ولينكس (`desktop/`)**: يقرأ الرابط من متغير البيئة `TYGOS_APP_URL` (الافتراضي `https://saas.tygos.workers.dev`) ويسجل حالة `electron-updater` بشكل واضح عند التشغيل كحزمة مثبّتة.
 
 ---
 
-## 5. الخطوات اليدوية البسيطة بعد الرفع على GitHub
+## 5. الخطوات اليدوية المطلوبة في اللوحات الخارجية
 
-1. أضف في **GitHub → Settings → Secrets and variables → Actions** مفتاحي:
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-2. لإطلاق نسخة جديدة (ويندوز + لينكس + ويب تلقائياً):
-   - حدّث رقم `version` في `src/lib/appDistribution.ts` و`public/version.json` و`desktop/package.json`.
-   - أنشئ Tag وارْفعه، مثل: `git tag v2026.12.2 && git push origin v2026.12.2`.
-   - سيبني GitHub Actions ملفات **Windows EXE** و**Linux AppImage** وينشرها تلقائياً على رابط `releases/latest`.
-3. لملف **Android (`TYGOS-Android.apk`)** و**iOS**:
-   - استخدم `capacitor.config.json` الجاهز لإنشاء مشروعي `android/` و`ios/` (`npx cap add android` و`npx cap add ios`).
-   - ارفع `TYGOS-Android.apk` الموقع داخل نفس GitHub Release باسمه الثابت حتى يعمل رابط التحميل فوراً (ونشر متجر App Store يتطلب حساب مطور Apple وجهاز Mac / Xcode).
+### أ) قاعدة البيانات (`supabase/migrations/`)
+لا يتم تعديل قاعدة البيانات الحية تلقائياً من الكود. نفّذ ملفات الترحيل بالترتيب داخل Supabase SQL Editor بعد المراجعة:
+1. `supabase/migrations/20260101_tygos_rls.sql` — تفعيل RLS وعزل المنشآت على كل جداول `tygos_*` الـ 28.
+2. `supabase/migrations/20260102_staff_portal_security.sql` — تشفير كلمات مرور الموظفين بـ `pgcrypto` + Rate Limiting + جلسات 8 ساعات.
+3. `supabase/migrations/20260103_guest_and_anon_hardening.sql` — تقليل بيانات `lookup_guest_profile` وسحب الكتابة المباشرة من `anon`.
+4. `supabase/public_restaurants_view.sql` — إنشاء العرض العام الآمن أولاً، ثم (بعد التحويل في الكود والتحقق) فك التعليق عن إسقاط `restaurants_public_read`.
+
+### ب) متغيرات Cloudflare Worker و GitHub Secrets
+- في **Cloudflare Worker (`saas`)**: أضف `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `APP_URL`.
+- في **GitHub → Settings → Secrets → Actions**: أضف `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`، ولتفعيل النشر التلقائي أضف `CLOUDFLARE_API_TOKEN` و`CLOUDFLARE_ACCOUNT_ID`.
+
+### ج) التطبيقات الأصلية (Android / iOS)
+- `capacitor.config.json` مضبوط الآن ليُحزّم ملفات `dist/` محلياً بدون `server.url` WebView خارجي.
+- لإنشاء مشروعي الهاتف الأصليين يلزم جهاز به **Android SDK** (`npx cap add android && npx cap sync android`) وجهاز **Mac / Xcode** (`npx cap add ios && npx cap sync ios`).
+
+---
+
+## 6. خارطة تفكيك `AppContext.tsx` (خطة الصيانة المرحلية)
+
+الملف الحالي `src/contexts/AppContext.tsx` يضم ~10,100 سطر ويُستهلك من ~50 مكوناً. لتقليل إعادة الرسم (re-renders) وتسهيل الصيانة بأمان بدون كسر الميزات الحالية، يُنصح بتفكيكه تدريجياً على 6 Contexts مستقلة يركّبها `AppProvider`:
+1. `PlatformContext` — اللغة، الثيم، إعدادات المنصة، الثيمات المخصصة، والمصادقة العامة.
+2. `RestaurantContext` — المنشآت، الفروع، الهوية، والإعدادات التشغيلية.
+3. `MenuContext` — الأقسام، الأصناف، العروض، والبروموكود.
+4. `OrdersContext` — الطلبات، الصالات، الطاولات، نداءات الخدمة، والـ KDS.
+5. `StaffContext` — الموظفون، الصلاحيات (RBAC)، وبوابة الموظفين وجلساتها.
+6. `FinanceContext` — الورديات، المصروفات، العملاء، والطباعة الحرارية.
+

@@ -24,6 +24,7 @@ import {
 import {
   hydrateTygosTenantFromSupabase,
   isRealTenantUuid,
+  isTygosDemoWriteBlocked,
   syncTygosTenantSnapshotToSupabase,
   type TygosCloudSnapshot,
 } from '../lib/tygosCloudSync';
@@ -532,12 +533,14 @@ export const TygosProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         } catch {
           // ignore storage quota errors
         }
-        if (isAuthenticated && isRealTenantUuid(targetRestId)) {
+        if (!isTygosDemoWriteBlocked() && isAuthenticated && isRealTenantUuid(targetRestId)) {
           if (cloudSyncTimerRef.current) {
             window.clearTimeout(cloudSyncTimerRef.current);
           }
           cloudSyncTimerRef.current = window.setTimeout(() => {
-            void syncTygosTenantSnapshotToSupabase(targetRestId, updated);
+            if (!isTygosDemoWriteBlocked()) {
+              void syncTygosTenantSnapshotToSupabase(targetRestId, updated);
+            }
           }, 650);
         }
         return nextMap;

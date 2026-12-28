@@ -97,6 +97,17 @@ const ALL_PERMISSION_KEYS: StaffPermissionKey[] = PERMISSION_GROUPS.flatMap((g) 
   g.items.map((i) => i.key),
 );
 
+function generateTempPassword(length = 10): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  const bytes = new Uint8Array(length);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+}
+
 export function StaffRbacTab() {
   const {
     lang,
@@ -129,7 +140,7 @@ export function StaffRbacTab() {
   const [phone, setPhone] = useState('2010');
   const [birthDate, setBirthDate] = useState('');
   const [username, setUsername] = useState('');
-  const [tempPassword, setTempPassword] = useState('123456');
+  const [tempPassword, setTempPassword] = useState(() => generateTempPassword(10));
   const [role, setRole] = useState<StaffRole>('cashier');
   const [stationKey, setStationKey] = useState(stations[0]?.stationKey || 'kitchen');
   const [addBranchId, setAddBranchId] = useState('');
@@ -194,7 +205,7 @@ export function StaffRbacTab() {
         activeRestaurant,
         member.name,
         member.username,
-        member.tempPassword || '123456',
+        member.tempPassword || (isEn ? '(Set securely)' : '(مشفّرة — أعد التعيين عند الحاجة)'),
         buildStaffPortalUrl(member),
         lang,
       ),
@@ -205,7 +216,7 @@ export function StaffRbacTab() {
     const pfx = activeRestaurant.facilityPrefix || 'RE';
     const ser = activeRestaurant.facilitySerial || 1001;
     await navigator.clipboard.writeText(
-      `${isEn ? 'Staff Portal' : 'دخول الموظفين'} (${isEn ? activeRestaurant.nameEn : activeRestaurant.nameAr})\n${isEn ? 'Facility Code' : 'كود المنشأة'}: ${pfx}-${ser} (${isEn ? 'Type' : 'النوع'}: ${pfx} | ${isEn ? 'Serial' : 'التسلسلي'}: ${ser})\nURL: ${url}\n${isEn ? 'Username' : 'اسم المستخدم'}: ${member.username}\n${isEn ? 'Temporary Password' : 'كلمة المرور المؤقتة'}: ${member.tempPassword || '123456'}`,
+      `${isEn ? 'Staff Portal' : 'دخول الموظفين'} (${isEn ? activeRestaurant.nameEn : activeRestaurant.nameAr})\n${isEn ? 'Facility Code' : 'كود المنشأة'}: ${pfx}-${ser} (${isEn ? 'Type' : 'النوع'}: ${pfx} | ${isEn ? 'Serial' : 'التسلسلي'}: ${ser})\nURL: ${url}\n${isEn ? 'Username' : 'اسم المستخدم'}: ${member.username}\n${isEn ? 'Temporary Password' : 'كلمة المرور المؤقتة'}: ${member.tempPassword || (isEn ? '(Set securely)' : '(مشفّرة — أعد التعيين عند الحاجة)')}`,
     );
     setCopiedId(member.id);
     setTimeout(() => setCopiedId(''), 2000);
@@ -297,7 +308,7 @@ export function StaffRbacTab() {
           ? assignedBranch.nameEn
           : assignedBranch.nameAr
         : undefined,
-      tempPassword: tempPassword.trim() || '123456',
+      tempPassword: tempPassword.trim() || generateTempPassword(10),
       mustChangePassword: true,
       isActive: true,
       suspendedType: '',
@@ -310,7 +321,7 @@ export function StaffRbacTab() {
       setPhone('2010');
       setBirthDate('');
       setUsername('');
-      setTempPassword('123456');
+      setTempPassword(generateTempPassword(10));
       setAddBranchId('');
       setShowAdd(false);
     }

@@ -201,7 +201,8 @@ export async function handleOnboardingParseMenuRequest(
     return { status: auth.status, body: { ok: false, error: auth.error } };
   }
 
-  const apiKey = env.geminiApiKey || process.env.GEMINI_API_KEY;
+  const apiKey =
+    env.geminiApiKey || (typeof process !== 'undefined' ? process.env?.GEMINI_API_KEY : undefined);
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     return {
       status: 503,

@@ -44,6 +44,8 @@ export const SUPABASE_QUICK_GRANT_SQL = `-- TYGOS (تايجوس): Safe Self-Heal
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
 GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
 GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;
+-- Note: Table-level GRANTs to authenticated are intentionally gated by RLS policies.
+-- Run supabase/migrations/20260101_tygos_rls.sql to enforce tenant isolation on all 28 tygos_* tables.
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
 
@@ -165,12 +167,10 @@ BEGIN
     END IF;
   END LOOP;
 
-  FOREACH t IN ARRAY ARRAY['table_sessions','customers']
-  LOOP
-    IF to_regclass('public.' || t) IS NOT NULL THEN
-      EXECUTE format('GRANT INSERT, UPDATE ON public.%I TO anon;', t);
-    END IF;
-  END LOOP;
+  -- Note: Direct anon INSERT/UPDATE on operational tables is intentionally removed.
+  -- Guest writes must go through SECURITY DEFINER RPCs (guest_submit_order,
+  -- guest_create_service_call, upsert_guest_customer).
+  -- Run supabase/migrations/20260103_guest_and_anon_hardening.sql to revoke legacy grants.
 
   IF to_regclass('public.menu_offers') IS NOT NULL THEN
     EXECUTE 'ALTER TABLE public.menu_offers ADD COLUMN IF NOT EXISTS promo_code text DEFAULT ''''';
@@ -194,12 +194,10 @@ BEGIN
     EXECUTE 'ALTER TABLE public.platform_settings ADD COLUMN IF NOT EXISTS platform_logo_url text DEFAULT ''''';
   END IF;
 
-  FOREACH t IN ARRAY ARRAY['service_calls','orders','order_items','whatsapp_messages','thermal_print_jobs']
-  LOOP
-    IF to_regclass('public.' || t) IS NOT NULL THEN
-      EXECUTE format('GRANT INSERT ON public.%I TO anon;', t);
-    END IF;
-  END LOOP;
+  -- thermal_print_jobs is strictly authenticated + service_role only.
+  IF to_regclass('public.thermal_print_jobs') IS NOT NULL THEN
+    EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON public.thermal_print_jobs TO authenticated;';
+  END IF;
 END;
 $$;
 

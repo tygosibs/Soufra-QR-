@@ -241,6 +241,7 @@ export function AuthModal({
   const [googleClientId, setGoogleClientId] = useState<string | null>(null);
   const [gsiReady, setGsiReady] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [googleFallbackNotice, setGoogleFallbackNotice] = useState('');
 
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
   const accountModeRef = useRef(accountMode);
@@ -367,27 +368,55 @@ export function AuthModal({
   useEffect(() => {
     if (!open || portalTab !== 'owner' || ownerSessionActive || !supabaseReady) return;
     let cancelled = false;
+    const controller = new AbortController();
     setGoogleLoading(true);
+    setGoogleFallbackNotice('');
+
+    const timeoutId = window.setTimeout(() => {
+      if (!cancelled) {
+        controller.abort();
+        setGoogleLoading(false);
+        setGoogleFallbackNotice(
+          isEn
+            ? 'Google Sign-In is unavailable right now. Please sign in with Email or Phone.'
+            : 'تسجيل الدخول عبر جوجل غير متاح حالياً. يمكنك الدخول بالبريد الإلكتروني أو رقم الهاتف.',
+        );
+      }
+    }, 3000);
 
     Promise.all([
-      fetch('/api/auth/google-client-id')
+      fetch('/api/auth/google-client-id', { signal: controller.signal })
         .then((r) => (r.ok ? r.json() : { clientId: null }))
         .catch(() => ({ clientId: null })),
       !inIframe ? Promise.resolve({ url: '' }) : getGoogleOAuthUrl().catch(() => ({ url: '' })),
     ])
       .then(([cidRes, oauthRes]) => {
         if (cancelled) return;
-        if (cidRes?.clientId) setGoogleClientId(cidRes.clientId);
+        window.clearTimeout(timeoutId);
+        if (cidRes?.clientId) {
+          setGoogleClientId(cidRes.clientId);
+          setGoogleFallbackNotice('');
+        } else {
+          console.warn('[TYGOS Auth] /api/auth/google-client-id returned null. Check VITE_SUPABASE_URL and Google provider in Supabase Auth.');
+          setGoogleFallbackNotice(
+            isEn
+              ? 'Google Sign-In button could not initialize. Use Email/Phone or check Supabase Google Provider settings.'
+              : 'تعذّر تجهيز زر جوجل حالياً. يمكنك الدخول بالبريد أو الهاتف، أو مراجعة إعداد مزوّد Google في Supabase.',
+          );
+        }
         if (oauthRes?.url) setGoogleAuthUrl(oauthRes.url);
       })
       .finally(() => {
+        window.clearTimeout(timeoutId);
         if (!cancelled) setGoogleLoading(false);
       });
 
     return () => {
       cancelled = true;
+      window.clearTimeout(timeoutId);
+      controller.abort();
     };
-  }, [open, portalTab, ownerSessionActive, supabaseReady, inIframe, getGoogleOAuthUrl]);
+  }, [open, portalTab, ownerSessionActive, supabaseReady, inIframe, getGoogleOAuthUrl, isEn]);
 
   const handleGoogleGsiCredential = useCallback(
     async (credential: string | undefined, rawNonce: string) => {
@@ -951,6 +980,11 @@ export function AuthModal({
                   : label}
             </span>
           </button>
+        )}
+        {googleFallbackNotice && !googleClientId && (
+          <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5 text-center">
+            {googleFallbackNotice}
+          </p>
         )}
       </div>
     );
@@ -1617,10 +1651,10 @@ export function AuthModal({
                             className="w-full ps-9 pe-3 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
                           />
                         </div>
-                        <p className="text-[10px] text-slate-500 dark:text-slate-400 px-1">
+                        <p className="text-[10px] text-amber-700 dark:text-amber-300 px-1">
                           {isEn
-                            ? 'Sign in instantly with your phone number and password — no SMS code required.'
-                            : 'دخول فوري برقم هاتفك وكلمة المرور بدون انتظار رسائل نصية.'}
+                            ? 'Note: Phone + Password login works without SMS OTP (number is not SMS-verified). For verified recovery, use Email or Google.'
+                            : 'ملاحظة: الدخول بالهاتف وكلمة المرور يعمل بدون رسالة OTP (الرقم غير مُوثَّق برسالة). لاستعادة الحساب بأمان نوصي بالبريد الإلكتروني أو جوجل.'}
                         </p>
                       </div>
                     ) : (

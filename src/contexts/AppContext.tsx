@@ -21,6 +21,7 @@ import {
   INITIAL_WHATSAPP_MESSAGES,
 } from '../data/seedStore';
 import { isPermissionDeniedError, isSupabaseConfigured, isSuperAdminEmail, supabase } from '../lib/supabaseClient';
+import { isTygosDemoWriteBlocked } from '../lib/tygosCloudSync';
 import { dispatchTelegramEvent } from '../lib/telegramClient';
 import {
   buildWhatsAppReceiptText,
@@ -1131,6 +1132,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   draftDirtyRef.current = draftDirtyRestIds;
   const activeStaffUserIdRef = useRef<string | null>(activeStaffUserId);
   activeStaffUserIdRef.current = activeStaffUserId;
+  // In-memory staff portal session token (never persisted in localStorage)
+  const staffPortalTokenRef = useRef<string | null>(null);
   const activeRestaurantIdRef = useRef<string>(activeRestaurantId);
   activeRestaurantIdRef.current = activeRestaurantId;
   const publicMenuRestIdRef = useRef<string | null>(publicMenuRestId);
@@ -2307,10 +2310,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (restId: string, staffId: string) => {
       if (!supabase || !isUuid(restId) || !isUuid(staffId)) return false;
       try {
-        const { data, error } = await supabase.rpc('staff_load_workspace', {
-          p_rest_id: restId,
-          p_staff_id: staffId,
-        });
+        let data: unknown = null;
+        let error: { message?: string; code?: string } | null = null;
+        if (staffPortalTokenRef.current) {
+          const secRes = await supabase.rpc('staff_load_workspace_secure', {
+            p_rest_id: restId,
+            p_staff_id: staffId,
+            p_portal_token: staffPortalTokenRef.current,
+          });
+          if (!secRes.error && secRes.data) {
+            data = secRes.data;
+          } else {
+            error = secRes.error;
+          }
+        }
+        // Backward-compatible fallback until migration 20260102_staff_portal_security.sql is executed on live Supabase
+        if (!data && (!error || error.code === 'PGRST202' || (error.message || '').includes('does not exist'))) {
+          const legacyRes = await supabase.rpc('staff_load_workspace', {
+            p_rest_id: restId,
+            p_staff_id: staffId,
+          });
+          data = legacyRes.data;
+          error = legacyRes.error;
+        }
         if (error || !data || typeof data !== 'object') return false;
         const payload = data as Record<string, any>;
         const hallMap = new Map<string, { nameAr: string; nameEn: string }>();
@@ -2735,7 +2757,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const executeSyncOperation = useCallback(
     async (op: OfflineSyncOperation): Promise<{ ok: boolean; permanent?: boolean; errorMsg?: string }> => {
-      if (!supabase || !isUuid(op.restaurantId)) return { ok: true };
+      if (isTygosDemoWriteBlocked() || !supabase || !isUuid(op.restaurantId)) return { ok: true };
       const staffId = op.staffId || activeStaffUserIdRef.current;
       const hasAuth = Boolean(authUserIdRef.current);
 
@@ -3158,7 +3180,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const flushSyncOutbox = useCallback(async () => {
-    if (isFlushingOutboxRef.current) return;
+    if (isTygosDemoWriteBlocked() || isFlushingOutboxRef.current) return;
     const rawQueue = getSyncOutbox();
     // Clean up corrupted / stale ops without valid restaurant UUID or stuck guest table mutations
     const cleanedQueue = rawQueue.filter(
@@ -3237,7 +3259,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const queueAndSync = useCallback(
     (type: OfflineSyncOperation['type'], restaurantId: string, payload: unknown, entityKey?: string) => {
       broadcastStateSync(instanceIdRef.current, restaurantId);
-      if (!supabase || !isUuid(restaurantId)) return;
+      if (isTygosDemoWriteBlocked() || !supabase || !isUuid(restaurantId)) return;
       const op: OfflineSyncOperation = {
         id: `op_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         type,
@@ -4761,7 +4783,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       categoryToSave: Category,
       itemToSave: MenuItem | null,
     ): Promise<{ ok: boolean; error?: string }> => {
-      if (!supabase) return { ok: true };
+      if (isTygosDemoWriteBlocked() || !supabase) return { ok: true };
 
       const baseRestRow = {
         id: created.id,
@@ -5861,6 +5883,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           });
           const row = Array.isArray(data) ? data[0] : data;
           if (!error && row?.staff_id) {
+            staffPortalTokenRef.current = typeof row.portal_token === 'string' && row.portal_token ? row.portal_token : null;
             resolvedRestId = row.restaurant_id;
             matchedMember = {
               id: row.staff_id,
@@ -6354,7 +6377,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const changeStaffPassword = useCallback(
     (staffId: string, newPassword: string, oldPassword?: string) => {
       const existing = allStaff.find((s) => s.id === staffId);
-      const prevPwd = oldPassword || existing?.tempPassword || '123456';
+      const prevPwd = oldPassword || existing?.tempPassword || '';
       setAllStaff((prev) =>
         prev.map((s) =>
           s.id === staffId ? { ...s, tempPassword: newPassword, mustChangePassword: false } : s,
@@ -8505,12 +8528,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             p_phone: cleanPhone,
           });
           const row = Array.isArray(data) ? data[0] : data;
-          if (row?.id) {
+          if (row && (row.id || row.full_name !== undefined)) {
             const profile: CustomerProfile = {
-              id: row.id,
-              restaurantId: row.restaurant_id,
-              fullName: row.full_name,
-              phone: row.phone,
+              id: row.id || `guest_${cleanPhone.replace(/\D/g, '')}`,
+              restaurantId: row.restaurant_id || restaurantId,
+              fullName: row.full_name || '',
+              phone: row.phone || cleanPhone,
               gender: row.gender === 'male' || row.gender === 'female' ? row.gender : '',
               ageGroup: row.age_group || undefined,
               preferredOrderType: row.preferred_order_type || 'dine_in',
@@ -8528,10 +8551,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               lastVisitAt: row.last_visit_at || new Date().toISOString(),
               createdAt: new Date().toISOString(),
             };
-            setAllCustomers((prev) => {
-              const exists = prev.some((c) => c.id === profile.id);
-              return exists ? prev.map((c) => (c.id === profile.id ? profile : c)) : [profile, ...prev];
-            });
+            if (row.id) {
+              setAllCustomers((prev) => {
+                const exists = prev.some((c) => c.id === profile.id);
+                return exists ? prev.map((c) => (c.id === profile.id ? profile : c)) : [profile, ...prev];
+              });
+            }
             return profile;
           }
         } catch {

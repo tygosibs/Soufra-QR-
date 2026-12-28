@@ -1,6 +1,11 @@
--- Optional Security Hardening Script (do NOT remove public SELECT on restaurants
--- until AppContext public menu queries are switched to read from public_restaurants_view).
+-- ============================================================================
+-- TYGOS Public Menu View (Fixed to match real public.restaurants columns)
+-- Covers Fix Item #5.
 -- Zero impact on Authentication, Sign-Up, or Google OAuth.
+-- Real helper used: public.is_super_admin() (from supabase_schema.sql:20).
+-- Excludes owner_id, owner_name, owner_phone, owner_email, owner_birth_date,
+-- treasury_state, and internal super-admin metadata from public reads.
+-- ============================================================================
 
 CREATE OR REPLACE VIEW public.public_restaurants_view AS
 SELECT
@@ -9,26 +14,40 @@ SELECT
   facility_type,
   facility_prefix,
   facility_code,
-  name_ar,
+  name,
   name_en,
-  description_ar,
-  description_en,
+  tagline,
+  tagline_en,
   logo_url,
-  cover_url,
   active_theme,
+  primary_color,
+  color_mode,
+  theme_colors,
+  menu_columns,
   currency,
-  whatsapp_number,
+  tax_rate,
+  service_charge,
+  delivery_fee,
+  is_open,
   is_suspended,
+  branches,
+  loyalty_config,
+  operations_config,
+  whatsapp_config,
   created_at
 FROM public.restaurants
 WHERE is_suspended = false;
 
 GRANT SELECT ON public.public_restaurants_view TO anon, authenticated;
 
--- Note: Keep owner_name, owner_phone, owner_email strictly accessible inside
--- public.restaurants to the Owner (owner_id = auth.uid()) and Super Admin (tygosibs@gmail.com).
--- Only enable the two lines below AFTER updating the 3 public menu queries in src/contexts/AppContext.tsx:
+-- IMPORTANT:
+-- Do NOT drop "restaurants_public_read" until:
+--   1) This view has been created on live Supabase and tested with SELECT * FROM public.public_restaurants_view LIMIT 1;
+--   2) The 3 public menu queries in src/contexts/AppContext.tsx (around lines 6752, 6769, 7000)
+--      and worker.ts (/rest/v1/restaurants) are verified against public_restaurants_view.
 --
--- DROP POLICY IF EXISTS "tygos_restaurants_select" ON public.restaurants;
--- CREATE POLICY "tygos_restaurants_select" ON public.restaurants
---   FOR SELECT USING (owner_id = auth.uid() OR public.tygos_is_super_admin());
+-- Then uncomment the two lines below in Supabase SQL Editor:
+--
+-- DROP POLICY IF EXISTS "restaurants_public_read" ON public.restaurants;
+-- CREATE POLICY "restaurants_private_read" ON public.restaurants
+--   FOR SELECT USING (public.has_restaurant_access(id) OR public.is_super_admin());

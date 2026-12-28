@@ -10,6 +10,7 @@ import { TygosMiniFooter } from './components/tygos/TygosMiniFooter';
 import { getTygosUnitSpec, TYGOS_UNITS_CATALOG } from './data/tygosUnits';
 import { getRouteSeoMeta, toAbsoluteMediaUrl } from './lib/routeSeoMeta';
 import { playTactileClickSound } from './lib/alertSound';
+import { setTygosDemoWriteBlocked } from './lib/tygosCloudSync';
 import type { DashboardTab } from './components/dashboard/RestaurantDashboard';
 import type { ThemeId } from './types/soufra';
 import type { TygosUnitId } from './types/tygos';
@@ -389,6 +390,7 @@ function AppShell() {
           restaurants.find((r) => r.id === 'rest_saffron') ||
           restaurants.find((r) => r.id.startsWith('rest_'));
         if (demoRest) setActiveRestaurantId(demoRest.id);
+        setTygosDemoWriteBlocked(true);
         setDemoWorkspaceActive(true);
       }
       if (tab) {
@@ -400,9 +402,14 @@ function AppShell() {
   );
 
   const exitDemoWorkspace = useCallback(() => {
+    setTygosDemoWriteBlocked(false);
     setDemoWorkspaceActive(false);
     navigateRoute('landing');
   }, [navigateRoute]);
+
+  useEffect(() => {
+    setTygosDemoWriteBlocked(demoWorkspaceActive && !isAuthenticated);
+  }, [demoWorkspaceActive, isAuthenticated]);
 
   // Dynamic <title> and social share metadata per TYGOS route / unit / menu
   useEffect(() => {

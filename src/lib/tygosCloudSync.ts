@@ -71,6 +71,16 @@ export function isRealTenantUuid(restId: string): boolean {
   return UUID_REGEX.test((restId || '').trim());
 }
 
+let demoSessionWriteBlocked = false;
+
+export function setTygosDemoWriteBlocked(blocked: boolean): void {
+  demoSessionWriteBlocked = blocked;
+}
+
+export function isTygosDemoWriteBlocked(): boolean {
+  return demoSessionWriteBlocked;
+}
+
 function isMissingRelationError(err: { code?: string; message?: string } | null | undefined): boolean {
   if (!err) return false;
   const msg = (err.message || '').toLowerCase();
@@ -576,7 +586,7 @@ export async function syncTygosTenantSnapshotToSupabase(
   restId: string,
   snap: TygosCloudSnapshot,
 ): Promise<void> {
-  if (!isSupabaseConfigured || !supabase || !isRealTenantUuid(restId)) return;
+  if (demoSessionWriteBlocked || !isSupabaseConfigured || !supabase || !isRealTenantUuid(restId)) return;
 
   try {
     const ops: Array<PromiseLike<unknown>> = [];
