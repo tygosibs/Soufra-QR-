@@ -1,0 +1,43 @@
+{
+  "name": "tygos-desktop",
+  "productName": "TYGOS",
+  "version": "2026.12.1",
+  "description": "TYGOS Hospitality Ecosystem Desktop Wrapper (Windows & Linux) with GitHub Releases auto-update",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis",
+    "dist:linux": "electron-builder --linux AppImage"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  },
+  "build": {
+    "appId": "com.tygos.ecosystem",
+    "productName": "TYGOS",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "tygosibs",
+        "repo": "Tygos",
+        "releaseType": "release"
+      }
+    ],
+    "win": {
+      "target": ["nsis"],
+      "artifactName": "TYGOS-Windows-Setup.exe"
+    },
+    "linux": {
+      "target": ["AppImage"],
+      "category": "Office",
+      "artifactName": "TYGOS-Linux.AppImage"
+    },
+    "directories": {
+      "output": "release"
+    }
+  }
+}

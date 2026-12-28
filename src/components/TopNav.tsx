@@ -884,7 +884,7 @@ export function TopNav({
                     </button>
                   )}
 
-                  <PWAInstallButton isEn={isEn} variant="menu-item" onInstalled={() => setGearOpen(false)} />
+                  <PWAInstallButton isEn={isEn} variant="menu-item" />
                 </div>
               )}
             </div>

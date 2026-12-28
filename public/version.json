@@ -1,0 +1,7 @@
+{
+  "appId": "com.tygos.ecosystem",
+  "name": "TYGOS",
+  "version": "2026.12.1",
+  "url": "https://saas.tygos.workers.dev",
+  "releases": "https://github.com/tygosibs/Tygos/releases/latest"
+}

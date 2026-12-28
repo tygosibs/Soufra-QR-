@@ -1,0 +1,22 @@
+{
+  "appId": "com.tygos.ecosystem",
+  "appName": "TYGOS",
+  "webDir": "dist",
+  "server": {
+    "url": "https://saas.tygos.workers.dev",
+    "cleartext": false,
+    "allowNavigation": [
+      "saas.tygos.workers.dev",
+      "*.supabase.co",
+      "accounts.google.com"
+    ]
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#081536"
+  },
+  "ios": {
+    "contentInset": "automatic",
+    "backgroundColor": "#081536"
+  }
+}

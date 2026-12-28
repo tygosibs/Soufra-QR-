@@ -1,0 +1,119 @@
+name: Build & Publish TYGOS Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-web:
+    name: Verify & Build Web App (PWA)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript check
+        run: npm run lint
+
+      - name: Build production bundle
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+
+      - name: Upload built web artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tygos-web-dist
+          path: dist/
+          retention-days: 14
+
+  build-desktop-linux:
+    name: Build Linux AppImage
+    needs: build-web
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build Linux AppImage
+        working-directory: desktop
+        run: |
+          npm install
+          npm run dist:linux
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tygos-linux-app
+          path: desktop/release/TYGOS-Linux.AppImage
+
+  build-desktop-windows:
+    name: Build Windows Installer (EXE)
+    needs: build-web
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build Windows NSIS Setup
+        working-directory: desktop
+        run: |
+          npm install
+          npm run dist:win
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tygos-windows-app
+          path: desktop/release/TYGOS-Windows-Setup.exe
+
+  create-release:
+    name: Publish Unified GitHub Release
+    needs: [build-web, build-desktop-linux, build-desktop-windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: tygos-web-dist
+          path: dist/
+      - uses: actions/download-artifact@v4
+        with:
+          name: tygos-linux-app
+          path: release-assets/
+      - uses: actions/download-artifact@v4
+        with:
+          name: tygos-windows-app
+          path: release-assets/
+      - name: Package web bundle
+        run: |
+          mkdir -p release-assets
+          tar -czf release-assets/TYGOS-Web-Dist.tar.gz -C dist .
+      - name: Publish Latest GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          make_latest: 'true'
+          files: release-assets/*

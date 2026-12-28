@@ -17,6 +17,10 @@ import {
 import { useApp } from '../../contexts/AppContext';
 import { useTygos } from '../../contexts/TygosContext';
 import { supabase } from '../../lib/supabaseClient';
+import {
+  buildMenuCsvTemplate,
+  formatSpreadsheetAsMenuText,
+} from '../../lib/spreadsheetMenuParser';
 import { buildWhatsAppShareUrl } from '../../lib/thermalPrinter';
 import type { FacilityType } from '../../types/soufra';
 import type {
@@ -203,17 +207,54 @@ export function TurnkeyOnboardingTab({
     );
   };
 
+  const handleDownloadCsvTemplate = () => {
+    const csv = buildMenuCsvTemplate(isEn);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = isEn ? 'tygos-menu-template.csv' : 'tygos-menu-template-ar.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 7 * 1024 * 1024) {
       setExtractError(
-        isEn ? 'File exceeds 7MB limit. Please compress the PDF or paste text.' : 'حجم الملف أكبر من 7 ميجا. اضغط الملف أو الصق نص المنيو.',
+        isEn
+          ? 'File exceeds 7MB limit. Please compress the file or paste text.'
+          : 'حجم الملف أكبر من 7 ميجا. اضغط الملف أو الصق نص القائمة.',
       );
       return;
     }
     setExtractError('');
     setUploadedFileName(file.name);
+
+    const ext = file.name.toLowerCase().split('.').pop() || '';
+    const isTextSpreadsheet =
+      ext === 'csv' ||
+      ext === 'tsv' ||
+      ext === 'txt' ||
+      file.type.startsWith('text/');
+
+    if (isTextSpreadsheet) {
+      setUploadedBase64('');
+      setUploadedMime('text/plain');
+      const reader = new FileReader();
+      reader.onload = () => {
+        const raw = String(reader.result || '');
+        const parsed =
+          ext === 'csv' || ext === 'tsv' ? formatSpreadsheetAsMenuText(raw) : raw.trim();
+        setMenuText(parsed);
+      };
+      reader.readAsText(file, 'utf-8');
+      return;
+    }
+
     setUploadedMime(file.type || 'application/pdf');
     const reader = new FileReader();
     reader.onload = () => {
@@ -910,24 +951,38 @@ export function TurnkeyOnboardingTab({
         </label>
       </div>
 
-      {/* Step 3: PDF / Image / Text Menu AI Extraction */}
+      {/* Step 3: PDF / Image / CSV / Text Menu AI Extraction */}
       <div className="p-5 rounded-2xl border border-[#DDD0B8] dark:border-[#254185] bg-[#FCF8F0] dark:bg-[#0F2354] space-y-4">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2 text-sm font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0]">
             <FileUp className="w-4 h-4 text-[#EA6A10] dark:text-[#F97316]" />
-            <span>{isEn ? '3. Upload PDF Menu & Extract Global-Standard Recipes' : '3. ارفع ملف PDF المنيو واستخرج الأصناف والوصفات العالمية'}</span>
+            <span>
+              {isEn
+                ? '3. Upload Menu File (PDF, Image, CSV) & Extract Recipes'
+                : '3. ارفع ملف القائمة (ملف إلكتروني، صورة، أو جدول CSV) لاستخراج الأصناف والوصفات'}
+            </span>
           </div>
+          <button
+            type="button"
+            onClick={handleDownloadCsvTemplate}
+            className="px-3 py-1.5 rounded-lg border border-[#DDD0B8] dark:border-[#2B4A96] bg-white dark:bg-[#081536] text-[11px] font-bold text-[#0B1E4B] dark:text-[#FDBA74] hover:border-[#EA6A10]"
+          >
+            {isEn ? 'Download CSV Template' : 'تحميل نموذج جدول CSV'}
+          </button>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
           <label className="p-4 rounded-xl border-2 border-dashed border-[#DDD0B8] dark:border-[#2B4A96] bg-white/70 dark:bg-[#081536] flex flex-col items-center justify-center gap-2 cursor-pointer hover:border-[#F97316] transition-colors min-h-[120px]">
             <FileUp className="w-6 h-6 text-[#EA6A10] dark:text-[#F97316]" />
-            <span className="font-bold text-[#0B1E4B] dark:text-[#F5EDE0]">
-              {uploadedFileName || (isEn ? 'Upload Menu PDF / Photo (max 7MB)' : 'اختر ملف PDF أو صورة المنيو (حتى 7 ميجا)')}
+            <span className="font-bold text-[#0B1E4B] dark:text-[#F5EDE0] text-center">
+              {uploadedFileName ||
+                (isEn
+                  ? 'Upload PDF, Photo, CSV, TSV or TXT (max 7MB)'
+                  : 'اختر ملف القائمة أو صورة أو جدول CSV / TXT (حتى 7 ميجا)')}
             </span>
             <input
               type="file"
-              accept="application/pdf,image/jpeg,image/png,image/webp"
+              accept="application/pdf,image/jpeg,image/png,image/webp,.csv,.tsv,.txt,text/csv,text/plain"
               onChange={handleFileChange}
               className="hidden"
             />
