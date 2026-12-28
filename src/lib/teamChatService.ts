@@ -213,20 +213,12 @@ export async function loadBranchChatWorkspace(params: {
 
   if (isSupabaseConfigured && supabase && UUID_REGEX.test(params.restaurantId)) {
     const cleanStaffUuid = params.staffId && UUID_REGEX.test(params.staffId) ? params.staffId : null;
-    let res = await supabase.rpc('chat_load_branch_workspace_secure', {
+    const { data, error } = await supabase.rpc('chat_load_branch_workspace_secure', {
       p_rest_id: params.restaurantId,
       p_staff_id: cleanStaffUuid,
       p_branch_id: cleanBranch,
       p_portal_token: params.portalToken || null,
     });
-    if (res.error?.code === 'PGRST202') {
-      res = await supabase.rpc('chat_load_branch_workspace', {
-        p_rest_id: params.restaurantId,
-        p_staff_id: cleanStaffUuid,
-        p_branch_id: cleanBranch,
-      });
-    }
-    const { data, error } = res;
 
     if (!error && data && typeof data === 'object') {
       const d = data as Record<string, any>;
@@ -270,7 +262,7 @@ export async function openOrCreateBranchThread(params: {
   const cleanBranch = (params.branchId || 'main').trim() || 'main';
   if (isSupabaseConfigured && supabase && UUID_REGEX.test(params.restaurantId)) {
     const cleanStaffUuid = params.staffId && UUID_REGEX.test(params.staffId) ? params.staffId : null;
-    let res = await supabase.rpc('chat_open_or_create_thread_secure', {
+    const { data, error } = await supabase.rpc('chat_open_or_create_thread_secure', {
       p_rest_id: params.restaurantId,
       p_staff_id: cleanStaffUuid,
       p_branch_id: cleanBranch,
@@ -280,18 +272,6 @@ export async function openOrCreateBranchThread(params: {
       p_target_keys: params.targetKeys,
       p_portal_token: params.portalToken || null,
     });
-    if (res.error?.code === 'PGRST202') {
-      res = await supabase.rpc('chat_open_or_create_thread', {
-        p_rest_id: params.restaurantId,
-        p_staff_id: cleanStaffUuid,
-        p_branch_id: cleanBranch,
-        p_thread_type: params.threadType,
-        p_title_ar: params.titleAr,
-        p_title_en: params.titleEn,
-        p_target_keys: params.targetKeys,
-      });
-    }
-    const { data, error } = res;
     if (!error && data && typeof data === 'object') {
       return mapThreadRow(data as Record<string, any>);
     }
@@ -367,7 +347,7 @@ export async function sendBranchChatMessage(params: {
 
   if (isSupabaseConfigured && supabase && UUID_REGEX.test(params.restaurantId) && UUID_REGEX.test(params.threadId)) {
     const cleanStaffUuid = params.staffId && UUID_REGEX.test(params.staffId) ? params.staffId : null;
-    let res = await supabase.rpc('chat_send_message_secure', {
+    const { data, error } = await supabase.rpc('chat_send_message_secure', {
       p_rest_id: params.restaurantId,
       p_staff_id: cleanStaffUuid,
       p_thread_id: params.threadId,
@@ -376,17 +356,6 @@ export async function sendBranchChatMessage(params: {
       p_ref_label: params.refLabel || '',
       p_portal_token: params.portalToken || null,
     });
-    if (res.error?.code === 'PGRST202') {
-      res = await supabase.rpc('chat_send_message', {
-        p_rest_id: params.restaurantId,
-        p_staff_id: cleanStaffUuid,
-        p_thread_id: params.threadId,
-        p_content: params.content,
-        p_attachment_url: cleanAttachment,
-        p_ref_label: params.refLabel || '',
-      });
-    }
-    const { data, error } = res;
     if (!error && data && typeof data === 'object') {
       return mapMessageRow(data as Record<string, any>);
     }
@@ -442,22 +411,13 @@ export async function reactToBranchMessage(params: {
 }): Promise<BranchChatMessage | null> {
   if (isSupabaseConfigured && supabase && UUID_REGEX.test(params.restaurantId) && UUID_REGEX.test(params.messageId)) {
     const cleanStaffUuid = params.staffId && UUID_REGEX.test(params.staffId) ? params.staffId : null;
-    let res = await supabase.rpc('chat_react_message_secure', {
+    const { data, error } = await supabase.rpc('chat_react_message_secure', {
       p_rest_id: params.restaurantId,
       p_staff_id: cleanStaffUuid,
       p_message_id: params.messageId,
       p_emoji: params.emoji,
       p_portal_token: params.portalToken || null,
     });
-    if (res.error?.code === 'PGRST202') {
-      res = await supabase.rpc('chat_react_message', {
-        p_rest_id: params.restaurantId,
-        p_staff_id: cleanStaffUuid,
-        p_message_id: params.messageId,
-        p_emoji: params.emoji,
-      });
-    }
-    const { data, error } = res;
     if (!error && data && typeof data === 'object') {
       return mapMessageRow(data as Record<string, any>);
     }

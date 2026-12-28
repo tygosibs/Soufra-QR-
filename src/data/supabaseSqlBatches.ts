@@ -1330,6 +1330,9 @@ BEGIN
         'claim_staff_invite',
         'upsert_guest_customer',
         'lookup_guest_profile',
+        'is_valid_guest_session',
+        'open_guest_table_session',
+        'guest_lookup_profile',
         'lookup_public_menu_by_slug',
         'is_verified_portal_staff',
         'staff_load_workspace',
@@ -1597,8 +1600,8 @@ $$;`,
     summaryAr:
       'تحديث كلمة مرور الموظف وقبول الدعوة، التحقق من بنود طلبات الضيف، تسجيل/استرجاع بيانات الضيف للولاء، وتحميل بيئة عمل الصالة والكاشير.',
     summaryEn:
-      'Creates update_staff_portal_password, claim_staff_invite, can_guest_insert_order_item, upsert_guest_customer, lookup_guest_profile, is_verified_portal_staff, staff_load_workspace & safe_uuid.',
-    highlightsAr: ['update_staff_portal_password', 'upsert_guest_customer', 'lookup_guest_profile', 'staff_load_workspace', 'safe_uuid'],
+      'Creates update_staff_portal_password, claim_staff_invite, can_guest_insert_order_item, upsert_guest_customer, is_valid_guest_session, open_guest_table_session, guest_lookup_profile, minimized lookup_guest_profile, is_verified_portal_staff, staff_load_workspace & safe_uuid.',
+    highlightsAr: ['update_staff_portal_password', 'open_guest_table_session', 'guest_lookup_profile', 'is_valid_guest_session', 'staff_load_workspace', 'safe_uuid'],
     sql: `-- ============================================================================
 -- TYGOS & SOUFRA QR — BATCH 7/11: GUEST PROFILES & STAFF WORKSPACE LOADER
 -- ============================================================================
@@ -1895,12 +1898,90 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.lookup_guest_profile(p_rest_id uuid, p_phone text)
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+ALTER TABLE public.table_sessions
+  ADD COLUMN IF NOT EXISTS guest_token text,
+  ADD COLUMN IF NOT EXISTS expires_at timestamptz;
+
+ALTER TABLE public.table_sessions
+  ALTER COLUMN guest_token SET DEFAULT encode(gen_random_bytes(16), 'hex'),
+  ALTER COLUMN expires_at SET DEFAULT (now() + interval '4 hours');
+
+CREATE INDEX IF NOT EXISTS idx_table_sessions_guest_token
+  ON public.table_sessions (restaurant_id, guest_token);
+
+CREATE OR REPLACE FUNCTION public.is_valid_guest_session(
+  p_rest_id uuid,
+  p_token text
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT length(trim(coalesce(p_token, ''))) >= 16
+    AND EXISTS (
+      SELECT 1
+      FROM public.table_sessions ts
+      JOIN public.restaurants r ON r.id = ts.restaurant_id
+      WHERE ts.restaurant_id = p_rest_id
+        AND ts.guest_token = trim(p_token)
+        AND ts.status = 'active'
+        AND ts.expires_at > now()
+        AND r.is_suspended = false
+    );
+$$;
+
+CREATE OR REPLACE FUNCTION public.open_guest_table_session(
+  p_rest_id uuid,
+  p_table_number text,
+  p_hall_name text DEFAULT ''
+)
+RETURNS TABLE (
+  session_id uuid,
+  guest_token text,
+  expires_at timestamptz
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_table text := coalesce(nullif(trim(p_table_number), ''), 'GENERAL');
+  v_hall text := trim(coalesce(p_hall_name, ''));
+  v_row public.table_sessions%ROWTYPE;
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.restaurants r
+    WHERE r.id = p_rest_id AND r.is_suspended = false
+  ) THEN
+    RETURN;
+  END IF;
+
+  INSERT INTO public.table_sessions (
+    restaurant_id, hall_name, table_number, status, guest_token, expires_at, updated_at
+  ) VALUES (
+    p_rest_id, v_hall, v_table, 'active',
+    encode(gen_random_bytes(16), 'hex'),
+    now() + interval '4 hours',
+    now()
+  )
+  RETURNING * INTO v_row;
+
+  RETURN QUERY SELECT v_row.id, v_row.guest_token, v_row.expires_at;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.guest_lookup_profile(
+  p_rest_id uuid,
+  p_phone text,
+  p_session_token text
+)
 RETURNS TABLE (
   id uuid,
-  restaurant_id uuid,
   full_name text,
-  phone text,
   preferred_order_type text,
   address text,
   birth_date text,
@@ -1921,12 +2002,53 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
   SELECT
-    c.id, c.restaurant_id, c.full_name, c.phone, c.preferred_order_type,
-    c.address, coalesce(c.birth_date, ''), coalesce(c.branch_id, ''), coalesce(c.branch_name, ''),
-    c.total_orders, coalesce(c.dine_in_count, 0), coalesce(c.pickup_count, 0), coalesce(c.delivery_count, 0),
-    c.first_order_discount_used, c.favorite_item_ids, c.last_order_items, c.last_visit_at
+    c.id,
+    c.full_name,
+    c.preferred_order_type,
+    c.address,
+    coalesce(c.birth_date, ''),
+    coalesce(c.branch_id, ''),
+    coalesce(c.branch_name, ''),
+    c.total_orders,
+    coalesce(c.dine_in_count, 0),
+    coalesce(c.pickup_count, 0),
+    coalesce(c.delivery_count, 0),
+    c.first_order_discount_used,
+    c.favorite_item_ids,
+    c.last_order_items,
+    c.last_visit_at
   FROM public.customers c
-  WHERE c.restaurant_id = p_rest_id AND trim(c.phone) = trim(p_phone)
+  JOIN public.restaurants r ON r.id = c.restaurant_id
+  WHERE public.is_valid_guest_session(p_rest_id, p_session_token)
+    AND c.restaurant_id = p_rest_id
+    AND r.is_suspended = false
+    AND length(regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g')) >= 8
+    AND regexp_replace(c.phone, '[^0-9]', '', 'g') = regexp_replace(p_phone, '[^0-9]', '', 'g')
+  LIMIT 1;
+$$;
+
+DROP FUNCTION IF EXISTS public.lookup_guest_profile(uuid, text);
+CREATE OR REPLACE FUNCTION public.lookup_guest_profile(p_rest_id uuid, p_phone text)
+RETURNS TABLE (
+  full_name text,
+  total_orders integer,
+  first_order_discount_used boolean
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    c.full_name,
+    c.total_orders,
+    c.first_order_discount_used
+  FROM public.customers c
+  JOIN public.restaurants r ON r.id = c.restaurant_id
+  WHERE c.restaurant_id = p_rest_id
+    AND r.is_suspended = false
+    AND length(regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g')) >= 8
+    AND regexp_replace(c.phone, '[^0-9]', '', 'g') = regexp_replace(p_phone, '[^0-9]', '', 'g')
   LIMIT 1;
 $$;
 
@@ -2523,7 +2645,10 @@ GRANT EXECUTE ON FUNCTION public.update_staff_portal_password(uuid, text, text) 
 GRANT EXECUTE ON FUNCTION public.claim_staff_invite(text, text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.can_guest_insert_order_item(uuid, uuid) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.upsert_guest_customer(uuid, text, text, text, text, text[], jsonb, boolean, text, text, text) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.lookup_guest_profile(uuid, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.is_valid_guest_session(uuid, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.open_guest_table_session(uuid, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.guest_lookup_profile(uuid, text, text) TO anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.lookup_guest_profile(uuid, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.safe_uuid(text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.is_verified_portal_staff(uuid, uuid) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.staff_load_workspace(uuid, uuid) TO anon, authenticated;
@@ -3596,10 +3721,132 @@ BEGIN
 END;
 $$;
 
-GRANT EXECUTE ON FUNCTION public.chat_load_branch_workspace(uuid, uuid, text) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.chat_open_or_create_thread(uuid, uuid, text, text, text, text, jsonb) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.chat_send_message(uuid, uuid, uuid, text, text, text) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.chat_react_message(uuid, uuid, uuid, text) TO anon, authenticated;
+CREATE OR REPLACE FUNCTION public.is_valid_staff_portal_session(
+  p_rest_id uuid,
+  p_staff_id uuid,
+  p_token text
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT public.has_restaurant_access(p_rest_id)
+    OR EXISTS (
+      SELECT 1
+      FROM public.staff_portal_sessions ps
+      JOIN public.staff_members s ON s.id = ps.staff_id
+      WHERE ps.token = p_token
+        AND ps.staff_id = p_staff_id
+        AND ps.restaurant_id = p_rest_id
+        AND ps.expires_at > now()
+        AND s.is_active = true
+        AND (
+          s.suspended_type = ''
+          OR (s.suspended_type = 'timed' AND s.suspended_until IS NOT NULL AND s.suspended_until <= now())
+        )
+    );
+$$;
+
+CREATE OR REPLACE FUNCTION public.chat_load_branch_workspace_secure(
+  p_rest_id uuid,
+  p_staff_id uuid DEFAULT NULL,
+  p_branch_id text DEFAULT 'main',
+  p_portal_token text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT public.is_valid_staff_portal_session(p_rest_id, p_staff_id, p_portal_token) THEN
+    RETURN NULL;
+  END IF;
+  RETURN public.chat_load_branch_workspace(p_rest_id, p_staff_id, p_branch_id);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.chat_open_or_create_thread_secure(
+  p_rest_id uuid,
+  p_staff_id uuid DEFAULT NULL,
+  p_branch_id text DEFAULT 'main',
+  p_thread_type text DEFAULT 'direct',
+  p_title_ar text DEFAULT '',
+  p_title_en text DEFAULT '',
+  p_target_keys jsonb DEFAULT '[]'::jsonb,
+  p_portal_token text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT public.is_valid_staff_portal_session(p_rest_id, p_staff_id, p_portal_token) THEN
+    RETURN NULL;
+  END IF;
+  RETURN public.chat_open_or_create_thread(
+    p_rest_id, p_staff_id, p_branch_id, p_thread_type, p_title_ar, p_title_en, p_target_keys
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.chat_send_message_secure(
+  p_rest_id uuid,
+  p_staff_id uuid DEFAULT NULL,
+  p_thread_id uuid DEFAULT NULL,
+  p_content text DEFAULT '',
+  p_attachment_url text DEFAULT '',
+  p_ref_label text DEFAULT '',
+  p_portal_token text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT public.is_valid_staff_portal_session(p_rest_id, p_staff_id, p_portal_token) THEN
+    RETURN NULL;
+  END IF;
+  RETURN public.chat_send_message(
+    p_rest_id, p_staff_id, p_thread_id, p_content, p_attachment_url, p_ref_label
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.chat_react_message_secure(
+  p_rest_id uuid,
+  p_staff_id uuid DEFAULT NULL,
+  p_message_id uuid DEFAULT NULL,
+  p_emoji text DEFAULT '👍',
+  p_portal_token text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT public.is_valid_staff_portal_session(p_rest_id, p_staff_id, p_portal_token) THEN
+    RETURN NULL;
+  END IF;
+  RETURN public.chat_react_message(p_rest_id, p_staff_id, p_message_id, p_emoji);
+END;
+$$;
+
+-- Keep legacy helpers only for internal SECURITY DEFINER delegation (do NOT DROP).
+REVOKE EXECUTE ON FUNCTION public.chat_load_branch_workspace(uuid, uuid, text) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.chat_open_or_create_thread(uuid, uuid, text, text, text, text, jsonb) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.chat_send_message(uuid, uuid, uuid, text, text, text) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.chat_react_message(uuid, uuid, uuid, text) FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.chat_load_branch_workspace_secure(uuid, uuid, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.chat_open_or_create_thread_secure(uuid, uuid, text, text, text, text, jsonb, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.chat_send_message_secure(uuid, uuid, uuid, text, text, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.chat_react_message_secure(uuid, uuid, uuid, text, text) TO anon, authenticated;
 
 SELECT
   'ok' AS batch13_status,
@@ -3914,7 +4161,7 @@ SELECT
       'Adds customer gender/age_group columns, guest profile RPCs, and the menu_analytics_events telemetry table + RLS + tracking RPC.',
     highlightsAr: [
       'customers (gender, age_group)',
-      'upsert_guest_customer + lookup_guest_profile',
+      'upsert_guest_customer + guest_lookup_profile',
       'menu_analytics_events + RLS',
       'track_menu_telemetry_event',
     ],
@@ -3983,20 +4230,59 @@ BEGIN
   FROM public.customers c WHERE c.restaurant_id = p_rest_id AND c.phone = v_phone LIMIT 1;
 END; $fn15$;
 
+CREATE OR REPLACE FUNCTION public.guest_lookup_profile(
+  p_rest_id uuid,
+  p_phone text,
+  p_session_token text
+)
+RETURNS TABLE (
+  id uuid,
+  full_name text,
+  preferred_order_type text,
+  address text,
+  birth_date text,
+  branch_id text,
+  branch_name text,
+  total_orders integer,
+  dine_in_count integer,
+  pickup_count integer,
+  delivery_count integer,
+  first_order_discount_used boolean,
+  favorite_item_ids text[],
+  last_order_items jsonb,
+  last_visit_at timestamptz
+)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $fn15$
+  SELECT c.id, c.full_name, c.preferred_order_type, c.address,
+    coalesce(c.birth_date,''), coalesce(c.branch_id,''), coalesce(c.branch_name,''),
+    c.total_orders, coalesce(c.dine_in_count,0), coalesce(c.pickup_count,0), coalesce(c.delivery_count,0),
+    c.first_order_discount_used, c.favorite_item_ids, c.last_order_items, c.last_visit_at
+  FROM public.customers c
+  JOIN public.restaurants r ON r.id = c.restaurant_id
+  WHERE public.is_valid_guest_session(p_rest_id, p_session_token)
+    AND c.restaurant_id = p_rest_id
+    AND r.is_suspended = false
+    AND length(regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g')) >= 8
+    AND regexp_replace(c.phone, '[^0-9]', '', 'g') = regexp_replace(p_phone, '[^0-9]', '', 'g')
+  LIMIT 1;
+$fn15$;
+
 DROP FUNCTION IF EXISTS public.lookup_guest_profile(uuid, text);
 CREATE OR REPLACE FUNCTION public.lookup_guest_profile(p_rest_id uuid, p_phone text)
 RETURNS TABLE (
-  id uuid, restaurant_id uuid, full_name text, phone text, preferred_order_type text,
-  address text, birth_date text, branch_id text, branch_name text, gender text, age_group text,
-  total_orders integer, dine_in_count integer, pickup_count integer, delivery_count integer,
-  first_order_discount_used boolean, favorite_item_ids text[], last_order_items jsonb, last_visit_at timestamptz
+  full_name text,
+  total_orders integer,
+  first_order_discount_used boolean
 )
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $fn15$
-  SELECT c.id, c.restaurant_id, c.full_name, c.phone, c.preferred_order_type, c.address,
-    coalesce(c.birth_date,''), coalesce(c.branch_id,''), coalesce(c.branch_name,''), coalesce(c.gender,''), coalesce(c.age_group,''),
-    c.total_orders, coalesce(c.dine_in_count,0), coalesce(c.pickup_count,0), coalesce(c.delivery_count,0),
-    c.first_order_discount_used, c.favorite_item_ids, c.last_order_items, c.last_visit_at
-  FROM public.customers c WHERE c.restaurant_id = p_rest_id AND trim(c.phone) = trim(p_phone) LIMIT 1;
+  SELECT c.full_name, c.total_orders, c.first_order_discount_used
+  FROM public.customers c
+  JOIN public.restaurants r ON r.id = c.restaurant_id
+  WHERE c.restaurant_id = p_rest_id
+    AND r.is_suspended = false
+    AND length(regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g')) >= 8
+    AND regexp_replace(c.phone, '[^0-9]', '', 'g') = regexp_replace(p_phone, '[^0-9]', '', 'g')
+  LIMIT 1;
 $fn15$;
 
 -- 2. Menu Traffic & Clicks Telemetry Table + RLS
@@ -4048,7 +4334,8 @@ END; $fn15$;
 REVOKE ALL ON FUNCTION public.track_menu_telemetry_event(uuid, text, text, text, text, text, text, text, text, text, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.track_menu_telemetry_event(uuid, text, text, text, text, text, text, text, text, text, text, text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.upsert_guest_customer(uuid, text, text, text, text, text[], jsonb, boolean, text, text, text, text, text) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.lookup_guest_profile(uuid, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.guest_lookup_profile(uuid, text, text) TO anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.lookup_guest_profile(uuid, text) FROM PUBLIC, anon;
 
 DO $do15$
 BEGIN

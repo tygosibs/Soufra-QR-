@@ -85,7 +85,7 @@ async function fetchPublicMenuBrandInfo(
     if (!hit?.restaurant_id) return null;
 
     const restRes = await fetch(
-      `${baseUrl}/rest/v1/restaurants?id=eq.${encodeURIComponent(hit.restaurant_id)}&select=name,name_en,tagline,tagline_en,logo_url,branches&limit=1`,
+      `${baseUrl}/rest/v1/public_restaurants_view?id=eq.${encodeURIComponent(hit.restaurant_id)}&select=name,name_en,tagline,tagline_en,logo_url,branches&limit=1`,
       {
         method: 'GET',
         headers: {

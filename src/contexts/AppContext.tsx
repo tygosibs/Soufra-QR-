@@ -6748,10 +6748,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!restId) {
           const { data: restHit } = await withTimeout(
             supabase
-              .from('restaurants')
+              .from('public_restaurants_view')
               .select('id')
               .ilike('slug', clean)
-              .eq('is_suspended', false)
               .limit(1),
             6000,
             'Restaurant slug lookup timed out',
@@ -6765,7 +6764,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
         const [rRes, brRes, stRes, catRes, itemRes, offRes, promoRes] = await withTimeout(
           Promise.all([
-            supabase.from('restaurants').select('*').eq('id', restId).limit(1),
+            supabase.from('public_restaurants_view').select('*').eq('id', restId).limit(1),
             supabase.from('restaurant_branches').select('*').eq('restaurant_id', restId),
             supabase.from('prep_stations').select('*').eq('restaurant_id', restId),
             supabase.from('menu_categories').select('*').eq('restaurant_id', restId),
@@ -6778,7 +6777,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         );
 
         const r = rRes.data?.[0];
-        if (!r || r.is_suspended) return null;
+        if (!r) return null;
 
         const fType: FacilityType =
           r.facility_type === 'cafe' || r.facility_type === 'restaurant_cafe'
@@ -6788,7 +6787,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           r.facility_prefix === 'CO' || r.facility_prefix === 'RC' || r.facility_prefix === 'RE'
             ? r.facility_prefix
             : getFacilityPrefix(fType);
-        const fSerial = Number(r.facility_serial || 1003);
+        const fSerial = Number(
+          r.facility_serial || String(r.facility_code || '').split('-')[1] || 1003,
+        );
         const fCode = r.facility_code || `${fPrefix}-${fSerial}`;
 
         const jsonBranches: RestaurantBranch[] = Array.isArray(r.branches)
@@ -6854,8 +6855,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
         const loadedRest: Restaurant = {
           id: r.id,
-          ownerId: r.owner_id,
-          ownerEmail: r.owner_email || '',
+          ownerId: '',
+          ownerEmail: '',
           slug: r.slug,
           facilityType: fType,
           facilityPrefix: fPrefix,
@@ -6996,7 +6997,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!supabase || !isUuid(restId)) return false;
     try {
       const [rRes, brRes, stRes, catRes, itemRes, offRes, promoRes] = await Promise.all([
-        supabase.from('restaurants').select('*').eq('id', restId).limit(1),
+        supabase.from('public_restaurants_view').select('*').eq('id', restId).limit(1),
         supabase.from('restaurant_branches').select('*').eq('restaurant_id', restId),
         supabase.from('prep_stations').select('*').eq('restaurant_id', restId),
         supabase.from('menu_categories').select('*').eq('restaurant_id', restId),
@@ -7005,7 +7006,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         supabase.from('restaurant_promo_codes').select('*').eq('restaurant_id', restId),
       ]);
       const r = rRes.data?.[0];
-      if (!r || r.is_suspended) return false;
+      if (!r) return false;
 
       const fType: FacilityType =
         r.facility_type === 'cafe' || r.facility_type === 'restaurant_cafe'
@@ -7015,7 +7016,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         r.facility_prefix === 'CO' || r.facility_prefix === 'RC' || r.facility_prefix === 'RE'
           ? r.facility_prefix
           : getFacilityPrefix(fType);
-      const fSerial = Number(r.facility_serial || 1003);
+      const fSerial = Number(
+        r.facility_serial || String(r.facility_code || '').split('-')[1] || 1003,
+      );
       const fCode = r.facility_code || `${fPrefix}-${fSerial}`;
 
       const jsonBranches: RestaurantBranch[] = Array.isArray(r.branches)
@@ -7078,8 +7081,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (item.id !== r.id) return item;
           return {
             ...item,
-            ownerId: r.owner_id,
-            ownerEmail: r.owner_email || item.ownerEmail,
+            ownerId: '',
+            ownerEmail: '',
             slug: r.slug,
             facilityType: fType,
             facilityPrefix: fPrefix,
@@ -8527,32 +8530,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!cleanPhone) return null;
 
       if (supabase && isUuid(restaurantId)) {
+        if (!sessionToken) {
+          return null;
+        }
         try {
-          let row: Record<string, any> | null = null;
-          let shouldFallbackLegacy = !sessionToken;
-
-          if (sessionToken) {
-            const secured = await supabase.rpc('guest_lookup_profile', {
-              p_rest_id: restaurantId,
-              p_phone: cleanPhone,
-              p_session_token: sessionToken,
-            });
-            if (!secured.error) {
-              row = (Array.isArray(secured.data) ? secured.data[0] : secured.data) || null;
-              shouldFallbackLegacy = false;
-            } else if (secured.error.code === 'PGRST202') {
-              // Migration 20260103 not yet executed on live DB
-              shouldFallbackLegacy = true;
-            }
-          }
-
-          if (!row && shouldFallbackLegacy) {
-            const { data } = await supabase.rpc('lookup_guest_profile', {
-              p_rest_id: restaurantId,
-              p_phone: cleanPhone,
-            });
-            row = (Array.isArray(data) ? data[0] : data) || null;
-          }
+          const secured = await supabase.rpc('guest_lookup_profile', {
+            p_rest_id: restaurantId,
+            p_phone: cleanPhone,
+            p_session_token: sessionToken,
+          });
+          const row = !secured.error
+            ? ((Array.isArray(secured.data) ? secured.data[0] : secured.data) || null)
+            : null;
 
           if (row && (row.id || row.full_name !== undefined)) {
             const profile: CustomerProfile = {
