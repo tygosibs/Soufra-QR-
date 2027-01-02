@@ -22,10 +22,21 @@ export function hasRecoveryTokensInHref(href: string): boolean {
   return /(?:[?#&])(?:access_token|code|error)=/i.test(href);
 }
 
+function isOAuthFlowInProgress(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return Boolean(window.localStorage.getItem('soufra_oauth_intent'));
+  } catch {
+    return false;
+  }
+}
+
 export function isRecoveryHref(href: string): boolean {
   if (!href || !hasRecoveryTokensInHref(href)) return false;
   if (isResetPasswordPath(safePathname(href))) return true;
-  return /(?:[?#&])type=recovery(?:&|$)/i.test(href);
+  if (/(?:[?#&])type=recovery(?:&|$)/i.test(href)) return true;
+  if (/(?:[?#&])error_code=otp_expired(?:&|$)/i.test(href)) return true;
+  return !isOAuthFlowInProgress();
 }
 
 export function captureRecoveryUrl(): string | null {

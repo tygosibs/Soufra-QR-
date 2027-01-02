@@ -480,6 +480,9 @@ export function TopNav({
                     <div className="pt-1 border-t border-[#DDD0B8] dark:border-[#254185] space-y-1.5">
                       {isAuthenticated ? (
                         <>
+                          <div className="px-2 pt-1 text-[11px] font-extrabold text-[#465475] dark:text-[#C9BDA8]">
+                            {isEn ? 'Security' : 'الأمان'}
+                          </div>
                           <button
                             type="button"
                             onClick={() => {
@@ -897,6 +900,25 @@ export function TopNav({
                       <Sliders className="w-4 h-4 text-[#0F2354] dark:text-[#EA6A10] shrink-0" />
                       <span>{isEn ? 'Price & Margin Simulator' : 'محاكي الأسعار والأرباح'}</span>
                     </button>
+                  )}
+
+                  {isAuthenticated && (
+                    <div className="pt-1 border-t border-[#DDD0B8] dark:border-[#254185] space-y-1.5">
+                      <div className="px-2 pt-0.5 text-[11px] font-extrabold text-[#465475] dark:text-[#C9BDA8]">
+                        {isEn ? 'Security' : 'الأمان'}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setGearOpen(false);
+                          setChangePasswordOpen(true);
+                        }}
+                        className="w-full px-3 py-2 rounded-xl border border-[#DDD0B8] dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] text-xs font-bold text-[#0B1E4B] dark:text-[#F5EDE0] flex items-center gap-2 hover:bg-[#F5EEE1] dark:hover:bg-[#1A377C]"
+                      >
+                        <KeyRound className="w-4 h-4 text-[#EA6A10] shrink-0" />
+                        <span>تغيير كلمة السر</span>
+                      </button>
+                    </div>
                   )}
 
                   <PWAInstallButton isEn={isEn} variant="menu-item" />

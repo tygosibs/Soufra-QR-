@@ -56,7 +56,14 @@
         var href = window.location.href;
         var path = (window.location.pathname || '').replace(/\/+$/, '').toLowerCase();
         var hasToken = /[?#&](access_token|code|error)=/i.test(href);
-        var isRecovery = hasToken && (path === '/reset-password' || /[?#&]type=recovery(&|$)/i.test(href));
+        var oauthActive = false;
+        try { oauthActive = !!window.localStorage.getItem('soufra_oauth_intent'); } catch (e2) {}
+        var isRecovery = hasToken && (
+          path === '/reset-password' ||
+          /[?#&]type=recovery(&|$)/i.test(href) ||
+          /[?#&]error_code=otp_expired(&|$)/i.test(href) ||
+          !oauthActive
+        );
         if (isRecovery) {
           window.sessionStorage.setItem('tygos_recovery_url', href);
         }

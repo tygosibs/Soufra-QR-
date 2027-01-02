@@ -18,6 +18,7 @@ import {
   MapPin,
   Search,
   Cake,
+  Loader2,
 } from 'lucide-react';
 import { createDefaultWorkShifts, useApp } from '../contexts/AppContext';
 import {
@@ -242,7 +243,7 @@ export function AuthModal({
   const [googleClientId, setGoogleClientId] = useState<string | null>(null);
   const [gsiReady, setGsiReady] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [googleFallbackNotice, setGoogleFallbackNotice] = useState('');
+  const [googleRedirecting, setGoogleRedirecting] = useState(false);
   const [forgotOpen, setForgotOpen] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotLoading, setForgotLoading] = useState(false);
@@ -501,23 +502,17 @@ export function AuthModal({
     verifyFacilityByCode,
   ]);
 
-  // Fetch public Google OAuth Client ID + OAuth URL when owner sign-in view is open
+  // Fetch public Google OAuth Client ID + OAuth URL silently when owner sign-in view is open
   useEffect(() => {
     if (!open || portalTab !== 'owner' || ownerSessionActive || !supabaseReady) return;
     let cancelled = false;
     const controller = new AbortController();
     setGoogleLoading(true);
-    setGoogleFallbackNotice('');
 
     const timeoutId = window.setTimeout(() => {
       if (!cancelled) {
         controller.abort();
         setGoogleLoading(false);
-        setGoogleFallbackNotice(
-          isEn
-            ? 'Google Sign-In is unavailable right now. Please sign in with Email or Phone.'
-            : 'تسجيل الدخول عبر جوجل غير متاح حالياً. يمكنك الدخول بالبريد الإلكتروني أو رقم الهاتف.',
-        );
       }
     }, 3000);
 
@@ -532,14 +527,6 @@ export function AuthModal({
         window.clearTimeout(timeoutId);
         if (cidRes?.clientId) {
           setGoogleClientId(cidRes.clientId);
-          setGoogleFallbackNotice('');
-        } else {
-          console.warn('[TYGOS Auth] /api/auth/google-client-id returned null. Check VITE_SUPABASE_URL and Google provider in Supabase Auth.');
-          setGoogleFallbackNotice(
-            isEn
-              ? 'Google Sign-In button could not initialize. Use Email/Phone or check Supabase Google Provider settings.'
-              : 'تعذّر تجهيز زر جوجل حالياً. يمكنك الدخول بالبريد أو الهاتف، أو مراجعة إعداد مزوّد Google في Supabase.',
-          );
         }
         if (oauthRes?.url) setGoogleAuthUrl(oauthRes.url);
       })
@@ -553,16 +540,12 @@ export function AuthModal({
       window.clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [open, portalTab, ownerSessionActive, supabaseReady, inIframe, getGoogleOAuthUrl, isEn]);
+  }, [open, portalTab, ownerSessionActive, supabaseReady, inIframe, getGoogleOAuthUrl]);
 
   const handleGoogleGsiCredential = useCallback(
     async (credential: string | undefined, rawNonce: string) => {
       if (!credential) {
-        setError(
-          isEn
-            ? 'Google sign-in did not return an ID token. Check Authorized JavaScript origins in Google Cloud Console.'
-            : 'لم يُرجع جوجل رمز التحقق. تأكد من إضافة رابط المعاينة في Authorized JavaScript origins داخل Google Cloud.',
-        );
+        setError('تعذّر الدخول بجوجل دلوقتي. جرّب بالإيميل.');
         return;
       }
       setLoading(true);
@@ -572,7 +555,7 @@ export function AuthModal({
       try {
         const res = await signInWithGoogleIdToken(credential, rawNonce);
         if (!res.ok) {
-          setError(res.error || (isEn ? 'Google sign-in failed' : 'فشل تسجيل الدخول بجوجل'));
+          setError('تعذّر الدخول بجوجل دلوقتي. جرّب بالإيميل.');
           return;
         }
         const signedEmail = res.email || '';
@@ -778,8 +761,8 @@ export function AuthModal({
         if (res.needsEmailConfirm) {
           setNotice(
             isEn
-              ? 'Confirmation email sent. If you want instant sign-in without email verification, turn off "Confirm email" inside Supabase Auth email settings.'
-              : 'تم إرسال رسالة تأكيد لبريدك. لتسجيل الدخول الفوري بدون انتظار رابط التأكيد، عطّل خيار تأكيد البريد من إعدادات المصادقة في قاعدة البيانات.',
+              ? 'Confirmation email sent. Please open the link in your inbox to activate your account.'
+              : 'تم إرسال رسالة تأكيد لبريدك الإلكتروني. يرجى فتح الرابط لتفعيل الحساب.',
           );
           setAccountMode('signin');
           return;
@@ -1018,22 +1001,40 @@ export function AuthModal({
   const handleGoogleTopLevel = async () => {
     const intent =
       accountMode === 'signup' || wantsRestaurantAfterAuth ? 'register_restaurant' : 'signin';
-    setLoading(true);
     setError('');
     setNotice('');
     clearAuthError();
+    if (!supabase) {
+      setError('تعذّر الدخول بجوجل دلوقتي. جرّب بالإيميل.');
+      return;
+    }
+    setGoogleRedirecting(true);
+    setLoading(true);
     saveOAuthIntent(intent);
     try {
-      const res = await signInWithGoogle();
-      if (!res.ok) {
-        setError(res.error || 'Google Sign-In error');
-        return;
+      const { error: oauthErr } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: window.location.origin },
+      });
+      if (oauthErr) {
+        try {
+          localStorage.removeItem('soufra_oauth_intent');
+        } catch {
+          // ignore
+        }
+        setGoogleRedirecting(false);
+        setLoading(false);
+        setError('تعذّر الدخول بجوجل دلوقتي. جرّب بالإيميل.');
       }
-      if (res.authUrl) {
-        setGoogleAuthUrl(res.authUrl);
+    } catch {
+      try {
+        localStorage.removeItem('soufra_oauth_intent');
+      } catch {
+        // ignore
       }
-    } finally {
+      setGoogleRedirecting(false);
       setLoading(false);
+      setError('تعذّر الدخول بجوجل دلوقتي. جرّب بالإيميل.');
     }
   };
 
@@ -1098,18 +1099,22 @@ export function AuthModal({
         ) : (
           <button
             type="button"
-            disabled={loading || googleLoading}
-            onClick={handleGoogleTopLevel}
+            disabled={loading || googleRedirecting}
+            onClick={() => void handleGoogleTopLevel()}
             className={`w-full px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60 ${
               gsiReady ? 'py-2 text-[11px] opacity-90' : 'py-2.5 text-xs'
             }`}
           >
-            <GoogleLogoIcon />
+            {googleRedirecting ? (
+              <Loader2 className="w-4 h-4 animate-spin text-[#EA6A10] shrink-0" />
+            ) : (
+              <GoogleLogoIcon />
+            )}
             <span>
-              {googleLoading
+              {googleRedirecting
                 ? isEn
-                  ? 'Preparing Google Sign-In...'
-                  : 'جاري تجهيز تسجيل جوجل...'
+                  ? 'Redirecting to Google...'
+                  : 'جاري التحويل إلى جوجل...'
                 : gsiReady
                   ? isEn
                     ? 'Or sign in via direct Google redirect'
@@ -1117,11 +1122,6 @@ export function AuthModal({
                   : label}
             </span>
           </button>
-        )}
-        {googleFallbackNotice && !googleClientId && (
-          <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5 text-center">
-            {googleFallbackNotice}
-          </p>
         )}
       </div>
     );

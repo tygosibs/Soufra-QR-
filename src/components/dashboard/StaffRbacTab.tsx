@@ -15,6 +15,7 @@ import {
   Link as LinkIcon,
 } from 'lucide-react';
 import { canActorManageStaff, useApp } from '../../contexts/AppContext';
+import { validateNewPassword } from '../../lib/passwordRules';
 import {
   ACCOUNTANT_PERMISSIONS,
   BRANCH_MANAGER_PERMISSIONS,
@@ -98,14 +99,20 @@ const ALL_PERMISSION_KEYS: StaffPermissionKey[] = PERMISSION_GROUPS.flatMap((g) 
 );
 
 function generateTempPassword(length = 10): string {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
-  const bytes = new Uint8Array(length);
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+  const digits = '23456789';
+  const alphabet = letters + digits;
+  const targetLen = Math.max(8, length);
+  const bytes = new Uint8Array(targetLen);
   if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
     crypto.getRandomValues(bytes);
   } else {
-    for (let i = 0; i < length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    for (let i = 0; i < targetLen; i++) bytes[i] = Math.floor(Math.random() * 256);
   }
-  return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+  const chars = Array.from(bytes, (b) => alphabet[b % alphabet.length]);
+  if (!/[A-Za-z]/.test(chars.join(''))) chars[0] = letters[bytes[0] % letters.length];
+  if (!/\d/.test(chars.join(''))) chars[targetLen - 1] = digits[bytes[targetLen - 1] % digits.length];
+  return chars.join('');
 }
 
 export function StaffRbacTab() {
@@ -141,6 +148,8 @@ export function StaffRbacTab() {
   const [birthDate, setBirthDate] = useState('');
   const [username, setUsername] = useState('');
   const [tempPassword, setTempPassword] = useState(() => generateTempPassword(10));
+  const [tempPasswordConfirm, setTempPasswordConfirm] = useState(() => tempPassword);
+  const [addFormError, setAddFormError] = useState('');
   const [role, setRole] = useState<StaffRole>('cashier');
   const [stationKey, setStationKey] = useState(stations[0]?.stationKey || 'kitchen');
   const [addBranchId, setAddBranchId] = useState('');
@@ -238,8 +247,15 @@ export function StaffRbacTab() {
 
   const handleAddStaff = (e: React.FormEvent) => {
     e.preventDefault();
+    setAddFormError('');
     if (!name.trim() || !username.trim()) return;
     if (!canActorManageStaff(actorRole, role)) return;
+
+    const pwErr = validateNewPassword(tempPassword.trim(), tempPasswordConfirm.trim());
+    if (pwErr) {
+      setAddFormError(pwErr);
+      return;
+    }
 
     const rawBasePerms =
       role === 'owner'
@@ -308,20 +324,23 @@ export function StaffRbacTab() {
           ? assignedBranch.nameEn
           : assignedBranch.nameAr
         : undefined,
-      tempPassword: tempPassword.trim() || generateTempPassword(10),
+      tempPassword: tempPassword.trim(),
       mustChangePassword: true,
       isActive: true,
       suspendedType: '',
     });
 
     if (created) {
+      const nextPass = generateTempPassword(10);
       setSelectedStaffId(created.id);
       setQrMember(created);
       setName('');
       setPhone('2010');
       setBirthDate('');
       setUsername('');
-      setTempPassword(generateTempPassword(10));
+      setTempPassword(nextPass);
+      setTempPasswordConfirm(nextPass);
+      setAddFormError('');
       setAddBranchId('');
       setShowAdd(false);
     }
@@ -418,7 +437,26 @@ export function StaffRbacTab() {
             <input
               type="text"
               value={tempPassword}
-              onChange={(e) => setTempPassword(e.target.value)}
+              onChange={(e) => {
+                setTempPassword(e.target.value);
+                if (addFormError) setAddFormError('');
+              }}
+              minLength={8}
+              dir="ltr"
+              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-slate-500 mb-1">
+              {isEn ? 'Confirm Temp Password' : 'تأكيد كلمة المرور المؤقتة'}
+            </label>
+            <input
+              type="text"
+              value={tempPasswordConfirm}
+              onChange={(e) => {
+                setTempPasswordConfirm(e.target.value);
+                if (addFormError) setAddFormError('');
+              }}
               dir="ltr"
               className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
             />
@@ -486,6 +524,21 @@ export function StaffRbacTab() {
               </select>
             </div>
           )}
+          <div className="sm:col-span-2 lg:col-span-5 space-y-1.5">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              كلمة المرور المؤقتة يجب أن تكون 8 أحرف على الأقل وتحتوي على حرف واحد ورقم واحد على الأقل.
+            </p>
+            {tempPasswordConfirm.length > 0 && tempPassword.trim() !== tempPasswordConfirm.trim() && (
+              <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400">
+                كلمتا السر غير متطابقتين.
+              </p>
+            )}
+            {addFormError && (
+              <p className="text-xs font-bold text-rose-600 dark:text-rose-400">
+                {addFormError}
+              </p>
+            )}
+          </div>
           <button
             type="submit"
             className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
