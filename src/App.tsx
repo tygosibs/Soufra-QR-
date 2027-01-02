@@ -50,6 +50,11 @@ const AuthModal = lazy(() =>
     default: m.AuthModal,
   })),
 );
+const ResetPasswordPage = lazy(() =>
+  import('./components/ResetPasswordPage').then((m) => ({
+    default: m.ResetPasswordPage,
+  })),
+);
 const GlobalSearchModal = lazy(() =>
   import('./components/tygos/GlobalSearchModal').then((m) => ({
     default: m.GlobalSearchModal,
@@ -229,6 +234,9 @@ function getInitialRoute(): { route: MainRoute; unitId: TygosUnitId } {
   if (typeof window !== 'undefined') {
     const cleanPath = window.location.pathname.replace(/\/+$/, '').toLowerCase();
     const params = new URLSearchParams(window.location.search);
+    if (cleanPath === '/reset-password') {
+      return { route: 'reset_password', unitId: 'soufra' };
+    }
     if (cleanPath === '/soufra-qr' || params.get('view') === 'soufra') {
       return { route: 'soufra_showcase', unitId: 'soufra' };
     }
@@ -883,6 +891,18 @@ function AppShell() {
             ) : (
               <PublicQrMenuView initialTable={tableParam} initialHall={hallParam} />
             )
+          )}
+
+          {route === 'reset_password' && (
+            <ResetPasswordPage
+              onBackToLogin={() => {
+                navigateRoute('landing');
+                openAuthModal('signin');
+              }}
+              onSuccess={() => {
+                navigateRoute(isSuperAdmin || isPlatformAdmin ? 'superadmin' : 'admin');
+              }}
+            />
           )}
 
           {route === 'superadmin' && (

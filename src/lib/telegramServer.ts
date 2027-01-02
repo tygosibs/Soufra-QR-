@@ -1,4 +1,4 @@
-import { CANONICAL_ORIGIN } from './routeSeoMeta';
+import { CANONICAL_ORIGIN } from './routeSeoMeta.ts';
 
 export interface TelegramServerEnv {
   supabaseUrl?: string;

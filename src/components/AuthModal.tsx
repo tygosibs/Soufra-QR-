@@ -23,6 +23,7 @@ import { createDefaultWorkShifts, useApp } from '../contexts/AppContext';
 import {
   isPermissionDeniedError,
   isSuperAdminEmail,
+  supabase,
 } from '../lib/supabaseClient';
 import { FacilityPrefix, FacilityType, ThemeId } from '../types/soufra';
 import { TygosUnitId } from '../types/tygos';
@@ -242,6 +243,99 @@ export function AuthModal({
   const [gsiReady, setGsiReady] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [googleFallbackNotice, setGoogleFallbackNotice] = useState('');
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotSubmitted, setForgotSubmitted] = useState(false);
+
+  const handleResetPasswordRequest = async () => {
+    const clean = forgotEmail.trim();
+    if (!clean) return;
+    setForgotLoading(true);
+    try {
+      if (supabase) {
+        await supabase.auth.resetPasswordForEmail(clean, {
+          redirectTo: `${window.location.origin}/reset-password`,
+        });
+      }
+    } catch {
+      // Intentionally ignore errors so we never reveal whether the email exists
+    } finally {
+      setForgotLoading(false);
+      setForgotSubmitted(true);
+    }
+  };
+
+  const renderForgotPanel = () => (
+    <div
+      dir="rtl"
+      className="p-3.5 rounded-xl border border-[#DDD0B8] dark:border-[#2B4A96] bg-[#FCF8F0] dark:bg-[#081536] space-y-2.5 text-xs"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-extrabold text-[#0B1E4B] dark:text-[#F5EDE0]">
+          إعادة تعيين كلمة السر
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            setForgotOpen(false);
+            setForgotSubmitted(false);
+          }}
+          className="text-[11px] font-bold text-slate-500 hover:text-[#EA6A10]"
+        >
+          إغلاق
+        </button>
+      </div>
+      {forgotSubmitted ? (
+        <div className="space-y-2">
+          <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 leading-relaxed font-medium">
+            لو الإيميل ده مسجّل عندنا، هيوصلك لينك لإعادة تعيين كلمة السر.
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setForgotOpen(false);
+              setForgotSubmitted(false);
+            }}
+            className="text-[11px] font-bold text-[#0F2354] dark:text-[#FDBA74] hover:underline"
+          >
+            رجوع لتسجيل الدخول
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <p className="text-[11px] text-slate-600 dark:text-[#B9AC96]">
+            اكتب بريدك الإلكتروني وهنبعتلك رابط لإعادة تعيين كلمة السر.
+          </p>
+          <div className="relative">
+            <Mail className="w-4 h-4 text-slate-400 absolute top-2.5 start-3" />
+            <input
+              type="email"
+              value={forgotEmail}
+              onChange={(e) => setForgotEmail(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void handleResetPasswordRequest();
+                }
+              }}
+              placeholder="name@domain.com"
+              dir="ltr"
+              className="w-full ps-9 pe-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
+            />
+          </div>
+          <button
+            type="button"
+            disabled={forgotLoading || !forgotEmail.trim()}
+            onClick={() => void handleResetPasswordRequest()}
+            className="w-full py-2 px-3 rounded-xl bg-[#0F2354] dark:bg-[#F97316] text-[#F5EDE0] dark:text-[#081536] text-xs font-bold hover:opacity-90 disabled:opacity-50"
+          >
+            {forgotLoading ? 'جاري الإرسال...' : 'إرسال رابط إعادة التعيين'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
 
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
   const accountModeRef = useRef(accountMode);
@@ -1718,6 +1812,25 @@ export function AuthModal({
                       </button>
                     </div>
 
+                    {accountMode === 'signin' && (
+                      <div className="space-y-2">
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setForgotEmail((prev) => prev || email.trim());
+                              setForgotSubmitted(false);
+                              setForgotOpen((v) => !v);
+                            }}
+                            className="text-[11px] font-bold text-[#0F2354] dark:text-[#FDBA74] hover:text-[#EA6A10] hover:underline"
+                          >
+                            نسيت كلمة المرور؟
+                          </button>
+                        </div>
+                        {forgotOpen && renderForgotPanel()}
+                      </div>
+                    )}
+
                     {accountMode === 'signup' && (
                       <div className="relative">
                         <Lock className="w-4 h-4 text-slate-400 absolute top-3 start-3" />
@@ -1995,6 +2108,22 @@ export function AuthModal({
                     >
                       {showStaffPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setForgotSubmitted(false);
+                          setForgotOpen((v) => !v);
+                        }}
+                        className="text-[11px] font-bold text-[#0F2354] dark:text-[#FDBA74] hover:text-[#EA6A10] hover:underline"
+                      >
+                        نسيت كلمة المرور؟
+                      </button>
+                    </div>
+                    {forgotOpen && renderForgotPanel()}
                   </div>
 
                   {error && (

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Home,
+  KeyRound,
   Languages,
   LayoutDashboard,
   LogIn,
@@ -25,8 +26,9 @@ import { AppLang } from '../types/soufra';
 import type { TygosUnitId } from '../types/tygos';
 import { getTygosUnitSpec } from '../data/tygosUnits';
 import { PWAInstallButton } from './PWAInstallButton';
+import { ChangePasswordModal } from './ChangePasswordModal';
 
-export type MainRoute = 'landing' | 'unit' | 'soufra_showcase' | 'admin' | 'kds' | 'menu' | 'superadmin';
+export type MainRoute = 'landing' | 'unit' | 'soufra_showcase' | 'admin' | 'kds' | 'menu' | 'superadmin' | 'reset_password';
 
 interface TopNavProps {
   currentRoute: MainRoute;
@@ -80,6 +82,7 @@ export function TopNav({
   const isEn = lang === 'en';
 
   const [gearOpen, setGearOpen] = useState(false);
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const gearRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -474,9 +477,21 @@ export function TopNav({
                       </button>
                     )}
 
-                    <div className="pt-1 border-t border-[#DDD0B8] dark:border-[#254185]">
+                    <div className="pt-1 border-t border-[#DDD0B8] dark:border-[#254185] space-y-1.5">
                       {isAuthenticated ? (
-                        <button
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setGearOpen(false);
+                              setChangePasswordOpen(true);
+                            }}
+                            className="w-full px-3 py-2 rounded-xl border border-[#DDD0B8] dark:border-[#2B4A96] bg-white dark:bg-[#0F2354] text-xs font-bold text-[#0B1E4B] dark:text-[#F5EDE0] flex items-center gap-2 hover:bg-[#F5EEE1] dark:hover:bg-[#1A377C]"
+                          >
+                            <KeyRound className="w-4 h-4 text-[#EA6A10] shrink-0" />
+                            <span>تغيير كلمة السر</span>
+                          </button>
+                          <button
                           type="button"
                           onClick={() => {
                             setGearOpen(false);
@@ -487,6 +502,7 @@ export function TopNav({
                           <LogOut className="w-4 h-4 shrink-0" />
                           <span>{isEn ? 'Sign Out' : 'تسجيل الخروج'}</span>
                         </button>
+                        </>
                       ) : isDemoSession && onExitDemoWorkspace ? (
                         <button
                           type="button"
@@ -953,6 +969,10 @@ export function TopNav({
             : 'h-16 no-print'
         }
         aria-hidden="true"
+      />
+      <ChangePasswordModal
+        open={changePasswordOpen}
+        onClose={() => setChangePasswordOpen(false)}
       />
     </>
   );

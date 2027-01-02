@@ -3,17 +3,16 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createServer as createViteServer } from 'vite';
-import { injectOgMetaIntoHtml } from './src/lib/routeSeoMeta';
+import { injectOgMetaIntoHtml } from './src/lib/routeSeoMeta.ts';
 import {
   handleTelegramConfigRequest,
   handleTelegramDispatchRequest,
   handleTelegramWebhookRequest,
-} from './src/lib/telegramServer';
+} from './src/lib/telegramServer.ts';
 import {
   handleOnboardingParseMenuRequest,
   handleOnboardingProvisionOwnerRequest,
-} from './src/lib/onboardingServer';
+} from './src/lib/onboardingServer.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -157,6 +156,7 @@ async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
 
   if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false },
       appType: 'spa',
@@ -175,7 +175,12 @@ async function startServer() {
       }),
     );
     app.get('*', (req, res) => {
-      const indexHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf-8');
+      const indexHtmlPath = path.join(distDir, 'index.html');
+      if (!fs.existsSync(indexHtmlPath)) {
+        res.status(503).send('Build output not found. Run npm run build first.');
+        return;
+      }
+      const indexHtml = fs.readFileSync(indexHtmlPath, 'utf-8');
       const host = req.get('host');
       const origin = host ? `${req.protocol}://${host}` : undefined;
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
