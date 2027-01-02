@@ -280,7 +280,7 @@ export function PlatformAnalyticsTab({ onEnterRestaurant }: PlatformAnalyticsTab
                         {isEn ? row.nameEn : row.nameAr}
                       </div>
                       <div className="text-[11px] font-mono text-slate-500">
-                        [{row.facilityCode}] · /m/{row.slug}
+                        [{row.facilityCode || row.slug}] · /m/{row.slug}
                       </div>
                     </td>
                     <td className="px-4 py-3 tabular-nums font-bold">
@@ -354,7 +354,7 @@ export function PlatformAnalyticsTab({ onEnterRestaurant }: PlatformAnalyticsTab
                 {isEn ? 'Selected Establishment Inspector' : 'تقرير المنشأة المحددة وتشخيص العملاء'}
               </div>
               <h3 className="text-lg font-extrabold text-[#0E1B3D] dark:text-white">
-                {isEn ? inspectedRest.nameEn : inspectedRest.nameAr} ({inspectedRest.facilityCode})
+                {isEn ? inspectedRest.nameEn : inspectedRest.nameAr} ({inspectedRest.facilityCode || inspectedRest.slug})
               </h3>
             </div>
             {onEnterRestaurant && (

@@ -1232,7 +1232,7 @@ export function AuthModal({
                             {isEn ? ownedRestaurant.nameEn : ownedRestaurant.nameAr}
                           </span>
                           <span className="px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-mono text-[11px] font-bold" dir="ltr">
-                            {ownedRestaurant.facilityCode}
+                            {ownedRestaurant.facilityCode || '—'}
                           </span>
                         </div>
                         <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -1577,7 +1577,7 @@ export function AuthModal({
                         {ownedRestaurant && (
                           <div className="text-[11px] text-slate-600 dark:text-slate-300 pt-1">
                             {isEn ? ownedRestaurant.nameEn : ownedRestaurant.nameAr} ·{' '}
-                            <span className="font-mono font-bold">{ownedRestaurant.facilityCode}</span>
+                            <span className="font-mono font-bold">{ownedRestaurant.facilityCode || '—'}</span>
                           </div>
                         )}
                       </div>

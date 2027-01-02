@@ -247,7 +247,7 @@ export const AuditSecurityModal: React.FC<AuditSecurityModalProps> = ({ open, on
                 <div>
                   <h2 className="text-xl font-black">TYGOS Compliance Summary</h2>
                   <p className="text-xs text-slate-500">
-                    {isEn ? activeRestaurant.nameEn : activeRestaurant.nameAr} ({activeRestaurant.facilityCode})
+                    {isEn ? activeRestaurant.nameEn : activeRestaurant.nameAr} ({activeRestaurant.facilityCode || '—'})
                   </p>
                 </div>
                 <div className="text-end font-mono text-xs text-slate-500">

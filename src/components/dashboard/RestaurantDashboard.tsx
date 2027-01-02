@@ -546,7 +546,7 @@ export function RestaurantDashboard({
             >
               {restaurants.map((r) => (
                 <option key={r.id} value={r.id}>
-                  [{r.facilityCode}] {isEn ? r.nameEn : r.nameAr}
+                  [{r.facilityCode || r.slug}] {isEn ? r.nameEn : r.nameAr}
                 </option>
               ))}
             </select>

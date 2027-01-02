@@ -1457,8 +1457,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           r.facility_prefix === 'CO' || r.facility_prefix === 'RC' || r.facility_prefix === 'RE'
             ? r.facility_prefix
             : getFacilityPrefix(fType);
-        const fSerial = Number(r.facility_serial || 1003 + idx);
-        const fCode = r.facility_code || `${fPrefix}-${fSerial}`;
+        const fSerial = r.facility_serial != null ? Number(r.facility_serial) : 0;
+        const fCode = r.facility_code ? String(r.facility_code) : '';
         const rawBranches: RestaurantBranch[] = Array.isArray(r.branches) && r.branches.length > 0
           ? r.branches.map((b: Record<string, any>, bIdx: number) => ({
               id: b.id,
@@ -4904,7 +4904,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ownerStaffToSave: StaffMember,
       categoryToSave: Category,
       itemToSave: MenuItem | null,
-    ): Promise<{ ok: boolean; error?: string }> => {
+    ): Promise<{
+      ok: boolean;
+      error?: string;
+      facilityPrefix?: FacilityPrefix;
+      facilitySerial?: number;
+      facilityCode?: string;
+    }> => {
       if (isTygosDemoWriteBlocked() || !supabase) return { ok: true };
 
       const baseRestRow = {
@@ -4936,25 +4942,57 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         },
       };
 
-      let { error: restErr } = await withTimeout(
-        supabase.from('restaurants').insert({
-          ...baseRestRow,
-          owner_name: created.ownerName || '',
-          owner_phone: created.ownerPhone || created.whatsappNumber || '',
-          facility_type: created.facilityType,
-          facility_prefix: created.facilityPrefix,
-          facility_serial: created.facilitySerial,
-          facility_code: created.facilityCode,
-          branches: created.branches,
-          owner_birth_date: created.ownerBirthDate || '',
-          birthday_notify_days_before: created.birthdayNotifyDaysBefore ?? 2,
-          daily_hall_assignments: created.dailyHallAssignments || [],
-        }),
+      const fullRestRow = {
+        ...baseRestRow,
+        owner_name: created.ownerName || '',
+        owner_phone: created.ownerPhone || created.whatsappNumber || '',
+        facility_type: created.facilityType,
+        branches: created.branches,
+        owner_birth_date: created.ownerBirthDate || '',
+        birthday_notify_days_before: created.birthdayNotifyDaysBefore ?? 2,
+        daily_hall_assignments: created.dailyHallAssignments || [],
+      };
+
+      const isFacilityCodeUniqueErr = (err: { code?: string; message?: string; details?: string } | null) => {
+        if (!err) return false;
+        const msg = `${err.message || ''} ${err.details || ''}`.toLowerCase();
+        return (
+          (err.code === '23505' || msg.includes('duplicate') || msg.includes('unique')) &&
+          (msg.includes('facility_code') || msg.includes('facility_serial'))
+        );
+      };
+
+      let insertRes = await withTimeout(
+        supabase
+          .from('restaurants')
+          .insert(fullRestRow)
+          .select('facility_prefix, facility_serial, facility_code')
+          .single(),
         12000,
         lang === 'en'
           ? 'Connection timed out while saving restaurant. Please try again.'
           : 'انتهت مهلة الاتصال أثناء حفظ المنشأة. يرجى المحاولة مرة أخرى.',
       );
+
+      // Retry once if the DB trigger hit a concurrent unique conflict on facility_code / facility_serial
+      if (isFacilityCodeUniqueErr(insertRes.error)) {
+        insertRes = await withTimeout(
+          supabase
+            .from('restaurants')
+            .insert(fullRestRow)
+            .select('facility_prefix, facility_serial, facility_code')
+            .single(),
+          12000,
+          lang === 'en'
+            ? 'Connection timed out while retrying restaurant save. Please try again.'
+            : 'انتهت مهلة الاتصال أثناء إعادة محاولة حفظ المنشأة. يرجى المحاولة مرة أخرى.',
+        );
+      }
+
+      let restErr = insertRes.error;
+      let insertedRow = insertRes.data as
+        | { facility_prefix?: string | null; facility_serial?: number | null; facility_code?: string | null }
+        | null;
 
       // Fallback if user has not yet run the latest SQL migration adding facility_* / branches columns
       if (
@@ -4964,13 +5002,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           (restErr.message || '').toLowerCase().includes('column'))
       ) {
         const retry = await withTimeout(
-          supabase.from('restaurants').insert(baseRestRow),
+          supabase
+            .from('restaurants')
+            .insert(baseRestRow)
+            .select('id')
+            .single(),
           12000,
           lang === 'en'
             ? 'Connection timed out while saving restaurant.'
             : 'انتهت مهلة الاتصال أثناء حفظ المنشأة.',
         );
         restErr = retry.error;
+        insertedRow = null;
       }
 
       if (restErr) {
@@ -4985,6 +5028,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 : `صلاحيات قاعدة البيانات مرفوضة لجدول المطاعم (${restErr.message}). انسخ كود إصلاح الصلاحيات بالأسفل وشغّله في Supabase SQL Editor ثم أعد المحاولة فوراً.`,
           };
         }
+        if (isFacilityCodeUniqueErr(restErr)) {
+          return {
+            ok: false,
+            error:
+              lang === 'en'
+                ? `Could not assign a unique facility code due to a sequence conflict (${msg}). Please try again.`
+                : `تعذّر توليد كود منشأة فريد بسبب تعارض في التسلسل (${msg}). يرجى المحاولة مرة أخرى.`,
+          };
+        }
         if (restErr.code === '23505' || msg.toLowerCase().includes('duplicate')) {
           return {
             ok: false,
@@ -4996,6 +5048,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         return { ok: false, error: restErr.message };
       }
+
+      const assignedPrefix: FacilityPrefix | undefined =
+        insertedRow?.facility_prefix === 'CO' ||
+        insertedRow?.facility_prefix === 'RC' ||
+        insertedRow?.facility_prefix === 'RE'
+          ? insertedRow.facility_prefix
+          : undefined;
+      const assignedSerial: number | undefined =
+        insertedRow?.facility_serial != null ? Number(insertedRow.facility_serial) : undefined;
+      const assignedCode: string | undefined = insertedRow?.facility_code
+        ? String(insertedRow.facility_code)
+        : undefined;
 
       setDbPermissionError('');
       const kitchenSt = stationsToSave.find((s) => s.stationKey === 'kitchen') || stationsToSave[0];
@@ -5160,7 +5224,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           : Promise.resolve(),
       ]);
 
-      return { ok: true };
+      return {
+        ok: true,
+        facilityPrefix: assignedPrefix,
+        facilitySerial: assignedSerial,
+        facilityCode: assignedCode,
+      };
     },
     [lang],
   );
@@ -5175,12 +5244,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const cleanSlug = rawSlug || `rest-${Date.now().toString().slice(-5)}`;
       const facilityType: FacilityType = input.facilityType || 'restaurant';
       const facilityPrefix = getFacilityPrefix(facilityType);
-      const maxExistingSerial = restaurants.reduce(
-        (max, r) => Math.max(max, Number(r.facilitySerial || 1000)),
-        1002,
-      );
-      const facilitySerial = maxExistingSerial + 1;
-      const facilityCode = `${facilityPrefix}-${facilitySerial}`;
       const builtinMeta = MENU_THEMES.find((t) => t.id === input.activeTheme);
       const customMeta = customThemesRef.current.find((t) => t.id === input.activeTheme);
       const themeRecommendedColor =
@@ -5218,8 +5281,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         slug: cleanSlug,
         facilityType,
         facilityPrefix,
-        facilitySerial,
-        facilityCode,
+        facilitySerial: 0,
+        facilityCode: '',
         branches: [mainBranch],
         activeBranchId: mainBranchId,
         nameAr: input.nameAr,
@@ -5446,7 +5509,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           bundle.ownerStaffToSave,
           bundle.categoryToSave,
           bundle.itemToSave,
-        );
+        ).then((dbRes) => {
+          if (dbRes.ok && (dbRes.facilityCode || dbRes.facilitySerial != null || dbRes.facilityPrefix)) {
+            setRestaurants((prev) =>
+              prev.map((r) =>
+                r.id === bundle.created.id
+                  ? {
+                      ...r,
+                      ...(dbRes.facilityPrefix ? { facilityPrefix: dbRes.facilityPrefix } : {}),
+                      ...(dbRes.facilitySerial != null ? { facilitySerial: dbRes.facilitySerial } : {}),
+                      ...(dbRes.facilityCode ? { facilityCode: dbRes.facilityCode } : {}),
+                    }
+                  : r,
+              ),
+            );
+          }
+        });
       }
       return bundle.created;
     },
@@ -5780,6 +5858,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           finalUid,
         );
 
+        let finalCreated: Restaurant = bundle.created;
+
         if (supabase && resolvedUid) {
           const dbRes = await persistRestaurantBootstrap(
             resolvedUid,
@@ -5794,6 +5874,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (!dbRes.ok) {
             return { ok: false, error: dbRes.error || 'Could not save restaurant to database.' };
           }
+          finalCreated = {
+            ...bundle.created,
+            ...(dbRes.facilityPrefix ? { facilityPrefix: dbRes.facilityPrefix } : {}),
+            ...(dbRes.facilitySerial != null ? { facilitySerial: dbRes.facilitySerial } : {}),
+            ...(dbRes.facilityCode ? { facilityCode: dbRes.facilityCode } : {}),
+          };
           if (input.ownerName?.trim() || input.ownerPhone?.trim()) {
             void supabase
               .from('profiles')
@@ -5805,7 +5891,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        applyBootstrapToState(bundle);
+        const finalBundle = { ...bundle, created: finalCreated };
+        applyBootstrapToState(finalBundle);
         setActiveStaffUserId(null);
         setAuthUserId(resolvedUid || null);
         setAuthEmail(resolvedEmail);
@@ -5813,7 +5900,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setAuthError('');
         setDbPermissionError('');
         setRoleMode(isSuperAdminEmail(resolvedEmail) ? 'superadmin' : 'owner');
-        setActiveRestaurantId(bundle.created.id);
+        setActiveRestaurantId(finalCreated.id);
 
         try {
           localStorage.removeItem('soufra_pending_restaurant_draft');
@@ -5822,7 +5909,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           // ignore storage errors
         }
 
-        return { ok: true, restaurant: bundle.created };
+        return { ok: true, restaurant: finalCreated };
       } catch (err) {
         return {
           ok: false,
@@ -6166,8 +6253,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               slug: r.slug,
               facilityType: fType,
               facilityPrefix: fPrefix,
-              facilitySerial: Number(r.facility_serial || 1003),
-              facilityCode: r.facility_code || `${fPrefix}-${r.facility_serial || 1003}`,
+              facilitySerial: r.facility_serial != null ? Number(r.facility_serial) : 0,
+              facilityCode: r.facility_code ? String(r.facility_code) : '',
               branches: finalBranches,
               activeBranchId: targetBranchId || finalBranches[0]?.id,
               nameAr: r.name,
@@ -6953,10 +7040,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           r.facility_prefix === 'CO' || r.facility_prefix === 'RC' || r.facility_prefix === 'RE'
             ? r.facility_prefix
             : getFacilityPrefix(fType);
-        const fSerial = Number(
-          r.facility_serial || String(r.facility_code || '').split('-')[1] || 1003,
-        );
-        const fCode = r.facility_code || `${fPrefix}-${fSerial}`;
+        const rawSerial = r.facility_serial ?? String(r.facility_code || '').split('-')[1];
+        const fSerial = rawSerial != null && rawSerial !== '' ? Number(rawSerial) : 0;
+        const fCode = r.facility_code ? String(r.facility_code) : '';
 
         const jsonBranches: RestaurantBranch[] = Array.isArray(r.branches)
           ? r.branches.map((b: Record<string, any>, bIdx: number) => ({
@@ -7182,10 +7268,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         r.facility_prefix === 'CO' || r.facility_prefix === 'RC' || r.facility_prefix === 'RE'
           ? r.facility_prefix
           : getFacilityPrefix(fType);
-      const fSerial = Number(
-        r.facility_serial || String(r.facility_code || '').split('-')[1] || 1003,
-      );
-      const fCode = r.facility_code || `${fPrefix}-${fSerial}`;
+      const rawSerial = r.facility_serial ?? String(r.facility_code || '').split('-')[1];
+      const fSerial = rawSerial != null && rawSerial !== '' ? Number(rawSerial) : 0;
+      const fCode = r.facility_code ? String(r.facility_code) : '';
 
       const jsonBranches: RestaurantBranch[] = Array.isArray(r.branches)
         ? r.branches.map((b: Record<string, any>, bIdx: number) => ({
