@@ -256,6 +256,7 @@ function AppShell() {
     clearPublicMenuOverride,
     isAuthenticated,
     isSuperAdmin,
+    isPlatformAdmin,
     activeStaffUser,
     authError,
   } = useApp();
@@ -596,7 +597,7 @@ function AppShell() {
     }
 
     if (!hasMenuRoute && route === 'landing' && !getUnitIdFromLocation()) {
-      if (isSuperAdmin) {
+      if (isSuperAdmin || isPlatformAdmin) {
         setRoute('superadmin');
       } else if (activeStaffUser) {
         const hasAdmin = activeStaffUser.allowedScreens.some((s) =>
@@ -607,7 +608,7 @@ function AppShell() {
         setRoute('admin');
       }
     }
-  }, [isAuthenticated, isSuperAdmin, activeStaffUser, route, demoWorkspaceActive]);
+  }, [isAuthenticated, isSuperAdmin, isPlatformAdmin, activeStaffUser, route, demoWorkspaceActive]);
 
   const handleOpenTableMenu = (tbl: string, hall: string) => {
     setTableParam(tbl);
@@ -662,7 +663,7 @@ function AppShell() {
       navigateRoute('landing');
       return;
     }
-    if (isSuperAdmin) {
+    if (isSuperAdmin || isPlatformAdmin) {
       navigateRoute('superadmin');
       return;
     }

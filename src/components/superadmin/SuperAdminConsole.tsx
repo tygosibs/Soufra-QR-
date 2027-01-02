@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
@@ -44,6 +44,7 @@ import {
   Trash2,
   Unlock,
   Upload,
+  Users,
   Wand2,
   X,
 } from 'lucide-react';
@@ -80,6 +81,7 @@ import { SUPABASE_SQL_BATCHES } from '../../data/supabaseSqlBatches';
 import { TygosCmsTab } from './TygosCmsTab';
 import { PlatformAnalyticsTab } from './PlatformAnalyticsTab';
 import { TurnkeyOnboardingTab } from './TurnkeyOnboardingTab';
+import { PlatformTeamTab } from './PlatformTeamTab';
 import { TYGOS_UNITS_CATALOG } from '../../data/tygosUnits';
 import type { TygosUnitId } from '../../types/tygos';
 
@@ -447,6 +449,7 @@ type SuperAdminTab =
   | 'cms_branding'
   | 'cms_navigation'
   | 'governance'
+  | 'platform_team'
   | 'sql_and_links'
   | 'smart_guide';
 
@@ -473,6 +476,10 @@ export function SuperAdminConsole({
     toggleDarkMode,
     authEmail,
     isSuperAdmin,
+    isPrimarySuperAdmin,
+    isPlatformAdmin,
+    platformAdminRole,
+    hasPlatformPermission,
     supabaseReady,
     platformConfig,
     updatePlatformConfig,
@@ -763,7 +770,7 @@ export function SuperAdminConsole({
 
   const closedOrders = orders.filter((o) => o.status === 'completed');
 
-  const navItems: Array<{
+  const allNavItems: Array<{
     id: SuperAdminTab;
     ar: string;
     en: string;
@@ -857,6 +864,14 @@ export function SuperAdminConsole({
       Icon: Lock,
     },
     {
+      id: 'platform_team',
+      ar: 'فريق إدارة المنصة والصلاحيات',
+      en: 'Platform Admin Team & Roles',
+      descAr: 'التسلسل الهرمي للسوبر أدمن والمشرفين والأدمن وتوزيع الوظائف.',
+      descEn: 'Hierarchy of primary & delegated super admins, supervisors, and admins.',
+      Icon: Users,
+    },
+    {
       id: 'sql_and_links',
       ar: 'قاعدة البيانات وروابط التشغيل',
       en: 'Database Scripts & Live Links',
@@ -875,6 +890,31 @@ export function SuperAdminConsole({
       badge: (platformConfig.sanforKnowledge || []).filter((k) => k.isActive).length,
     },
   ];
+
+  const navItems = allNavItems.filter((item) => {
+    if (isSuperAdmin) return true;
+    if (!isPlatformAdmin) return true;
+    if (item.id === 'home' || item.id === 'smart_guide') return true;
+    return hasPlatformPermission(item.id);
+  });
+
+  const isActiveTabAllowed =
+    isSuperAdmin ||
+    !isPlatformAdmin ||
+    activeTab === 'home' ||
+    activeTab === 'smart_guide' ||
+    hasPlatformPermission(activeTab);
+
+  useEffect(() => {
+    if (isPlatformAdmin && !isSuperAdmin && !isActiveTabAllowed) {
+      setActiveTab('home');
+      try {
+        sessionStorage.setItem('soufra_sa_tab_v1', 'home');
+      } catch {
+        // ignore
+      }
+    }
+  }, [isActiveTabAllowed, isPlatformAdmin, isSuperAdmin]);
 
   const handleSelectTab = (tab: SuperAdminTab, pushHistory = true) => {
     if (tab !== activeTab) {
@@ -914,7 +954,25 @@ export function SuperAdminConsole({
               </div>
               <div className="min-w-0">
                 <div className="text-xs font-extrabold text-[#F5EDE0] whitespace-normal break-words">
-                  {isEn ? 'Super Admin Console' : 'إدارة السوبر أدمن'}
+                  {isPrimarySuperAdmin
+                    ? isEn
+                      ? 'Primary Super Admin'
+                      : 'السوبر أدمن الأساسي'
+                    : platformAdminRole === 'super_admin'
+                      ? isEn
+                        ? 'Delegated Super Admin'
+                        : 'سوبر أدمن مُفوَّض'
+                      : platformAdminRole === 'supervisor'
+                        ? isEn
+                          ? 'Platform Supervisor'
+                          : 'مشرف المنصة'
+                        : platformAdminRole === 'admin'
+                          ? isEn
+                            ? 'Platform Admin'
+                            : 'أدمن المنصة'
+                          : isEn
+                            ? 'Super Admin Console'
+                            : 'إدارة السوبر أدمن'}
                 </div>
                 <div className="text-[10px] font-mono text-[#FDBA74] truncate" dir="ltr">
                   {authEmail || SUPER_ADMIN_EMAIL}
@@ -1064,7 +1122,7 @@ export function SuperAdminConsole({
           )}
         </div>
 
-        {isSuperAdmin ? (
+        {isPlatformAdmin ? (
           <button
             type="button"
             onClick={() => {
@@ -1205,25 +1263,27 @@ export function SuperAdminConsole({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              resetStudioToNew(nextSuggestedThemeNumber);
-              setActiveTab('theme_studio');
-            }}
-            className="px-4 py-2 rounded-xl bg-amber-500 text-[#081536] text-xs font-bold hover:opacity-90 inline-flex items-center gap-1.5 shadow-sm shrink-0"
-          >
-            <Wand2 className="w-3.5 h-3.5" />
-            <span>{isEn ? 'Inject New Theme +' : 'ضخ ثيم جديد +'}</span>
-          </button>
+          {(isSuperAdmin || !isPlatformAdmin || hasPlatformPermission('theme_studio')) && (
+            <button
+              type="button"
+              onClick={() => {
+                resetStudioToNew(nextSuggestedThemeNumber);
+                setActiveTab('theme_studio');
+              }}
+              className="px-4 py-2 rounded-xl bg-amber-500 text-[#081536] text-xs font-bold hover:opacity-90 inline-flex items-center gap-1.5 shadow-sm shrink-0"
+            >
+              <Wand2 className="w-3.5 h-3.5" />
+              <span>{isEn ? 'Inject New Theme +' : 'ضخ ثيم جديد +'}</span>
+            </button>
+          )}
         </div>
 
-        {!isSuperAdmin && (
+        {!isPlatformAdmin && (
           <div className="p-4 rounded-xl border border-rose-500/40 bg-rose-500/10 text-xs text-rose-600 dark:text-rose-300 flex flex-wrap items-center justify-between gap-2">
             <span>
               {isEn
-                ? `Restricted to Super Admin (${SUPER_ADMIN_EMAIL}). Please sign in with Google or Email.`
-                : `هذه اللوحة مخصصة للسوبر أدمن (${SUPER_ADMIN_EMAIL}) فقط. يرجى تسجيل الدخول بحساب السوبر أدمن.`}
+                ? `Restricted to authorized platform admins (${SUPER_ADMIN_EMAIL}). Please sign in with Google or Email.`
+                : `هذه اللوحة مخصصة لفريق إدارة المنصة المصرّح لهم (${SUPER_ADMIN_EMAIL}). يرجى تسجيل الدخول.`}
             </span>
             <button
               type="button"
@@ -4591,6 +4651,7 @@ export function SuperAdminConsole({
           />
         )}
         {activeTab === 'tygos_cms' && <TygosCmsTab />}
+        {activeTab === 'platform_team' && <PlatformTeamTab />}
         {activeTab === 'sql_and_links' && <SqlAndLinksHubTab />}
         {activeTab === 'sanfor_brain' && <SanforKnowledgeFeedTab />}
 

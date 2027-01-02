@@ -20,7 +20,17 @@ import {
   INITIAL_TABLES,
   INITIAL_WHATSAPP_MESSAGES,
 } from '../data/seedStore';
-import { isPermissionDeniedError, isSupabaseConfigured, isSuperAdminEmail, supabase } from '../lib/supabaseClient';
+import {
+  isDelegatedSuperAdminEmail,
+  isPermissionDeniedError,
+  isPrimarySuperAdminEmail,
+  isSupabaseConfigured,
+  isSuperAdminEmail,
+  supabase,
+  type PlatformAdminPermissionKey,
+  type PlatformAdminRecord,
+  type PlatformAdminRole,
+} from '../lib/supabaseClient';
 import { isRealTenantUuid, isTygosDemoWriteBlocked } from '../lib/tygosCloudSync';
 import { dispatchTelegramEvent } from '../lib/telegramClient';
 import {
@@ -580,6 +590,12 @@ interface AppContextValue {
   clearDbPermissionError: () => void;
   isAuthenticated: boolean;
   isSuperAdmin: boolean;
+  isPrimarySuperAdmin: boolean;
+  isPlatformAdmin: boolean;
+  platformAdminRole: PlatformAdminRole | null;
+  platformAdminProfile: PlatformAdminRecord | null;
+  hasPlatformPermission: (perm: PlatformAdminPermissionKey) => boolean;
+  refreshPlatformAdminProfile: () => Promise<PlatformAdminRecord | null>;
   roleMode: ActiveRoleMode;
   setRoleMode: (mode: ActiveRoleMode) => void;
   activeStaffUser: StaffMember | null;
@@ -1173,8 +1189,128 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     >
   >({});
 
+  const [platformAdminProfile, setPlatformAdminProfile] = useState<PlatformAdminRecord | null>(null);
+  const [platformAdminResolved, setPlatformAdminResolved] = useState<boolean>(false);
   const isRtl = lang === 'ar';
-  const isSuperAdmin = (isSuperAdminEmail(authEmail) || roleMode === 'superadmin') && !activeStaffUserId;
+
+  const normalizedAuthEmail = authEmail.trim().toLowerCase();
+  const isPrimarySuperAdmin =
+    !activeStaffUserId &&
+    (isPrimarySuperAdminEmail(normalizedAuthEmail) ||
+      (platformAdminProfile?.email === normalizedAuthEmail &&
+        platformAdminProfile.role === 'primary_super_admin' &&
+        platformAdminProfile.isActive));
+
+  const platformAdminRole: PlatformAdminRole | null = activeStaffUserId
+    ? null
+    : isPrimarySuperAdmin
+      ? 'primary_super_admin'
+      : platformAdminProfile?.email === normalizedAuthEmail && platformAdminProfile.isActive
+        ? platformAdminProfile.role
+        : platformAdminResolved
+          ? null
+          : isDelegatedSuperAdminEmail(normalizedAuthEmail)
+            ? 'super_admin'
+            : null;
+
+  const isSuperAdmin =
+    !activeStaffUserId &&
+    (platformAdminRole === 'primary_super_admin' ||
+      platformAdminRole === 'super_admin' ||
+      (!platformAdminResolved && roleMode === 'superadmin'));
+
+  const isPlatformAdmin = !activeStaffUserId && platformAdminRole !== null;
+
+  const hasPlatformPermission = useCallback(
+    (perm: PlatformAdminPermissionKey): boolean => {
+      if (activeStaffUserId) return false;
+      if (platformAdminRole === 'primary_super_admin' || platformAdminRole === 'super_admin') {
+        return true;
+      }
+      if (
+        platformAdminProfile &&
+        platformAdminProfile.email === normalizedAuthEmail &&
+        platformAdminProfile.isActive
+      ) {
+        return Boolean(platformAdminProfile.permissions?.[perm]);
+      }
+      return false;
+    },
+    [activeStaffUserId, normalizedAuthEmail, platformAdminProfile, platformAdminRole],
+  );
+
+  const refreshPlatformAdminProfile = useCallback(async (): Promise<PlatformAdminRecord | null> => {
+    const email = authEmailRef.current.trim().toLowerCase();
+    if (!email || activeStaffUserIdRef.current) {
+      setPlatformAdminProfile(null);
+      setPlatformAdminResolved(false);
+      return null;
+    }
+    if (!supabase) {
+      setPlatformAdminProfile(null);
+      setPlatformAdminResolved(false);
+      return null;
+    }
+    try {
+      const { data, error } = await supabase.rpc('get_my_platform_admin_profile');
+      if (error) {
+        // Migration 20260105 may not be applied on live Supabase yet — keep safe email fallback
+        if (error.code === 'PGRST202' || (error.message || '').includes('does not exist')) {
+          setPlatformAdminProfile(null);
+          setPlatformAdminResolved(false);
+          return null;
+        }
+        return null;
+      }
+      if (data && typeof data === 'object' && (data as Record<string, unknown>).role) {
+        const raw = data as Record<string, any>;
+        const rec: PlatformAdminRecord = {
+          id: String(raw.id || ''),
+          email: String(raw.email || email).toLowerCase(),
+          fullName: String(raw.fullName || ''),
+          role: raw.role as PlatformAdminRole,
+          isProtected: Boolean(raw.isProtected),
+          isActive: Boolean(raw.isActive ?? true),
+          permissions:
+            raw.permissions && typeof raw.permissions === 'object'
+              ? (raw.permissions as PlatformAdminRecord['permissions'])
+              : {},
+          notes: raw.notes ? String(raw.notes) : '',
+          appointedByEmail: raw.appointedByEmail ? String(raw.appointedByEmail) : '',
+          createdAt: raw.createdAt ? String(raw.createdAt) : undefined,
+          updatedAt: raw.updatedAt ? String(raw.updatedAt) : undefined,
+        };
+        setPlatformAdminProfile(rec);
+        setPlatformAdminResolved(true);
+        if (rec.isActive && (rec.role === 'primary_super_admin' || rec.role === 'super_admin')) {
+          setRoleMode('superadmin');
+        } else if (!rec.isActive && !isPrimarySuperAdminEmail(email)) {
+          setRoleMode('owner');
+        }
+        return rec;
+      }
+      // Explicitly not in platform_admins (or deactivated)
+      setPlatformAdminProfile(null);
+      setPlatformAdminResolved(true);
+      if (!isPrimarySuperAdminEmail(email)) {
+        setRoleMode((prev) => (prev === 'superadmin' ? 'owner' : prev));
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!supabase || !isAuthenticated || !authEmail || activeStaffUserId) {
+      if (!isAuthenticated || activeStaffUserId) {
+        setPlatformAdminProfile(null);
+        setPlatformAdminResolved(false);
+      }
+      return;
+    }
+    void refreshPlatformAdminProfile();
+  }, [activeStaffUserId, authEmail, isAuthenticated, refreshPlatformAdminProfile]);
 
   const activeStaffUser = useMemo(
     () => (activeStaffUserId ? allStaff.find((s) => s.id === activeStaffUserId) || null : null),
@@ -1198,8 +1334,55 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [darkMode]);
 
   const loadRestaurantsFromSupabase = useCallback(async (userId?: string | null, force = false, userEmail?: string | null): Promise<{ hasOwnedRestaurant: boolean; isSuper: boolean }> => {
-    const effectiveEmail = userEmail || authEmailRef.current;
-    const superAdminViewer = isSuperAdminEmail(effectiveEmail);
+    const effectiveEmail = (userEmail || authEmailRef.current || '').trim().toLowerCase();
+    let superAdminViewer = isPrimarySuperAdminEmail(effectiveEmail);
+    if (!superAdminViewer && supabase && userId && !activeStaffUserIdRef.current) {
+      try {
+        const { data: paData, error: paErr } = await supabase.rpc('get_my_platform_admin_profile');
+        if (!paErr) {
+          if (paData && typeof paData === 'object' && (paData as Record<string, unknown>).role) {
+            const raw = paData as Record<string, any>;
+            const rec: PlatformAdminRecord = {
+              id: String(raw.id || ''),
+              email: String(raw.email || effectiveEmail).toLowerCase(),
+              fullName: String(raw.fullName || ''),
+              role: raw.role as PlatformAdminRole,
+              isProtected: Boolean(raw.isProtected),
+              isActive: Boolean(raw.isActive ?? true),
+              permissions:
+                raw.permissions && typeof raw.permissions === 'object'
+                  ? (raw.permissions as PlatformAdminRecord['permissions'])
+                  : {},
+              notes: raw.notes ? String(raw.notes) : '',
+              appointedByEmail: raw.appointedByEmail ? String(raw.appointedByEmail) : '',
+              createdAt: raw.createdAt ? String(raw.createdAt) : undefined,
+              updatedAt: raw.updatedAt ? String(raw.updatedAt) : undefined,
+            };
+            setPlatformAdminProfile(rec);
+            setPlatformAdminResolved(true);
+            superAdminViewer =
+              rec.isActive &&
+              (rec.role === 'primary_super_admin' ||
+                rec.role === 'super_admin' ||
+                rec.role === 'supervisor' ||
+                rec.role === 'admin');
+            if (rec.isActive && (rec.role === 'primary_super_admin' || rec.role === 'super_admin')) {
+              setRoleMode('superadmin');
+            }
+          } else {
+            setPlatformAdminProfile(null);
+            setPlatformAdminResolved(true);
+            superAdminViewer = false;
+          }
+        } else if (paErr.code === 'PGRST202' || (paErr.message || '').includes('does not exist')) {
+          superAdminViewer = isSuperAdminEmail(effectiveEmail);
+        }
+      } catch {
+        superAdminViewer = isSuperAdminEmail(effectiveEmail);
+      }
+    } else if (!superAdminViewer) {
+      superAdminViewer = isSuperAdminEmail(effectiveEmail);
+    }
     const staffRestId = !userId && activeStaffUserIdRef.current ? activeRestaurantIdRef.current : null;
     const currentRestaurants = restaurantsRef.current;
     if (!supabase || (!userId && !superAdminViewer && !staffRestId)) {
@@ -4243,6 +4426,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setActiveStaffUserId(null);
     setAuthUserId(null);
     setAuthEmail('');
+    setPlatformAdminProfile(null);
+    setPlatformAdminResolved(false);
     setIsAuthenticated(false);
     setAuthError('');
     setRoleMode('owner');
@@ -9998,6 +10183,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     clearDbPermissionError,
     isAuthenticated,
     isSuperAdmin,
+    isPrimarySuperAdmin,
+    isPlatformAdmin,
+    platformAdminRole,
+    platformAdminProfile,
+    hasPlatformPermission,
+    refreshPlatformAdminProfile,
     roleMode,
     setRoleMode,
     activeStaffUser,

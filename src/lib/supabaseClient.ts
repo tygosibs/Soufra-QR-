@@ -1,6 +1,136 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 export const SUPER_ADMIN_EMAIL = 'tygosibs@gmail.com';
+export const PRIMARY_SUPER_ADMIN_EMAILS = ['tygosibs@gmail.com'] as const;
+export const DELEGATED_SUPER_ADMIN_EMAILS = ['cruch.ropes@gmail.com'] as const;
+
+export type PlatformAdminRole =
+  | 'primary_super_admin'
+  | 'super_admin'
+  | 'supervisor'
+  | 'admin';
+
+export type PlatformAdminPermissionKey =
+  | 'home'
+  | 'restaurants'
+  | 'turnkey_onboarding'
+  | 'platform_analytics'
+  | 'tygos_cms'
+  | 'landing_studio'
+  | 'theme_studio'
+  | 'cms_branding'
+  | 'cms_navigation'
+  | 'governance'
+  | 'sql_and_links'
+  | 'sanfor_brain'
+  | 'platform_team'
+  | 'can_manage_venues'
+  | 'can_manage_billing'
+  | 'can_unlock_orders';
+
+export type PlatformAdminPermissions = Partial<Record<PlatformAdminPermissionKey, boolean>>;
+
+export interface PlatformAdminRecord {
+  id: string;
+  email: string;
+  fullName: string;
+  role: PlatformAdminRole;
+  isProtected: boolean;
+  isActive: boolean;
+  permissions: PlatformAdminPermissions;
+  notes?: string;
+  appointedByEmail?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export const PLATFORM_ADMIN_ROLE_RANK: Record<PlatformAdminRole, number> = {
+  primary_super_admin: 100,
+  super_admin: 90,
+  supervisor: 60,
+  admin: 40,
+};
+
+export const PLATFORM_ADMIN_PERMISSION_META: Array<{
+  key: PlatformAdminPermissionKey;
+  group: 'sections' | 'actions';
+  ar: string;
+  en: string;
+}> = [
+  { key: 'home', group: 'sections', ar: 'لوحة البطاقات الرئيسية', en: 'Admin Cards Hub' },
+  { key: 'restaurants', group: 'sections', ar: 'المنشآت والحسابات المسجلة', en: 'Venues & Accounts' },
+  { key: 'turnkey_onboarding', group: 'sections', ar: 'تأسيس منشأة من ملف القائمة', en: 'Turnkey Onboarding' },
+  { key: 'platform_analytics', group: 'sections', ar: 'التقارير الشاملة ومراقبة المنشآت', en: 'Platform Analytics' },
+  { key: 'tygos_cms', group: 'sections', ar: 'إدارة الوحدات الثمانية والمساعد', en: 'Units & Assistant CMS' },
+  { key: 'landing_studio', group: 'sections', ar: 'استوديو واجهات الهبوط والعرض', en: 'Landing Studio' },
+  { key: 'theme_studio', group: 'sections', ar: 'استوديو تصميم قوالب القوائم', en: 'Menu Theme Studio' },
+  { key: 'cms_branding', group: 'sections', ar: 'الشعار ونصوص الواجهة', en: 'Branding & Hero Copy' },
+  { key: 'cms_navigation', group: 'sections', ar: 'ترتيب الشاشات والقوائم', en: 'Screens & Navigation' },
+  { key: 'governance', group: 'sections', ar: 'الرقابة والأكواد الترويجية', en: 'Governance & Promos' },
+  { key: 'sql_and_links', group: 'sections', ar: 'قاعدة البيانات وروابط التشغيل', en: 'Database & Live Links' },
+  { key: 'sanfor_brain', group: 'sections', ar: 'قاعدة معرفة المساعد الذكي', en: 'Assistant Knowledge Base' },
+  { key: 'platform_team', group: 'actions', ar: 'إدارة فريق المنصة (أدمن/مشرف)', en: 'Manage Platform Team' },
+  { key: 'can_manage_venues', group: 'actions', ar: 'إنشاء/إيقاف/تعديل المنشآت', en: 'Create/Suspend Venues' },
+  { key: 'can_manage_billing', group: 'actions', ar: 'إدارة الباقات والأكواد الترويجية', en: 'Manage Plans & Promos' },
+  { key: 'can_unlock_orders', group: 'actions', ar: 'فك قفل الطلبات المغلقة', en: 'Unlock Closed Orders' },
+];
+
+export const FULL_PLATFORM_ADMIN_PERMISSIONS: Record<PlatformAdminPermissionKey, boolean> = {
+  home: true,
+  restaurants: true,
+  turnkey_onboarding: true,
+  platform_analytics: true,
+  tygos_cms: true,
+  landing_studio: true,
+  theme_studio: true,
+  cms_branding: true,
+  cms_navigation: true,
+  governance: true,
+  sql_and_links: true,
+  sanfor_brain: true,
+  platform_team: true,
+  can_manage_venues: true,
+  can_manage_billing: true,
+  can_unlock_orders: true,
+};
+
+export const DEFAULT_SUPERVISOR_PERMISSIONS: PlatformAdminPermissions = {
+  home: true,
+  restaurants: true,
+  turnkey_onboarding: true,
+  platform_analytics: true,
+  tygos_cms: true,
+  landing_studio: false,
+  theme_studio: true,
+  cms_branding: false,
+  cms_navigation: false,
+  governance: true,
+  sql_and_links: false,
+  sanfor_brain: true,
+  platform_team: false,
+  can_manage_venues: true,
+  can_manage_billing: false,
+  can_unlock_orders: false,
+};
+
+export const DEFAULT_ADMIN_PERMISSIONS: PlatformAdminPermissions = {
+  home: true,
+  restaurants: true,
+  turnkey_onboarding: false,
+  platform_analytics: true,
+  tygos_cms: false,
+  landing_studio: false,
+  theme_studio: false,
+  cms_branding: false,
+  cms_navigation: false,
+  governance: false,
+  sql_and_links: false,
+  sanfor_brain: false,
+  platform_team: false,
+  can_manage_venues: false,
+  can_manage_billing: false,
+  can_unlock_orders: false,
+};
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -22,8 +152,20 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
     })
   : null;
 
+export function isPrimarySuperAdminEmail(email?: string | null): boolean {
+  const normalized = (email || '').trim().toLowerCase();
+  if (!normalized) return false;
+  return PRIMARY_SUPER_ADMIN_EMAILS.some((e) => e.toLowerCase() === normalized);
+}
+
+export function isDelegatedSuperAdminEmail(email?: string | null): boolean {
+  const normalized = (email || '').trim().toLowerCase();
+  if (!normalized) return false;
+  return DELEGATED_SUPER_ADMIN_EMAILS.some((e) => e.toLowerCase() === normalized);
+}
+
 export function isSuperAdminEmail(email?: string | null): boolean {
-  return Boolean(email && email.trim().toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase());
+  return isPrimarySuperAdminEmail(email) || isDelegatedSuperAdminEmail(email);
 }
 
 export function isUuid(value?: string | null): boolean {

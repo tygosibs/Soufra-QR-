@@ -73,6 +73,7 @@ export function TopNav({
     activeStaffUser,
     authEmail,
     isSuperAdmin,
+    isPlatformAdmin,
     isAuthenticated,
     signOutSupabase,
   } = useApp();
@@ -118,14 +119,14 @@ export function TopNav({
       }
       return true;
     }
-    if (item.id === 'superadmin') return isSuperAdmin;
+    if (item.id === 'superadmin') return isSuperAdmin || isPlatformAdmin;
     return true;
   });
 
   const homeRoute: MainRoute = activeStaffUser
     ? (visibleLinks[0]?.id as MainRoute) || 'kds'
     : isAuthenticated
-      ? isSuperAdmin
+      ? isSuperAdmin || isPlatformAdmin
         ? 'superadmin'
         : 'admin'
       : 'landing';
