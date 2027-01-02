@@ -497,8 +497,9 @@ export function CashierPosScreen() {
         ? Math.min(posSubtotal, matchedPromo.value)
         : 0
     : 0;
+  const posServiceEstimate = posOrderType === 'dine_in' ? Number((((posSubtotal - posDiscount) * (activeRestaurant?.serviceCharge || 0)) / 100).toFixed(2)) : 0;
   const posTaxEstimate = Number((((posSubtotal - posDiscount) * (activeRestaurant.taxRate || 0)) / 100).toFixed(2));
-  const posEstimatedTotal = Math.max(0, Number((posSubtotal - posDiscount + posTaxEstimate).toFixed(2)));
+  const posEstimatedTotal = Math.max(0, Number((posSubtotal - posDiscount + posServiceEstimate + posTaxEstimate).toFixed(2)));
 
   const handleHoldCurrentOrder = () => {
     if (posCart.length === 0) return;
@@ -1441,6 +1442,12 @@ export function CashierPosScreen() {
                     <span>{isEn ? `Tax (${activeRestaurant.taxRate}%)` : `الضريبة (${activeRestaurant.taxRate}%)`}</span>
                     <span className="font-mono tabular-nums">{posTaxEstimate.toFixed(2)}</span>
                   </div>
+                  {posServiceEstimate > 0 && (
+                    <div className="flex justify-between opacity-75">
+                      <span>{isEn ? `Service (${activeRestaurant.serviceCharge}%)` : `الخدمة (${activeRestaurant.serviceCharge}%)`}</span>
+                      <span className="font-mono tabular-nums">{posServiceEstimate.toFixed(2)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-base font-black pt-1">
                     <span>{isEn ? 'Total' : 'الإجمالي'}</span>
                     <span className="font-mono text-[#F97316] tabular-nums">
@@ -1977,6 +1984,12 @@ export function CashierPosScreen() {
                     <span>{isEn ? 'Tax' : 'الضريبة'}</span>
                     <span className="tabular-nums">{settlingOrder.taxAmount.toFixed(2)}</span>
                   </div>
+                  {settlingOrder.serviceCharge > 0 && (
+                    <div className="flex justify-between">
+                      <span>{isEn ? 'Service' : 'الخدمة'}</span>
+                      <span className="tabular-nums">{settlingOrder.serviceCharge.toFixed(2)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between font-black text-xs pt-1 border-t border-slate-200">
                     <span>{isEn ? 'TOTAL' : 'الإجمالي'}</span>
                     <span className="tabular-nums">{settlingOrder.total.toFixed(2)}</span>

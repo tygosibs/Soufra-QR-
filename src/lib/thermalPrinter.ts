@@ -301,6 +301,18 @@ export function buildWhatsAppReceiptText(restaurant: Restaurant, order: Order, l
     '---',
     ...itemLines,
     '---',
+    order.subtotal > 0
+      ? `${isEn ? 'Subtotal' : 'المجموع الفرعي'}: ${order.subtotal.toFixed(2)} ${restaurant.currency}`
+      : '',
+    order.serviceCharge > 0
+      ? `${isEn ? 'Service' : 'الخدمة'}: ${order.serviceCharge.toFixed(2)} ${restaurant.currency}`
+      : '',
+    order.taxAmount > 0
+      ? `${isEn ? 'VAT' : 'الضريبة'}: ${order.taxAmount.toFixed(2)} ${restaurant.currency}`
+      : '',
+    order.discountAmount > 0
+      ? `${isEn ? 'Discount' : 'الخصم'}: -${order.discountAmount.toFixed(2)} ${restaurant.currency}`
+      : '',
     `*${isEn ? 'Total' : 'الإجمالي'}: ${order.total.toFixed(2)} ${restaurant.currency}*`,
   ].filter(Boolean);
   return lines.join('\n');

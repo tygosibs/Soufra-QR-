@@ -456,12 +456,6 @@ export function PublicQrMenuView({
     );
   }, [appliedPromoCode, restaurantPromos]);
 
-  const serviceChargeAmount = useMemo(() => {
-    if (orderType !== 'dine_in') return 0;
-    if (appliedPromoRecord?.promoType === 'waive_service') return 0;
-    return (cartSubtotal * (activeRestaurant.serviceCharge || 0)) / 100;
-  }, [activeRestaurant.serviceCharge, appliedPromoRecord, cartSubtotal, orderType]);
-
   const happyHourLive = useMemo(
     () => isHappyHourActive(menuStudio.happyHour),
     [menuStudio.happyHour],
@@ -486,6 +480,13 @@ export function PublicQrMenuView({
   }, [appliedPromoRecord, cartSubtotal]);
 
   const discountAmount = Math.min(cartSubtotal, promoDiscountAmount + happyHourDiscountAmount);
+
+  const serviceChargeAmount = useMemo(() => {
+    if (orderType !== 'dine_in') return 0;
+    if (appliedPromoRecord?.promoType === 'waive_service') return 0;
+    const serviceBase = Math.max(0, cartSubtotal - discountAmount);
+    return (serviceBase * (activeRestaurant.serviceCharge || 0)) / 100;
+  }, [activeRestaurant.serviceCharge, appliedPromoRecord, cartSubtotal, discountAmount, orderType]);
 
   const taxAmount = useMemo(() => {
     const taxable = Math.max(0, cartSubtotal - discountAmount);
