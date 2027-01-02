@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { isRecoveryHandoffActive } from './recoveryHandoff';
 
 export const SUPER_ADMIN_EMAIL = 'tygosibs@gmail.com';
 export const PRIMARY_SUPER_ADMIN_EMAILS = ['tygosibs@gmail.com'] as const;
@@ -147,7 +148,7 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
       auth: {
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: true,
+        detectSessionInUrl: !isRecoveryHandoffActive(),
       },
     })
   : null;

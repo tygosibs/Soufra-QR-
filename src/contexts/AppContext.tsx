@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { isRecoveryHandoffActive } from '../lib/recoveryHandoff';
 import {
   FULL_PERMISSIONS,
   INITIAL_CATEGORIES,
@@ -3572,7 +3573,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [emitNotification]);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
+    if (typeof window !== 'undefined' && !isRecoveryHandoffActive()) {
       const searchParams = new URLSearchParams(window.location.search);
       const hashStr = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
       const hashParams = new URLSearchParams(hashStr);

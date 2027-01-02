@@ -11,6 +11,7 @@ import { getTygosUnitSpec, TYGOS_UNITS_CATALOG } from './data/tygosUnits';
 import { getRouteSeoMeta, toAbsoluteMediaUrl } from './lib/routeSeoMeta';
 import { playTactileClickSound } from './lib/alertSound';
 import { setTygosDemoWriteBlocked } from './lib/tygosCloudSync';
+import { clearStoredRecoveryUrl, isRecoveryHandoffActive } from './lib/recoveryHandoff';
 import type { DashboardTab } from './components/dashboard/RestaurantDashboard';
 import type { ThemeId } from './types/soufra';
 import type { TygosUnitId } from './types/tygos';
@@ -228,6 +229,9 @@ function getAuthPortalFromLocation(): {
 }
 
 function getInitialRoute(): { route: MainRoute; unitId: TygosUnitId } {
+  if (isRecoveryHandoffActive()) {
+    return { route: 'reset_password', unitId: 'soufra' };
+  }
   if (getMenuSlugFromLocation()) return { route: 'menu', unitId: 'soufra' };
   const locUnit = getUnitIdFromLocation();
   if (locUnit) return { route: 'unit', unitId: locUnit };
@@ -327,7 +331,7 @@ function AppShell() {
   }, []);
 
   const clearPortalQueryParams = useCallback(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || isRecoveryHandoffActive()) return;
     let nextPath = window.location.pathname;
     if (/^\/(login|signup|portal\/.+)$/i.test(nextPath.replace(/\/+$/, ''))) {
       nextPath = '/';
@@ -358,7 +362,7 @@ function AppShell() {
           }
         }
       }
-      if (typeof window !== 'undefined') {
+      if (typeof window !== 'undefined' && nextRoute !== 'reset_password') {
         if (nextRoute === 'landing') {
           window.history.replaceState({}, '', '/');
         } else if (nextRoute === 'soufra_showcase') {
@@ -476,7 +480,7 @@ function AppShell() {
     if (menuLoc.table) setTableParam(menuLoc.table);
     if (menuLoc.hall) setHallParam(menuLoc.hall);
 
-    if (urlBootHandledRef.current) {
+    if (urlBootHandledRef.current || isRecoveryHandoffActive()) {
       return;
     }
 
@@ -553,13 +557,16 @@ function AppShell() {
   }, [resolveMenuBySlug]);
 
   useEffect(() => {
-    if (authError) {
+    if (authError && route !== 'reset_password' && !isRecoveryHandoffActive()) {
       setAuthTab('signin');
       setAuthOpen(true);
     }
-  }, [authError]);
+  }, [authError, route]);
 
   useEffect(() => {
+    if (route === 'reset_password' || isRecoveryHandoffActive()) {
+      return;
+    }
     const hasMenuRoute = Boolean(getMenuSlugFromLocation());
     if (!isAuthenticated) {
       if (!hasMenuRoute && route === 'superadmin') {
@@ -896,10 +903,12 @@ function AppShell() {
           {route === 'reset_password' && (
             <ResetPasswordPage
               onBackToLogin={() => {
+                clearStoredRecoveryUrl();
                 navigateRoute('landing');
                 openAuthModal('signin');
               }}
               onSuccess={() => {
+                clearStoredRecoveryUrl();
                 navigateRoute(isSuperAdmin || isPlatformAdmin ? 'superadmin' : 'admin');
               }}
             />

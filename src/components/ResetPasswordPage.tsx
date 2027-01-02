@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { CheckCircle2, Eye, EyeOff, KeyRound, Lock, AlertTriangle } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { validateNewPassword } from '../lib/passwordRules';
+import { clearStoredRecoveryUrl, getStoredRecoveryUrl } from '../lib/recoveryHandoff';
 
 interface ResetPasswordPageProps {
   onBackToLogin: () => void;
@@ -10,8 +11,63 @@ interface ResetPasswordPageProps {
 
 type RecoveryStatus = 'checking' | 'ready' | 'expired' | 'done';
 
+interface ParsedRecoveryParams {
+  accessToken: string;
+  refreshToken: string;
+  code: string;
+  errorCode: string;
+  error: string;
+  errorDescription: string;
+}
+
+function parseRecoveryUrl(rawUrl: string): ParsedRecoveryParams {
+  try {
+    const parsed = new URL(
+      rawUrl,
+      typeof window !== 'undefined' ? window.location.origin : 'https://localhost',
+    );
+    const searchParams = parsed.searchParams;
+    const hashRaw = parsed.hash.startsWith('#') ? parsed.hash.slice(1) : parsed.hash;
+    const hashParams = new URLSearchParams(hashRaw);
+
+    const pick = (key: string): string =>
+      (hashParams.get(key) || searchParams.get(key) || '').trim();
+
+    return {
+      accessToken: pick('access_token'),
+      refreshToken: pick('refresh_token'),
+      code: (searchParams.get('code') || hashParams.get('code') || '').trim(),
+      errorCode: pick('error_code'),
+      error: pick('error'),
+      errorDescription: pick('error_description'),
+    };
+  } catch {
+    return {
+      accessToken: '',
+      refreshToken: '',
+      code: '',
+      errorCode: '',
+      error: '',
+      errorDescription: '',
+    };
+  }
+}
+
+function formatSupabaseError(err: unknown): string {
+  if (!err || typeof err !== 'object') return String(err || 'unknown_error');
+  const e = err as { code?: string; status?: number; message?: string };
+  const code = e.code || (e.status ? `HTTP_${e.status}` : '');
+  const msg = (e.message || '').trim();
+  if (code && msg) return `${code}: ${msg}`;
+  return code || msg || 'unknown_error';
+}
+
+// Guard single-use PKCE codes so remounts cannot double-consume the same code
+const codeExchangeResults = new Map<string, Promise<{ ok: boolean; error?: string }>>();
+
 export function ResetPasswordPage({ onBackToLogin, onSuccess }: ResetPasswordPageProps) {
   const [status, setStatus] = useState<RecoveryStatus>('checking');
+  const [diagnosticCode, setDiagnosticCode] = useState<string>('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showNew, setShowNew] = useState(false);
@@ -20,83 +76,103 @@ export function ResetPasswordPage({ onBackToLogin, onSuccess }: ResetPasswordPag
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (!supabase) {
-      setStatus('expired');
-      return;
-    }
-    const sb = supabase;
-
     let cancelled = false;
-    let retryTimer: ReturnType<typeof setTimeout> | undefined;
-    const hash = typeof window !== 'undefined' ? window.location.hash : '';
-    const search = typeof window !== 'undefined' ? window.location.search : '';
-    const hashParams = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
-    const searchParams = new URLSearchParams(search);
 
-    const hasUrlError = Boolean(
-      hashParams.get('error') ||
-        hashParams.get('error_code') ||
-        searchParams.get('error') ||
-        searchParams.get('error_code'),
-    );
-    if (hasUrlError) {
-      setStatus('expired');
-      return;
-    }
-
-    const hasRecoveryMarker =
-      hashParams.get('type') === 'recovery' ||
-      searchParams.get('type') === 'recovery' ||
-      Boolean(hashParams.get('access_token')) ||
-      Boolean(searchParams.get('code'));
-
-    const { data: authSub } = sb.auth.onAuthStateChange((event, session) => {
-      if (cancelled) return;
-      if (event === 'PASSWORD_RECOVERY' && session) {
-        setStatus('ready');
-      } else if (hasRecoveryMarker && session) {
-        setStatus('ready');
+    const resolveRecovery = async () => {
+      if (!supabase) {
+        clearStoredRecoveryUrl();
+        if (!cancelled) {
+          setDiagnosticCode('supabase_not_configured');
+          setStatus('expired');
+        }
+        return;
       }
-    });
+      const sb = supabase;
 
-    const resolveSession = async () => {
-      const code = searchParams.get('code');
-      if (code) {
-        try {
-          await sb.auth.exchangeCodeForSession(code);
-        } catch {
-          // Will fall through to getSession check below
+      // Read from sessionStorage first, then window.location.href
+      const storedUrl = getStoredRecoveryUrl();
+      const liveUrl = typeof window !== 'undefined' ? window.location.href : '';
+      const candidates = [storedUrl, liveUrl].filter(
+        (u, idx, arr): u is string => Boolean(u) && arr.indexOf(u) === idx,
+      );
+
+      const reasons: string[] = [];
+
+      // Attempt 1 & 2: Explicit token shapes across candidate URLs
+      for (const candidate of candidates) {
+        const p = parseRecoveryUrl(candidate);
+
+        // Shape 1: #access_token=...&refresh_token=...&type=recovery
+        if (p.accessToken && p.refreshToken) {
+          try {
+            const { data, error: setErr } = await sb.auth.setSession({
+              access_token: p.accessToken,
+              refresh_token: p.refreshToken,
+            });
+            if (!setErr && data.session) {
+              clearStoredRecoveryUrl();
+              if (typeof window !== 'undefined') {
+                window.history.replaceState({}, '', '/reset-password');
+              }
+              if (!cancelled) setStatus('ready');
+              return;
+            }
+            reasons.push(`setSession(${formatSupabaseError(setErr || 'no_session')})`);
+          } catch (err) {
+            reasons.push(`setSession(${formatSupabaseError(err)})`);
+          }
+        } else if (p.accessToken && !p.refreshToken) {
+          reasons.push('missing_refresh_token');
+        }
+
+        // Shape 2: ?code=... (PKCE flow)
+        if (p.code) {
+          let pending = codeExchangeResults.get(p.code);
+          if (!pending) {
+            pending = sb.auth
+              .exchangeCodeForSession(p.code)
+              .then(({ data, error: exErr }) => {
+                if (!exErr && data.session) return { ok: true };
+                return { ok: false, error: formatSupabaseError(exErr || 'no_session') };
+              })
+              .catch((err) => ({ ok: false, error: formatSupabaseError(err) }));
+            codeExchangeResults.set(p.code, pending);
+          }
+          const result = await pending;
+          if (result.ok) {
+            clearStoredRecoveryUrl();
+            if (typeof window !== 'undefined') {
+              window.history.replaceState({}, '', '/reset-password');
+            }
+            if (!cancelled) setStatus('ready');
+            return;
+          }
+          reasons.push(`exchangeCodeForSession(${result.error || 'failed'})`);
+        }
+
+        // Shape 3: ?error=...&error_code=... (or hash equivalent)
+        if (p.errorCode || p.error || p.errorDescription) {
+          const codeLabel = p.errorCode || p.error || 'url_error';
+          const desc = p.errorDescription ? ` (${p.errorDescription})` : '';
+          reasons.push(`${codeLabel}${desc}`);
         }
       }
 
-      const { data } = await sb.auth.getSession();
-      if (cancelled) return;
-      if (data.session && hasRecoveryMarker) {
-        setStatus('ready');
-        return;
-      }
+      // All three explicit shapes failed — clear handoff key only now
+      clearStoredRecoveryUrl();
 
-      if (hasRecoveryMarker) {
-        // Give Supabase URL session detector a brief window before declaring expired
-        retryTimer = setTimeout(async () => {
-          if (cancelled) return;
-          const retry = await sb.auth.getSession();
-          if (cancelled) return;
-          setStatus(retry.data.session ? 'ready' : 'expired');
-        }, 600);
-        return;
+      if (!cancelled) {
+        setDiagnosticCode(
+          reasons.length > 0 ? reasons.join(' | ') : 'no_recovery_token_in_url',
+        );
+        setStatus('expired');
       }
-
-      // If user navigated straight to /reset-password without a recovery token or active recovery event
-      setStatus('expired');
     };
 
-    void resolveSession();
+    void resolveRecovery();
 
     return () => {
       cancelled = true;
-      if (retryTimer) clearTimeout(retryTimer);
-      authSub.subscription.unsubscribe();
     };
   }, []);
 
@@ -115,6 +191,7 @@ export function ResetPasswordPage({ onBackToLogin, onSuccess }: ResetPasswordPag
       return;
     }
     if (!supabase) {
+      setDiagnosticCode('supabase_not_configured');
       setStatus('expired');
       return;
     }
@@ -125,17 +202,22 @@ export function ResetPasswordPage({ onBackToLogin, onSuccess }: ResetPasswordPag
         password: newPassword,
       });
       if (updateErr) {
+        const formatted = formatSupabaseError(updateErr);
         if (/session|expired|invalid|token/i.test(updateErr.message || '')) {
+          setDiagnosticCode(formatted);
           setStatus('expired');
           return;
         }
-        setError('تعذر تحديث كلمة السر حالياً. يرجى المحاولة مرة أخرى.');
+        setError(`تعذر تحديث كلمة السر حالياً: ${formatted}`);
         return;
       }
+      clearStoredRecoveryUrl();
       setStatus('done');
       setTimeout(() => {
         onSuccess();
       }, 900);
+    } catch (err) {
+      setError(`تعذر تحديث كلمة السر حالياً: ${formatSupabaseError(err)}`);
     } finally {
       setSubmitting(false);
     }
@@ -180,6 +262,14 @@ export function ResetPasswordPage({ onBackToLogin, onSuccess }: ResetPasswordPag
               <p className="text-xs text-slate-600 dark:text-[#B9AC96] leading-relaxed">
                 الرابط غير صالح أو انتهت مدته. يمكنك العودة لتسجيل الدخول وطلب رابط جديد.
               </p>
+              {diagnosticCode && (
+                <p
+                  dir="ltr"
+                  className="mt-2 px-2.5 py-1.5 rounded-lg bg-rose-500/10 border border-rose-500/25 text-[10px] font-mono text-rose-700 dark:text-rose-300 break-all"
+                >
+                  {diagnosticCode}
+                </p>
+              )}
             </div>
             <button
               type="button"
@@ -278,7 +368,7 @@ export function ResetPasswordPage({ onBackToLogin, onSuccess }: ResetPasswordPag
             </p>
 
             {error && (
-              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/40 text-xs font-bold text-rose-600 dark:text-rose-300">
+              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/40 text-xs font-bold text-rose-600 dark:text-rose-300 break-words">
                 {error}
               </div>
             )}

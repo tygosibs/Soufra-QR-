@@ -56,11 +56,19 @@ export default defineConfig(() => {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2}'],
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [/^\/api\//, /^\/reset-password(?:\/|$|\?)/],
           runtimeCaching: [
             {
               urlPattern: ({url}) =>
-                url.origin === self.location.origin && !url.pathname.startsWith('/api/'),
+                url.origin === self.location.origin &&
+                url.pathname.replace(/\/+$/, '').toLowerCase() === '/reset-password',
+              handler: 'NetworkOnly',
+            },
+            {
+              urlPattern: ({url}) =>
+                url.origin === self.location.origin &&
+                !url.pathname.startsWith('/api/') &&
+                url.pathname.replace(/\/+$/, '').toLowerCase() !== '/reset-password',
               handler: 'StaleWhileRevalidate',
               options: {
                 cacheName: 'tygos-app-shell',

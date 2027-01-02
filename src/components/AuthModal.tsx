@@ -247,22 +247,45 @@ export function AuthModal({
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotSubmitted, setForgotSubmitted] = useState(false);
+  const [forgotError, setForgotError] = useState('');
+  const [forgotErrorCode, setForgotErrorCode] = useState('');
 
   const handleResetPasswordRequest = async () => {
     const clean = forgotEmail.trim();
     if (!clean) return;
+    setForgotError('');
+    setForgotErrorCode('');
+    if (!supabase) {
+      setForgotError('خدمة استعادة كلمة السر غير مهيأة حالياً.');
+      setForgotErrorCode('supabase_not_configured');
+      return;
+    }
     setForgotLoading(true);
     try {
-      if (supabase) {
-        await supabase.auth.resetPasswordForEmail(clean, {
-          redirectTo: `${window.location.origin}/reset-password`,
-        });
+      const { error: resetErr } = await supabase.auth.resetPasswordForEmail(clean, {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (resetErr) {
+        const meta = resetErr as { code?: string; status?: number; message?: string };
+        const code = meta.code || (meta.status ? `HTTP_${meta.status}` : '');
+        const msg = (meta.message || '').trim();
+        const isRateLimit =
+          meta.status === 429 || /rate limit|too many requests|over_email_send/i.test(`${code} ${msg}`);
+        setForgotError(
+          isRateLimit
+            ? 'تم تجاوز الحد المسموح لإرسال رسائل إعادة التعيين. انتظر قليلًا ثم حاول مرة أخرى.'
+            : 'تعذر إرسال رابط إعادة التعيين. راجع الرسالة بالأسفل وحاول مرة أخرى.',
+        );
+        setForgotErrorCode(code && msg ? `${code}: ${msg}` : code || msg || 'reset_request_failed');
+        return;
       }
-    } catch {
-      // Intentionally ignore errors so we never reveal whether the email exists
+      setForgotSubmitted(true);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err || 'unknown_error');
+      setForgotError('تعذر الاتصال بخدمة إرسال رابط إعادة التعيين. حاول مرة أخرى.');
+      setForgotErrorCode(msg);
     } finally {
       setForgotLoading(false);
-      setForgotSubmitted(true);
     }
   };
 
@@ -280,6 +303,8 @@ export function AuthModal({
           onClick={() => {
             setForgotOpen(false);
             setForgotSubmitted(false);
+            setForgotError('');
+            setForgotErrorCode('');
           }}
           className="text-[11px] font-bold text-slate-500 hover:text-[#EA6A10]"
         >
@@ -296,6 +321,8 @@ export function AuthModal({
             onClick={() => {
               setForgotOpen(false);
               setForgotSubmitted(false);
+              setForgotError('');
+              setForgotErrorCode('');
             }}
             className="text-[11px] font-bold text-[#0F2354] dark:text-[#FDBA74] hover:underline"
           >
@@ -312,7 +339,13 @@ export function AuthModal({
             <input
               type="email"
               value={forgotEmail}
-              onChange={(e) => setForgotEmail(e.target.value)}
+              onChange={(e) => {
+                setForgotEmail(e.target.value);
+                if (forgotError) {
+                  setForgotError('');
+                  setForgotErrorCode('');
+                }
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
@@ -324,6 +357,16 @@ export function AuthModal({
               className="w-full ps-9 pe-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
             />
           </div>
+          {forgotError && (
+            <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/40 text-rose-700 dark:text-rose-300 space-y-1">
+              <div className="text-[11px] font-bold leading-relaxed">{forgotError}</div>
+              {forgotErrorCode && (
+                <div dir="ltr" className="text-[10px] font-mono break-all opacity-90">
+                  {forgotErrorCode}
+                </div>
+              )}
+            </div>
+          )}
           <button
             type="button"
             disabled={forgotLoading || !forgotEmail.trim()}
